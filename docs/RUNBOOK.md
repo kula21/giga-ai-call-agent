@@ -156,6 +156,8 @@ u razgovoru lagao ili šutio — ne pokretati pozive dok je crveno.
 |---|---|
 | Dashboard: „Gateway offline“ | Gateway nije pokrenut: `bash scripts/gateway-start.sh`. Provjeri `tail -30 .runtime/gateway.log`. |
 | Softphone se ne registruje | Pogrešan host/port. `bash scripts/wsl-net.sh`; port je **5160**, ne 5060. Provjeri da je Asterisk pokrenut. |
+| Softphone: „incorrect password“ | Telefon šalje registraciju na **5060**, gdje odgovara *sistemski* Asterisk i vraća 401. Upiši port u SIP server: `172.30.71.173:5160`. |
+| Softphone: „Request Timeout“ | Asterisk prima paket ali ne odgovara. Provjeri da `pjsip.conf` nema nevažeću opciju (Asterisk tada ne može napraviti transport): `grep -a "Could not create an object of type 'transport'" .runtime/asterisk-console.log`. Test: `python3` probe ili `bash scripts/ast-cli.sh "pjsip show transports"`. Ako je transport sumnjiv, `bash scripts/ast-start.sh stop && bash scripts/ast-start.sh`. |
 | Registracija radi, poziv na 600 se prekida | Stasis aplikacija nije registrovana → gateway ne radi. Pozovi 601/602: ako oni rade, SIP je OK a problem je gateway. |
 | Nema zvuka iz AI-a | Provjeri `audioPath` u dashboardu (mora biti „uspostavljen“). Ako stoji „čekam RTP“, Asterisk ne šalje audio — pozivaoc (softphone) mora poslati barem tišinu; provjeri firewall ako je NAT režim. |
 | AI govori, ali se ne čuje prekid | `GEMINI_ENABLE_*` i barge-in rade preko `interrupted` događaja; ako je prekid spor, smanji `AUDIO_CHUNK_MS` (npr. 10) — latencija odlaznog buffera je ≤ 3 s po dizajnu. |
