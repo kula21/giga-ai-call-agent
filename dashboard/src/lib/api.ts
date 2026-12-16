@@ -15,7 +15,8 @@ export const GATEWAY_URL =
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const res = await fetch(`${GATEWAY_URL}${path}`, {
     ...init,
-    headers: { 'Content-Type': 'application/json', ...(init?.headers ?? {}) },
+    // charset=utf-8 je obavezan da naša slova (č/ć/š/ž/đ) stignu tačno kako su upisana
+    headers: { 'Content-Type': 'application/json; charset=utf-8', ...(init?.headers ?? {}) },
     cache: 'no-store',
   });
   const text = await res.text();

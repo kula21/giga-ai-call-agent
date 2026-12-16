@@ -316,6 +316,42 @@ Ključne odluke:
 * Izmjene važe od sljedećeg poziva (postavke se čitaju na početku razgovora).
 
 REST: `GET/POST /api/rules`, `PUT/DELETE /api/rules/:id`, `POST /api/rules/test`.
+
+#### Naša slova (č/ć/š/ž/đ) — pravilo bez izuzetka
+
+**`c` ostaje `c`, `č` ostaje `č`.** Nigdje se ne vrši zamjena, „normalizacija“ ni
+pojednostavljivanje teksta. Provjeren put:
+
+```
+dashboard (textarea, charset=utf-8)
+   -> POST /api/rules  (JSON, charset=utf-8)
+   -> SQLite ai_rules  (TEXT, UTF-8)
+   -> buildRulesBlock()  -> sistemski prompt za Gemini
+   -> model izgovara tačno te riječi
+```
+
+Mjesta gdje se dijakritika **namjerno** ignoriše (samo za poređenje, nikad za prikaz):
+
+* `matchRules()` i `fuzzySearch()` — poređenje izgovorenog sa okidačima/nazivima
+  („uživo“ = „uzivo“), jer prepoznavanje govora ne vraća uvijek kvačice.
+* FTS pretraga kataloga — `stripDiacritics()` samo u upitu, rezultati se prikazuju tačno.
+
+**Zaštita:** ako tekst sadrži `U+FFFD` (znak koji nastaje kad se naša slova pokvare
+pogrešnim kodiranjem), API **odbija** zahtjev sa 400 i porukom da se pravilo upiše u
+dashboardu. Bolje odbiti nego pustiti AI-ju da izgovara pokvarene riječi.
+
+**Pravilo za rad:** tekst sa našim slovima (pravila, pozdravi, baza znanja) upisuje se
+**samo kroz dashboard**. Windows `CMD`/`PowerShell` i `curl` iz Git Basha mijenjaju
+kodnu stranicu i kvare č/ć/š/ž/đ.
+
+**Provjera (7 testova, exit code 1 ako ijedan znak se promijeni):**
+
+```bash
+bash scripts/test-encoding.sh
+```
+
+Pokriva: mala i velika slova, na početku i unutar riječi, `„navodnici“`, duga crtica `—`,
+te da prompt za AI sadrži tačno te znakove.
 Početna pravila: `bash scripts/seed-rules.sh` (idempotentno, osvježava po nazivu).
 
 ---

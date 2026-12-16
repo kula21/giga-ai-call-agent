@@ -229,6 +229,20 @@ export async function startHttpServer(ctx: HttpContext): Promise<{ server: Serve
 
   let syncInProgress = false;
   // ------------------------------------------------------- ai pravila ----
+
+  /**
+   * Zaštita za naša slova (č/ć/š/ž/đ).
+   * Ako je tekst prošao kroz pogrešno kodiranje, naša slova se pretvore u
+   * "replacement" znak U+FFFD. Takav tekst se NE prima — bolje odbiti nego
+   * pustiti AI-ju da izgovara pokvarene riječi.
+   */
+  const hasBrokenEncoding = (...texts: Array<string | undefined>): boolean =>
+    texts.some((t) => typeof t === 'string' && t.includes('\uFFFD'));
+
+  const BROKEN_TEXT_ERROR =
+    'Tekst sadrži pokvarena slova (č/ć/š/ž/đ nijesu ispravno prenesena). ' +
+    'Upišite pravilo direktno u dashboard (Pravila za AI) — tamo naša slova rade ispravno.';
+
   app.get('/api/rules', (_req: Request, res: Response) => {
     res.json({ rules: store.listRules(false) });
   });
@@ -237,6 +251,10 @@ export async function startHttpServer(ctx: HttpContext): Promise<{ server: Serve
     const body = req.body as { title?: string; triggers?: string; answer?: string; priority?: number; enabled?: boolean };
     if (!body?.title?.trim() || !body?.answer?.trim()) {
       res.status(400).json({ ok: false, error: 'Naziv i tekst pravila su obavezni.' });
+      return;
+    }
+    if (hasBrokenEncoding(body.title, body.answer, body.triggers)) {
+      res.status(400).json({ ok: false, error: BROKEN_TEXT_ERROR });
       return;
     }
     // Okidače ne piše čovjek — ako ih nema, generiše ih AI iz teksta pravila.
@@ -278,6 +296,10 @@ export async function startHttpServer(ctx: HttpContext): Promise<{ server: Serve
   app.put('/api/rules/:id', async (req: Request, res: Response) => {
     const id = Number(req.params.id);
     const body = req.body as { title?: string; triggers?: string; answer?: string; priority?: number; enabled?: boolean };
+    if (hasBrokenEncoding(body.title, body.answer, body.triggers)) {
+      res.status(400).json({ ok: false, error: BROKEN_TEXT_ERROR });
+      return;
+    }
     // Ako je tekst pravila izmijenjen a okidači nisu ručno zadati — obnovi ih.
     const current = store.getRule(id);
     let triggers = body.triggers;
