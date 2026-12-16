@@ -49,7 +49,7 @@ export type GeminiState = 'connecting' | 'open' | 'closed' | 'error';
 
 export class GeminiLiveSession {
   private session: any;
-  private audioShape: 'audio' | 'mediaChunks' | 'media' | null = null;
+  private audioShape: 'audio' | 'media' | null = null;
   private _state: GeminiState = 'connecting';
   private _lastError: string | null = null;
   private _turns = 0;
@@ -186,6 +186,13 @@ export class GeminiLiveSession {
     this.rawSend({ audio: blob }, blob);
   }
 
+  /**
+   * Probaj slati audio; ako SDK ne prihvati primarni oblik, probaj `media`.
+   * Provjereno protiv @google/genai 1.52.0:
+   *   LiveSendRealtimeInputParameters = { media?, audio?, audioStreamEnd?, video?, text?, ... }
+   *   Blob = { data?, mimeType?, displayName? }
+   */
+
   /** Pošalji tekst (koristi se za početni pozdrav i sistemske intervencije). */
   sendText(text: string): void {
     if (this._state !== 'open' || !this.session) return;
@@ -216,7 +223,6 @@ export class GeminiLiveSession {
   private rawSend(primary: Record<string, unknown>, blob: { data: string; mimeType: string }): void {
     const shapes: Array<{ key: string; value: Record<string, unknown> }> = [
       { key: 'audio', value: primary },
-      { key: 'mediaChunks', value: { mediaChunks: [blob] } },
       { key: 'media', value: { media: blob } },
     ];
     const ordered = this.audioShape
@@ -227,7 +233,7 @@ export class GeminiLiveSession {
       try {
         this.session.sendRealtimeInput(shape.value);
         if (this.audioShape !== shape.key) {
-          this.audioShape = shape.key as 'audio' | 'mediaChunks' | 'media';
+          this.audioShape = shape.key as 'audio' | 'media';
           log.info(`Gemini realtime audio format: "${shape.key}"`);
         }
         return;

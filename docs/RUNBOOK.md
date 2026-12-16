@@ -133,6 +133,7 @@ ne razgovara. Dashboard to uvijek pokazuje tačno (nikad lažno "connected").
 bash scripts/status.sh              # stanje svega
 bash scripts/selftest-media.sh      # audio put kroz Asterisk (bez softphone-a)
 bash scripts/selftest-call.sh       # cijeli pozivni tok kroz gateway
+bash scripts/selftest-tools.sh      # šta AI stvarno odgovara (pretraga, dostava, reklamacije)
 bash scripts/sync-catalog.sh        # ručno osvježavanje javnog kataloga
 
 tail -f .runtime/gateway.log        # log gateway-a
@@ -143,6 +144,13 @@ bash scripts/ast-cli.sh "bridge show all"        # bridge-ovi
 ```
 
 ### Česti problemi
+
+### Kako se čita selftest-tools
+
+Pokazuje tačno šta model dobija kao odgovor alata: da "bela komoda" nađe proizvode, da
+nepostojeći proizvod vrati `pronadeno: 0` (da model ne izmišlja), da dostava/reklamacije
+imaju izvor i datum, i da se zahtjev za zaposlenika evidentira. Ako ovdje nešto padne, AI bi
+u razgovoru lagao ili šutio — ne pokretati pozive dok je crveno.
 
 | Simptom | Uzrok / rješenje |
 |---|---|

@@ -384,9 +384,14 @@ export class Store {
   }
 
   addMessage(callId: string, role: string, text: string | null, toolName?: string | null): void {
-    this.db
-      .prepare('INSERT INTO call_messages(call_id, ts, role, text, tool_name) VALUES(?, ?, ?, ?, ?)')
-      .run(callId, new Date().toISOString(), role, text, toolName ?? null);
+    try {
+      this.db
+        .prepare('INSERT INTO call_messages(call_id, ts, role, text, tool_name) VALUES(?, ?, ?, ?, ?)')
+        .run(callId, new Date().toISOString(), role, text, toolName ?? null);
+    } catch (err) {
+      // Npr. poziv još nije upisan (self-test) — transkript ne smije srušiti poziv.
+      log.warn(`Transkript nije upisan za ${callId}: ${(err as Error).message}`);
+    }
   }
 
   listCalls(limit = 50, offset = 0): CallRecord[] {

@@ -97,6 +97,7 @@ E:\giga-ai-voice\
 | `bash scripts/status.sh` | Asterisk, gateway, SIP ekstenzije, katalog, Gemini status |
 | `bash scripts/selftest-media.sh` | audio prolazi kroz Asterisk u oba smjera (bez softphone-a) |
 | `bash scripts/selftest-call.sh` | gateway preuzima poziv, pravi bridge i razmjenjuje RTP |
+| `bash scripts/selftest-tools.sh` | AI dobija tačne podatke iz kataloga (i „nema“ kad nema) |
 | `bash scripts/sync-catalog.sh` | javni katalog se preuzima i indeksira |
 | dashboard → *Test Gemini konekcije* | Gemini ključ i model stvarno rade (ne tvrdi unaprijed) |
 

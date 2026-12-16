@@ -61,11 +61,19 @@ async function main(): Promise<void> {
   log.info(`3/5 Gateway je preuzeo ${active.length} poziv(a): ${active.map((c) => `${c.id} (${c.mode}, ${c.phase})`).join(', ')}`);
 
   log.info('4/5 Ubacujem audio u poziv (ARI playback) i mjerim RTP...');
-  await ari('POST', `/channels/${encodeURIComponent(channel.id)}/play?media=sound:demo-congrats`);
-  await sleep(4000);
-
-  active = (await gw<ActiveResp>('/api/calls/active')).calls;
-  const withAudio = active.filter((c) => c.metrics.rtpIn > 0 || c.metrics.rtpOut > 0);
+  // Asterisk "Local" kanal ima dvije noge (obje uđu u Stasis) pa audio može
+  // završiti na bilo kojoj. Pokušavamo nekoliko puta dok ne vidimo RTP.
+  let withAudio: ActiveResp['calls'] = [];
+  for (let attempt = 1; attempt <= 3 && withAudio.length === 0; attempt++) {
+    try {
+      await ari('POST', `/channels/${encodeURIComponent(channel.id)}/play?media=sound:demo-congrats`);
+    } catch {
+      /* kanal možda već završen */
+    }
+    await sleep(2500);
+    active = (await gw<ActiveResp>('/api/calls/active')).calls;
+    withAudio = active.filter((c) => c.metrics.rtpIn > 0 || c.metrics.rtpOut > 0);
+  }
   for (const c of active) {
     log.info(
       `   ${c.id}: faza=${c.phase} RTP in=${c.metrics.rtpIn} out=${c.metrics.rtpOut} audioPut=${c.metrics.audioPath}${
