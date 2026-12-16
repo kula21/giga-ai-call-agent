@@ -356,6 +356,55 @@ Početna pravila: `bash scripts/seed-rules.sh` (idempotentno, osvježava po nazi
 
 ---
 
+### Brzina odgovora i kvalitet zvuka (16.12.2026)
+
+Mjereno na pravom pozivu kroz Asterisk (`bash scripts/test-latency.sh`) i na stvarnom
+glasu modela (`bash scripts/test-audio-quality.sh`).
+
+**1. Model — glavni krivac za čekanje**
+
+| Model | Prvi glas od javljanja |
+|---|---|
+| `gemini-2.5-flash-native-audio-latest` (prije) | 1588–2215 ms |
+| `gemini-3.1-flash-live-preview` (sada) | 904–1303 ms |
+
+Uz to: `thinkingBudget: 0` (model ne „razmišlja" prije govora) i detekcija govora
+`silenceDurationMs: 300` (prije je čekao znatno duže tišine prije nego odgovori).
+Podešavanja: `GEMINI_LIVE_MODEL`, `GEMINI_VAD_SILENCE_MS`, `GEMINI_VAD_PREFIX_MS`,
+`GEMINI_THINKING_BUDGET`.
+
+**2. Konverzija 24 kHz → 8 kHz — krivac za „gutanje" slova**
+
+Gemini govori do 12 kHz, telefon prenosi do 3.4 kHz. Stari kod je uzimao prosjek 3 uzorka
+(bez pravog filtra) pa se sve iznad 4 kHz preslikavalo nazad u govorni opseg (aliasing):
+glas zvuči šušteće i nejasno, slogovi se „gube".
+
+Mjereno na stvarnom glasu modela:
+
+| | Staro (prosjek 3) | Novo (FIR 48 tapova) |
+|---|---|---|
+| Govorni opseg 0.3–3.4 kHz | 0.00158 | 0.00158 (nepromijenjen) |
+| Šum 3.4–4.0 kHz | 0.00035 | 0.00006 (**−81.6%**) |
+| Jačina (RMS) | 0.13328 | 0.13425 |
+
+**3. Tempiranje izlaza** — `setInterval` na Windows/WSL „plesa", pa audio ide u rafalima.
+Sada: `setTimeout` sa apsolutnim vremenom i nadoknadom do 3 frame-a (60 ms) — ravnomjeran tok.
+Backlog se reže po cijelim 20 ms frame-ovima (prije je mogao presjeći riječ na pola).
+
+**4. Dijagnostika eha** — ako zvuk iz zvučnika uđe u mikrofon, model sam sebe prekida
+(zvuči kao da preskače riječi). Na kraju poziva u log ide upozorenje sa trajanjem eha.
+Rješenje: slušalice ili `AUDIO_HALF_DUPLEX=1` (dok AI govori ne sluša mikrofon; gubi se
+mogućnost prekidanja).
+
+**Naredbe za provjeru:**
+
+```bash
+bash scripts/test-latency.sh          # ms od javljanja do prvog glasa
+bash scripts/test-audio-quality.sh    # šum/aliasing u 24k->8k konverziji
+```
+
+---
+
 ## 10. Sigurnost i privatnost (Faza 1)
 
 * Sve tajne samo u `.env` (nikad u kodu, nikad na frontendu; dashboard dobija samo

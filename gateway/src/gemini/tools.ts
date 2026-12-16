@@ -150,7 +150,15 @@ export async function executeTool(
           pronadeno: rows.length,
           upit: query,
           izvor: 'javna ponuda giga.ba',
-          ...(fuzzyUsed ? { napomena: 'Rezultati su nađeni po sličnosti naziva (kupac je možda izgovorio malo drugačije).' } : {}),
+          ...(fuzzyUsed
+            ? {
+                priblizno: true,
+                napomena:
+                  'Rezultati su Približni — nađeni po sličnosti naziva, a ne tačnim poklapanjem. ' +
+                  'Ako kupac traži konkretan model koji nije na listi, NE tvrdi da ga imamo: reci da tog modela nema u ponudi ' +
+                  'i, ako pomaže, ponudi najbliže što imamo (uz jasnu napomenu da je slično, ne isto).',
+              }
+            : {}),
           proizvodi: rows.map((r) => ({
             naziv: r.title,
             brend: r.vendor,

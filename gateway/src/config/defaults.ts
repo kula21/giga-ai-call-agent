@@ -9,9 +9,9 @@ export const DEFAULT_ASSISTANT = {
   openingMessage: 'Dobar dan, dobili ste Giga.ba. Kako vam mogu pomoći?',
   language: 'bs-BA',
   voice: 'Aoede',
-  model: 'gemini-2.5-flash-native-audio-latest',
+  model: 'gemini-3.1-flash-live-preview',
   /** Mijenjaj kada se prompt bitno izmijeni — stari prompt iz baze se tada zamjenjuje. */
-  promptVersion: '3',
+  promptVersion: '4',
   systemPrompt: `Ti si AI telefonska asistentica kompanije Giga.ba (giga.ba). Razgovaraš telefonom sa kupcima.
 
 IDENTITET I STIL

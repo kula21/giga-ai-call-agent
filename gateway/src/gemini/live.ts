@@ -28,6 +28,12 @@ export interface GeminiLiveOptions {
   systemPrompt: string;
   inputTranscription: boolean;
   outputTranscription: boolean;
+  /** Koliko tišine čeka prije nego zaključi da je kupac završio rečenicu (ms). */
+  vadSilenceMs?: number;
+  /** Koliko audio snimka prije početka govora zadržava (ms) — sprječava odsijecanje prvog sloga. */
+  vadPrefixMs?: number;
+  /** 0 = model ne "razmišlja" prije govora (brži odgovor). */
+  thinkingBudget?: number;
   tools: unknown[];
   /** Stopa izlaznog audio PCM-a koju model vraća (24000 Hz). */
   outputSampleRate: number;
@@ -97,7 +103,26 @@ export class GeminiLiveSession {
     if (opts.inputTranscription) config.inputAudioTranscription = {};
     if (opts.outputTranscription) config.outputAudioTranscription = {};
 
-    log.info(`Spajam Gemini Live: model=${opts.model} voice=${opts.voice}`);
+    // Detekcija govora: podrazumijevano model čeka predugo tišine prije odgovora,
+    // pa kupac osjeća "mrtav zrak". 300 ms je prirodno kao u ljudskom razgovoru.
+    config.realtimeInputConfig = {
+      automaticActivityDetection: {
+        startOfSpeechSensitivity: 'START_SENSITIVITY_HIGH',
+        endOfSpeechSensitivity: 'END_SENSITIVITY_HIGH',
+        prefixPaddingMs: opts.vadPrefixMs ?? 40,
+        silenceDurationMs: opts.vadSilenceMs ?? 300,
+      },
+    };
+
+    // Bez "razmišljanja" prije govora — za telefonski razgovor je brzina važnija.
+    if (opts.thinkingBudget !== undefined) {
+      config.thinkingConfig = { thinkingBudget: opts.thinkingBudget };
+    }
+
+    log.info(
+      `Spajam Gemini Live: model=${opts.model} voice=${opts.voice} ` +
+        `tisina=${opts.vadSilenceMs ?? 300}ms razmisljanje=${opts.thinkingBudget ?? 'default'}`,
+    );
 
     this.session = await ai.live.connect({
       model: opts.model,

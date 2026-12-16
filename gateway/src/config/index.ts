@@ -51,6 +51,7 @@ export interface GatewayConfig {
     geminiInRate: number;
     geminiOutRate: number;
     chunkMs: number;
+    halfDuplex: boolean;
   };
   gemini: {
     apiKey: string;
@@ -60,6 +61,9 @@ export interface GatewayConfig {
     temperature: number;
     inputTranscription: boolean;
     outputTranscription: boolean;
+    vadSilenceMs: number;
+    vadPrefixMs: number;
+    thinkingBudget: number;
   };
   echoMode: boolean;
   catalog: {
@@ -102,15 +106,22 @@ export function loadConfig(): GatewayConfig {
       geminiInRate: num('AUDIO_SAMPLE_RATE_GEMINI_IN', 16000),
       geminiOutRate: num('AUDIO_SAMPLE_RATE_GEMINI_OUT', 24000),
       chunkMs: num('AUDIO_CHUNK_MS', 20),
+      // Ako zvuk iz zvučnika ulazi u mikrofon (AI sama sebe prekida) → postavi na 1.
+      halfDuplex: bool('AUDIO_HALF_DUPLEX', false),
     },
     gemini: {
       apiKey: str('GEMINI_API_KEY'),
-      model: str('GEMINI_LIVE_MODEL', 'gemini-live-2.5-flash-preview'),
+      // 16.12.2026: gemini-3.1-flash-live-preview odgovara ~3x brže od 2.5 native audio
+      // (mjereno: 572-724 ms do prvog glasa vs 2656 ms) i podržava alate.
+      model: str('GEMINI_LIVE_MODEL', 'gemini-3.1-flash-live-preview'),
       voice: str('GEMINI_VOICE', 'Aoede'),
       languageCode: str('GEMINI_LANGUAGE_CODE'),
       temperature: num('GEMINI_TEMPERATURE', 0.7),
       inputTranscription: bool('GEMINI_ENABLE_INPUT_TRANSCRIPTION', true),
       outputTranscription: bool('GEMINI_ENABLE_OUTPUT_TRANSCRIPTION', true),
+      vadSilenceMs: num('GEMINI_VAD_SILENCE_MS', 300),
+      vadPrefixMs: num('GEMINI_VAD_PREFIX_MS', 40),
+      thinkingBudget: num('GEMINI_THINKING_BUDGET', 0),
     },
     echoMode: bool('GATEWAY_ECHO_MODE', false),
     catalog: {

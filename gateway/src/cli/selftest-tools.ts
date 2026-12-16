@@ -63,7 +63,13 @@ async function main(): Promise<void> {
 
   // 3) Nepostojeći upit — model MORA dobiti jasan "nema", ne izmišljotinu
   const q3 = await executeTool('pretrazi_proizvode', { upit: 'iphone 15 pro max' }, ctx);
-  check('nepostojeći proizvod vraća "pronadeno: 0"', q3.pronadeno === 0, JSON.stringify(q3).slice(0, 200));
+  // Model ne smije tvrditi da ima tačan model: ili nema rezultata, ili su jasno označeni kao približni.
+  const q3ok = q3.pronadeno === 0 || (q3 as Record<string, unknown>).priblizno === true;
+  check(
+    'nepostojeći model: nema rezultata ILI su označeni kao približni',
+    q3ok,
+    JSON.stringify(q3).slice(0, 200),
+  );
   log.info(`   poruka modelu: ${String(q3.poruka).slice(0, 90)}…`);
 
   // 4) Detalji konkretnog proizvoda (po handle-u iz linka)

@@ -92,6 +92,10 @@ export class CallSession extends EventEmitter {
   private toolCallCount = 0;
   /** ID-evi pravila koja su već poslata modelu u ovom pozivu. */
   private appliedRuleIds = new Set<number>();
+  /** Kada je kupac završio rečenicu — za mjerenje latencije odgovora. */
+  private lastUserSpeechEndAt = 0;
+  /** Broj frame-ova sa visokim nivoom dok AI govori (dijagnostika eha). */
+  private echoTicks = 0;
   private transferRequested = false;
   private errorMessage: string | null = null;
   private ended = false;
@@ -213,27 +217,44 @@ export class CallSession extends EventEmitter {
       }
     }
 
-    // 5) Tempirani izlaz audio prema Asterisku (20 ms), sa tišinom kad nema podataka
+    // 5) Tempirani izlaz audio prema Asterisku (20 ms), sa tišinom kad nema podataka.
+    //    setTimeout sa apsolutnim vremenom (a ne setInterval) jer setInterval na
+    //    Windows/WSL "plesa" — audio tada ide u neravnomjernim rafalima i zvuči isprekidano.
     const tickMs = this.cfg.audio.chunkMs;
     const frameBytes = Math.round((this.cfg.audio.sipRate * tickMs) / 1000);
-    this.paceTimer = setInterval(() => {
-      if (!this.rtp || this.ended) return;
-      let frame: Buffer;
-      if (this.outQueue.length >= frameBytes) {
-        frame = this.outQueue.subarray(0, frameBytes);
-        this.outQueue = this.outQueue.subarray(frameBytes);
-        this.flushIdleTicks = 0;
-      } else if (this.outQueue.length > 0) {
-        frame = Buffer.concat([this.outQueue, Buffer.alloc(frameBytes - this.outQueue.length)]);
-        this.outQueue = Buffer.alloc(0);
-      } else {
-        frame = this.silenceFrame;
-        this.flushIdleTicks++;
-        if (this.flushIdleTicks > 1 && this.phase === 'speaking') this.setPhase('listening');
+    let nextTick = Date.now() + tickMs;
+
+    const pump = (): void => {
+      if (this.ended || !this.rtp) return;
+
+      // Ako smo zakasnili, pošalji onoliko frame-ova koliko treba (najviše 3), pa nastavi.
+      let sent = 0;
+      while (Date.now() >= nextTick && sent < 3) {
+        let frame: Buffer;
+        if (this.outQueue.length >= frameBytes) {
+          frame = this.outQueue.subarray(0, frameBytes);
+          this.outQueue = this.outQueue.subarray(frameBytes);
+          this.flushIdleTicks = 0;
+        } else if (this.outQueue.length > 0) {
+          frame = Buffer.concat([this.outQueue, Buffer.alloc(frameBytes - this.outQueue.length)]);
+          this.outQueue = Buffer.alloc(0);
+        } else {
+          frame = this.silenceFrame;
+          this.flushIdleTicks++;
+          if (this.flushIdleTicks > 1 && this.phase === 'speaking') this.setPhase('listening');
+        }
+        this.rtp.send(frame);
+        this.lastOutboundAt = Date.now();
+        nextTick += tickMs;
+        sent++;
       }
-      this.rtp.send(frame);
-      this.lastOutboundAt = Date.now();
-    }, tickMs);
+
+      // Ako smo daleko ispred (rijedak slučaj), vrati se na sadašnje vrijeme.
+      if (nextTick < Date.now() - tickMs * 3) nextTick = Date.now() + tickMs;
+
+      this.paceTimer = setTimeout(pump, Math.max(0, nextTick - Date.now()));
+    };
+    this.paceTimer = setTimeout(pump, tickMs);
 
     this.emit('update', this.snapshot());
   }
@@ -249,6 +270,9 @@ export class CallSession extends EventEmitter {
       systemPrompt: this.buildSystemPrompt(),
       inputTranscription: this.cfg.gemini.inputTranscription,
       outputTranscription: this.cfg.gemini.outputTranscription,
+      vadSilenceMs: this.cfg.gemini.vadSilenceMs,
+      vadPrefixMs: this.cfg.gemini.vadPrefixMs,
+      thinkingBudget: this.cfg.gemini.thinkingBudget,
       tools: [{ functionDeclarations: TOOL_DECLARATIONS }],
       outputSampleRate: this.cfg.audio.geminiOutRate,
       callbacks: {
@@ -312,17 +336,31 @@ export class CallSession extends EventEmitter {
     }
     if (!this.gemini) return;
 
+    // Polu-duplex zaštita (isključena po defaultu): dok asistentica govori, mikrofon
+    // se ne šalje modelu. Rješava slučaj kada zvuk iz zvučnika uđe u mikrofon i
+    // model sam sebe prekine (zvuči kao da "guta" riječi). Cijena: nema prekidanja.
+    if (this.cfg.audio.halfDuplex && this.phase === 'speaking') return;
+
     const up = this.inResampler.process(pcm8k);
     if (up.length) this.gemini.sendAudio(up);
     if (level > -45 && this.phase === 'listening') {
       // govor korisnika — ne mijenjamo fazu agresivno, samo javljamo UI-u
       this.emit('userSpeaking', level);
     }
+    // Dijagnostika eha: ako je nivo visok dok asistentica govori, vjerovatno se
+    // njen glas vraća kroz zvučnik u mikrofon (tada pomaze AUDIO_HALF_DUPLEX=1).
+    if (this.phase === 'speaking' && level > -30) this.echoTicks++;
   }
 
   // ------------------------------------------------------------ audio out ---
   private onGeminiAudio(pcm: Buffer): void {
     if (this.ended) return;
+    // Mjeri stvarnu latenciju: koliko ms od kraja kupčeve rečenice do prvog glasa.
+    if (this.lastUserSpeechEndAt > 0) {
+      const ms = Date.now() - this.lastUserSpeechEndAt;
+      this.lastUserSpeechEndAt = 0;
+      log.info(`Poziv ${this.id}: odgovor za ${ms} ms (od kraja rečenice do prvog glasa).`);
+    }
     if (this.phase !== 'speaking') this.setPhase('speaking');
     const down = this.outResampler.process(pcm); // 24k -> 8k PCM16
     if (down.length) {
@@ -332,12 +370,19 @@ export class CallSession extends EventEmitter {
     this.lastOutboundAt = Date.now();
   }
 
-  /** Ograniči backlog: ako model "ubrzava", ne dozvoljavamo više od 3 s u redu. */
+  /**
+   * Ograniči backlog: ako model govori brže nego što telefon može prenijeti,
+   * ne dozvoljavamo više od 4 s u redu. Reže se po cijelim frame-ovima (20 ms),
+   * da se ne presiječe riječ na pola.
+   */
   private trimQueue(): void {
-    const maxBytes = (this.cfg.audio.sipRate * 3) | 0; // ulaw: 1 B po uzorku
+    const frameBytes = Math.round((this.cfg.audio.sipRate * this.cfg.audio.chunkMs) / 1000);
+    const maxBytes = (this.cfg.audio.sipRate * 4) | 0; // ulaw: 1 B po uzorku
     if (this.outQueue.length > maxBytes) {
-      this.outQueue = this.outQueue.subarray(this.outQueue.length - maxBytes);
-      log.warn(`Poziv ${this.id}: odbačen audio backlog (queue > 3 s).`);
+      const excess = this.outQueue.length - maxBytes;
+      const cut = Math.ceil(excess / frameBytes) * frameBytes;
+      this.outQueue = this.outQueue.subarray(cut);
+      log.warn(`Poziv ${this.id}: odbačeno ${cut} B audio backloga (> 4 s).`);
     }
   }
 
@@ -390,6 +435,8 @@ export class CallSession extends EventEmitter {
 
     // Pravila administratora: kada kupac pomenu temu iz pravila, pošalji modelu
     // kratak podsjetnik (bez traženja odgovora) — najviše jednom po pravilu u pozivu.
+    if (role === 'user' && finished) this.lastUserSpeechEndAt = Date.now();
+
     if (role === 'user' && finished && this.gemini) {
       try {
         for (const rule of this.store.matchRules(this.liveInTranscript)) {
@@ -465,6 +512,16 @@ export class CallSession extends EventEmitter {
 
     const endedAt = new Date();
     const durationMs = endedAt.getTime() - this.startedAt.getTime();
+
+    // Dijagnostika eha: mnogo glasnih frame-ova dok je AI govorila znači da se
+    // njen glas vraća kroz zvučnik u mikrofon (i model tada sam sebe prekida).
+    if (this.echoTicks > 25) {
+      log.warn(
+        `Poziv ${this.id}: ${this.echoTicks} frame-ova eha dok je AI govorila ` +
+          `(~${Math.round((this.echoTicks * this.cfg.audio.chunkMs) / 1000)} s). ` +
+          'Ako se glas prekida, postavi AUDIO_HALF_DUPLEX=1 ili koristi slušalice.',
+      );
+    }
 
     // Eksplicitno zatvori external media kanal — inače zaostane u Stasis-u i
     // drži RTP port zauzet za sljedeće pozive.
