@@ -581,6 +581,18 @@ Zato je `res_pjsip_transport_websocket` taj koji prihvata `/ws` na HTTP portu, a
 
 **Test:** `bash scripts/test-webrtc.sh` (registracija preko WS; zvuk samo u browseru).
 
+**Zašto se prvo nije čuo glas AI (i šta je popravljeno)**
+
+Transkript se pojavljivao jer ga daje Gemini, nezavisno od zvuka u browseru. Sam zvuk
+nije stizao do zvučnika iz dva razloga:
+
+1. **Track dolazi poslije uspostave poziva.** Kod je čitao `getReceivers()` samo jednom,
+   u trenutku `Established`, kada je lista još prazna → `<audio>` nikad ne dobije stream.
+   Sada se sluša `peerConnection` događaj `track` i provjerava još 2× (400 ms, 1200 ms).
+2. **Automatsko puštanje zvuka.** Ako browser blokira `play()`, u telefonu se pojavi
+   dugme „klikni da uključiš zvuk" i status `zvuk primljen / čekam zvuk…`.
+
+
 ## 10. Sigurnost i privatnost (Faza 1)
 
 * Sve tajne samo u `.env` (nikad u kodu, nikad na frontendu; dashboard dobija samo

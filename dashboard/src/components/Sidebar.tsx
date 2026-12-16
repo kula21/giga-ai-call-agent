@@ -7,6 +7,7 @@ import { useEffect, useState } from 'react';
 import { useTheme } from './ThemeProvider';
 import { playCurtain } from './Curtain';
 import { api } from '@/lib/api';
+import { BrandLogo } from './BrandLogo';
 
 const NAV = [
   { href: '/', label: 'Live test', icon: 'M12 18.25a6.25 6.25 0 0 0 6.25-6.25V5.5a6.25 6.25 0 1 0-12.5 0V12A6.25 6.25 0 0 0 12 18.25Zm0 0V21m-4.5 0h9' },
@@ -81,16 +82,12 @@ export function Sidebar() {
   return (
     <aside className="relative z-[3] flex h-full w-[232px] shrink-0 flex-col border-r border-line/[0.07] bg-ink-950/40 backdrop-blur-xl">
       {/* brend */}
-      <div className="flex items-center gap-3 border-b border-line/[0.08] px-5 py-[18px]">
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img
-          src="/giga-logo.jpg"
-          alt="GIGA.ba"
-          className="h-9 w-9 rounded-[3px] bg-white object-contain p-[3px] ring-1 ring-line/15"
-        />
-        <div className="leading-none">
-          <div className="text-[12.5px] font-semibold tracking-[0.16em] text-fg">AI CALL AGENT</div>
-          <div className="mono mt-1 text-[9px] uppercase tracking-[0.26em] text-fg-faint">giga.ba · podrška</div>
+      <div className="border-b border-line/[0.08] px-5 py-4">
+        <BrandLogo className="h-9 w-auto max-w-[170px]" />
+        <div className="mt-2 flex items-center gap-1.5">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src="/giga-logo.jpg" alt="GIGA.ba" className="h-4 w-4 rounded-[2px] bg-white object-contain" />
+          <span className="mono text-[9px] uppercase tracking-[0.2em] text-fg-faint">giga.ba · podrška</span>
         </div>
       </div>
 

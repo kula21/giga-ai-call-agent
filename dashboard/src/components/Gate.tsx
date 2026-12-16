@@ -11,6 +11,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import { GATEWAY_URL } from '@/lib/api';
 import { CURTAIN_SEEN_KEY } from './Curtain';
+import { BrandLogo } from './BrandLogo';
 
 const TOKEN_KEY = 'giga-auth-token';
 
@@ -140,21 +141,18 @@ export function Gate({ children }: { children: React.ReactNode }) {
 
             <div className="relative flex items-center gap-3">
               {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src="/giga-logo.jpg" alt="GIGA.ba" className="h-11 w-11 rounded-[3px] bg-white object-contain p-1" />
+              <img src="/giga-logo.jpg" alt="GIGA.ba" className="h-10 w-10 rounded-[3px] bg-white object-contain p-1" />
               <div className="mono text-[10px] uppercase tracking-[0.3em] text-fg-faint">giga.ba</div>
             </div>
 
             <div className="relative">
-              <motion.h1
+              <motion.div
                 initial={{ opacity: 0, y: 24 }}
                 animate={{ opacity: 1, y: 0 }}
                 transition={{ duration: 0.7, ease: [0.22, 1, 0.36, 1] }}
-                className="display text-[clamp(44px,6vw,86px)] leading-[0.92] text-fg"
               >
-                AI Call
-                <br />
-                <span className="italic text-brand-600">Agent.</span>
-              </motion.h1>
+                <BrandLogo className="h-auto w-[clamp(260px,32vw,420px)]" />
+              </motion.div>
               <motion.p
                 initial={{ opacity: 0, y: 16 }}
                 animate={{ opacity: 1, y: 0 }}

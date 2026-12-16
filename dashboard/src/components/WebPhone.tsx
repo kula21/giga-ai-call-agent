@@ -46,6 +46,8 @@ export function WebPhone({ defaultNumber = '600' }: { defaultNumber?: string }) 
   const [seconds, setSeconds] = useState(0);
   const [error, setError] = useState<string | null>(null);
   const [level, setLevel] = useState(0);
+  const [remoteAudio, setRemoteAudio] = useState(false);
+  const [audioIssue, setAudioIssue] = useState<string | null>(null);
 
   const uaRef = useRef<any>(null);
   const sessionRef = useRef<any>(null);
@@ -158,18 +160,39 @@ export function WebPhone({ defaultNumber = '600' }: { defaultNumber?: string }) 
     [number, reg],
   );
 
+  /**
+   * Prijem zvuka. Track često stigne KASNIJE od trenutka kada je poziv uspostavljen,
+   * pa se osluškuje `track` događaj i provlači nekoliko puta — bez toga je tišina.
+   */
   const attachRemote = (session: any) => {
     try {
-      const sdh = session.sessionDescriptionHandler;
-      const receivers = sdh?.peerConnection?.getReceivers?.() ?? [];
-      const stream = new MediaStream();
-      for (const r of receivers) if (r.track) stream.addTrack(r.track);
-      if (audioRef.current) {
-        audioRef.current.srcObject = stream;
-        void audioRef.current.play().catch(() => {});
+      const pc: RTCPeerConnection | undefined = session?.sessionDescriptionHandler?.peerConnection;
+      const audio = audioRef.current;
+      if (!pc || !audio) {
+        setAudioIssue('Nema WebRTC veze za zvuk.');
+        return;
       }
-      // mjeri nivo dolaznog zvuka (vizuelni indikator)
-      if (stream.getTracks().length) {
+
+      const stream = new MediaStream();
+      let analyserStarted = false;
+
+      const pushTracks = () => {
+        for (const r of pc.getReceivers()) {
+          if (r.track && r.track.kind === 'audio' && !stream.getTracks().includes(r.track)) {
+            stream.addTrack(r.track);
+          }
+        }
+        if (!stream.getTracks().length) return;
+
+        audio.srcObject = stream;
+        void audio.play().then(
+          () => setAudioIssue(null),
+          () => setAudioIssue('Browser je blokirao zvuk'),
+        );
+        setRemoteAudio(true);
+
+        if (analyserStarted) return;
+        analyserStarted = true;
         const ctx = new AudioContext();
         const src = ctx.createMediaStreamSource(stream);
         const analyser = ctx.createAnalyser();
@@ -183,11 +206,26 @@ export function WebPhone({ defaultNumber = '600' }: { defaultNumber?: string }) 
           analyserRef.current!.raf = requestAnimationFrame(tick);
         };
         analyserRef.current = { ctx, raf: requestAnimationFrame(tick) };
-      }
-    } catch {
-      /* ignore */
+      };
+
+      pc.addEventListener('track', pushTracks);
+      pushTracks();
+      window.setTimeout(pushTracks, 400);
+      window.setTimeout(pushTracks, 1200);
+    } catch (e) {
+      setAudioIssue(e instanceof Error ? e.message : 'Zvuk nije povezan.');
     }
   };
+
+  /** Ako browser blokira automatsko puštanje zvuka, ovo je ručno odblokira. */
+  const unblockAudio = useCallback(() => {
+    const audio = audioRef.current;
+    if (!audio) return;
+    void audio.play().then(
+      () => setAudioIssue(null),
+      () => setAudioIssue('Zvuk je i dalje blokiran'),
+    );
+  }, []);
 
   const endLocal = useCallback(() => {
     if (timerRef.current) window.clearInterval(timerRef.current);
@@ -198,6 +236,8 @@ export function WebPhone({ defaultNumber = '600' }: { defaultNumber?: string }) 
       analyserRef.current = null;
     }
     setLevel(0);
+    setRemoteAudio(false);
+    setAudioIssue(null);
     setMuted(false);
     setCall('idle');
     sessionRef.current = null;
@@ -239,7 +279,7 @@ export function WebPhone({ defaultNumber = '600' }: { defaultNumber?: string }) 
 
   return (
     <div className="flex flex-col">
-      <audio ref={audioRef} autoPlay playsInline className="hidden" />
+      <audio ref={audioRef} autoPlay playsInline preload="auto" className="sr-only" />
 
       {/* status */}
       <div className="flex items-center justify-between border-b border-line/10 px-4 py-2.5">
@@ -355,6 +395,28 @@ export function WebPhone({ defaultNumber = '600' }: { defaultNumber?: string }) 
           </>
         )}
       </div>
+
+      {call === 'active' && (
+        <div className="px-4 pb-2 text-center">
+          <span
+            className={`mono text-[9px] uppercase tracking-[0.16em] ${
+              remoteAudio ? 'text-emerald-500' : 'text-amber-500'
+            }`}
+          >
+            {remoteAudio ? 'zvuk primljen' : 'čekam zvuk…'}
+          </span>
+        </div>
+      )}
+
+      {audioIssue && (
+        <button
+          type="button"
+          onClick={unblockAudio}
+          className="mx-4 mb-3 rounded-lg border border-brand-600/40 bg-brand-600/10 px-3 py-2 text-[11px] leading-relaxed text-brand-500"
+        >
+          {audioIssue} — klikni da uključiš zvuk
+        </button>
+      )}
 
       {error && (
         <p className="px-4 pb-3 text-center text-[11px] leading-relaxed text-brand-500">{error}</p>
