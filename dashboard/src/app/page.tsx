@@ -5,6 +5,7 @@ import { api, formatDuration } from '@/lib/api';
 import type { StatusResponse } from '@/lib/types';
 import { LivePanel } from '@/components/LivePanel';
 import { MicTest } from '@/components/MicTest';
+import { WebPhone } from '@/components/WebPhone';
 import { Badge, Panel, Row, Spinner, Stat, PageHeader } from '@/components/ui';
 
 export default function LivePage() {
@@ -100,7 +101,7 @@ export default function LivePage() {
         />
       </div>
 
-      <div className="grid gap-5 xl:grid-cols-[1.6fr_1fr]">
+      <div className="grid gap-5 xl:grid-cols-[1.55fr_0.95fr_0.9fr]">
         <div className="space-y-5">
           <LivePanel initialCalls={status?.calls.active ?? []} />
 
@@ -160,6 +161,10 @@ export default function LivePage() {
         </div>
 
         <div className="space-y-5">
+          <Panel title="Telefon" subtitle="Pozovi AI direktno iz browsera" bodyClassName="p-0">
+            <WebPhone defaultNumber="600" />
+          </Panel>
+
           <Panel title="Test mikrofona" subtitle="Provjera ulaza zvuka na računaru">
             <MicTest />
           </Panel>
@@ -169,7 +174,7 @@ export default function LivePage() {
               {[
                 ['1', 'Pokreni Asterisk: bash scripts/ast-start.sh'],
                 ['2', 'Pokreni gateway: bash scripts/gateway-start.sh'],
-                ['3', 'U Linphone/Zoiper dodaj račun: SIP server 127.0.0.1:5160, korisnik 1001, lozinka giga-dev-1001'],
+                ['3', 'Upiši 600 u telefon desno i pritisni Pozovi (MicroSIP nije potreban)'],
                 ['4', 'Pozovi 600 i razgovaraj sa AI asistenticom'],
                 ['5', 'Transkript i trajanje se pojavljuju ovdje i u Historiji poziva'],
               ].map(([n, text]) => (

@@ -79,7 +79,7 @@ export function Sidebar() {
   };
 
   return (
-    <aside className="relative z-[3] flex h-full w-[238px] shrink-0 flex-col border-r border-line/[0.08] bg-ink-950/60 backdrop-blur-xl">
+    <aside className="relative z-[3] flex h-full w-[232px] shrink-0 flex-col border-r border-line/[0.07] bg-ink-950/40 backdrop-blur-xl">
       {/* brend */}
       <div className="flex items-center gap-3 border-b border-line/[0.08] px-5 py-[18px]">
         {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -102,20 +102,17 @@ export function Sidebar() {
             <Link
               key={item.href}
               href={item.href}
-              className={`group relative flex items-center gap-3 rounded-[3px] px-3 py-2.5 text-[13px] transition-colors duration-200 ${
+              className={`group relative flex items-center gap-3 rounded-lg px-3 py-2.5 text-[13px] transition-colors duration-200 ${
                 active ? 'text-brand-500' : 'text-fg-muted hover:text-fg'
               }`}
             >
               {active && (
                 <motion.span
                   layoutId="nav-active"
-                  className="absolute inset-0 rounded-[3px] border-l-2 border-brand-600 bg-brand-600/[0.09]"
+                  className="absolute inset-0 rounded-lg bg-brand-600/[0.1]"
                   transition={{ type: 'spring', stiffness: 420, damping: 34 }}
                 />
               )}
-              <span className="mono relative w-4 text-[9px] text-fg-faint">
-                {String(i + 1).padStart(2, '0')}
-              </span>
               <svg
                 viewBox="0 0 24 24"
                 fill="none"
@@ -143,7 +140,7 @@ export function Sidebar() {
             <span className="meta">sistem</span>
             <ThemeToggle />
           </div>
-          <dl className="mono mt-2 space-y-1 text-[10px] uppercase tracking-[0.14em] text-fg-faint">
+          <dl className="mono mt-2 space-y-1 text-[10px] tracking-[0.06em] text-fg-faint">
             <div className="flex items-center justify-between">
               <dt>SIP</dt>
               <dd className={status.online ? 'text-emerald-500' : 'text-brand-500'}>

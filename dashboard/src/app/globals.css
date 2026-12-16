@@ -23,9 +23,9 @@
   --glow-1: rgba(233, 36, 46, 0.14);
   --glow-2: rgba(233, 36, 46, 0.05);
   --paper: 9 9 11;
-  --grain-opacity: 0.055;
-  --grid-opacity: 0.05;
-  --spot: rgba(233, 36, 46, 0.1);
+  --grain-opacity: 0.022;
+  --grid-opacity: 0.022;
+  --spot: rgba(233, 36, 46, 0.055);
 }
 
 .light {
@@ -44,9 +44,9 @@
   --glow-1: rgba(233, 36, 46, 0.09);
   --glow-2: rgba(233, 36, 46, 0.04);
   --paper: 250 249 247;
-  --grain-opacity: 0.035;
-  --grid-opacity: 0.07;
-  --spot: rgba(233, 36, 46, 0.07);
+  --grain-opacity: 0.014;
+  --grid-opacity: 0.03;
+  --spot: rgba(233, 36, 46, 0.04);
 }
 
 html,
@@ -75,8 +75,8 @@ body {
   background-image:
     linear-gradient(to right, rgb(var(--line) / var(--grid-opacity)) 1px, transparent 1px),
     linear-gradient(to bottom, rgb(var(--line) / var(--grid-opacity)) 1px, transparent 1px);
-  background-size: 84px 84px;
-  mask-image: radial-gradient(circle at 50% 0%, black, transparent 78%);
+  background-size: 120px 120px;
+  mask-image: radial-gradient(circle at 50% 0%, black, transparent 62%);
 }
 
 .app-grain::after {
@@ -104,39 +104,16 @@ body {
 }
 
 .meta {
-  @apply mono text-[10px] uppercase;
-  letter-spacing: 0.22em;
+  @apply mono text-[10px] uppercase font-medium;
+  letter-spacing: 0.16em;
   color: rgb(var(--fg-faint));
 }
 
 @layer components {
   .panel {
-    @apply relative rounded-[3px] border bg-ink-900/70 shadow-panel backdrop-blur-sm;
+    @apply relative rounded-xl border bg-ink-900/60 shadow-panel backdrop-blur-sm;
     border-color: rgb(var(--line) / 0.1);
   }
-  /* brutalistički "tikovi" u uglovima panela */
-  .panel::before,
-  .panel::after {
-    content: '';
-    position: absolute;
-    width: 7px;
-    height: 7px;
-    border-color: rgb(233 36 46 / 0.55);
-    pointer-events: none;
-  }
-  .panel::before {
-    top: -1px;
-    left: -1px;
-    border-top: 1px solid;
-    border-left: 1px solid;
-  }
-  .panel::after {
-    bottom: -1px;
-    right: -1px;
-    border-bottom: 1px solid;
-    border-right: 1px solid;
-  }
-
   .panel-header {
     @apply flex items-center justify-between gap-3 border-b px-5 py-3.5;
     border-color: rgb(var(--line) / 0.08);
@@ -147,7 +124,7 @@ body {
   }
 
   .btn {
-    @apply relative inline-flex items-center justify-center gap-2 rounded-[3px] px-4 py-2 text-[13px] font-medium
+    @apply relative inline-flex items-center justify-center gap-2 rounded-lg px-4 py-2 text-[13px] font-medium
       transition-all duration-200 ease-giga disabled:cursor-not-allowed disabled:opacity-45;
   }
   .btn-primary {
@@ -164,7 +141,7 @@ body {
   }
 
   .input {
-    @apply w-full rounded-[3px] border px-3 py-2 text-sm transition-colors duration-200;
+    @apply w-full rounded-lg border px-3 py-2 text-sm transition-colors duration-200;
     border-color: rgb(var(--line) / 0.14);
     background-color: rgb(var(--ink-950) / 0.6);
     color: rgb(var(--fg));

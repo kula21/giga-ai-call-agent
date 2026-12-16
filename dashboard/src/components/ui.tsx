@@ -144,18 +144,18 @@ export function PageHeader({
     <header className="flex flex-wrap items-end justify-between gap-4">
       <div>
         <div className="flex items-baseline gap-3">
-          {tag && <span className="meta text-brand-600">{tag}</span>}
+          {tag && <span className="meta">{tag}</span>}
           <motion.h1
             initial={{ opacity: 0, y: 12 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.55, ease: [0.22, 1, 0.36, 1] }}
-            className="display text-[40px] leading-[1.02] text-fg"
+            className="display text-[32px] leading-[1.05] text-fg"
           >
             {title}
           </motion.h1>
         </div>
         {subtitle && <p className="mt-2 max-w-2xl text-[13px] leading-relaxed text-fg-muted">{subtitle}</p>}
-        <div className="rule mt-4 w-24" />
+        <div className="rule mt-3 w-16 opacity-70" />
       </div>
       {right}
     </header>

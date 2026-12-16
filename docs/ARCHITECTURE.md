@@ -500,6 +500,14 @@ postavlja klasu prije prvog rendera (nema bijeska pogrešne teme).
 
 Sve animacije poštuju `prefers-reduced-motion` (globals.css) — korisnici koji to traže ne vide ih.
 
+**Šta se koristi u 2026/2027 (provjereno 16.12.2026)**
+
+* **shadcn/ui** je najkorišćenija UI biblioteka na novim sajtovima (2,3% svih novih sajtova,
+  85% kategorije), a od jula 2026. podrazumijevano radi na **Base UI** (Radix je opcija).
+  Devet od deset shadcn sajtova koristi Tailwind.
+* Zato je naš panel namjerno „smiren": Tailwind tokeni, hairline ivice, malo akcenta —
+  bez brutalističkih detalja koji su bili u prvoj iteraciji (uglovi, tikovi, gusto zrno).
+
 **Brend i ime (16.12.2026, druga iteracija)**
 
 Naziv proizvoda u panelu je **AI CALL AGENT** (ispod: `giga.ba · podrška`), a ne više
@@ -535,6 +543,43 @@ components/ui.tsx              Panel, Stat, Badge, PageHeader sa animacijama
 ```
 
 ---
+
+## 9c. Telefon u browseru (WebRTC) — zamjena za MicroSIP
+
+Na stranici **Live test** postoji tastatura koja zove AI direktno iz browsera.
+MicroSIP/XLite više nije potreban.
+
+```
+browser ──SIP preko WebSocketa──▶ Asterisk HTTP server  http://127.0.0.1:8090/ws
+        ──WebRTC (DTLS-SRTP)───▶ zvuk (Opus)  ──▶ Asterisk transkodira u ulaw ──▶ AI (Stasis)
+```
+
+**Asterisk (`asterisk/pjsip.conf`)**
+
+```ini
+[transport-ws]        ; WebSocket konekcije prima ugrađeni HTTP server (http.conf :8090) na /ws
+type=transport
+protocol=ws
+bind=0.0.0.0:8088     ; formalno; stvarni prijem ide preko HTTP servera
+
+[2001](endpoint-webrtc)  ; browser telefon
+; webrtc=yes, media_encryption=dtls, dtls_auto_generate_cert=yes,
+; ice_support=yes, rtcp_mux=yes, allow=opus,ulaw, direct_media=no
+; šifra: giga-web-2001
+```
+
+Bitno: **browseri ne mogu SIP preko UDP** — samo WebSocket + WebRTC (obavezno DTLS-SRTP).
+Zato je `res_pjsip_transport_websocket` taj koji prihvata `/ws` na HTTP portu, a ne na 8088.
+
+**Dashboard (`components/WebPhone.tsx`, `sip.js` v0.21)**
+
+* registracija kao `2001` (`ws://127.0.0.1:8090/ws`), obnavlja se automatski
+* tastatura 0-9 * #, poziv na 600, tajmer, utišavanje mikrofona, prekid
+* DTMF tokom razgovora
+* indikator nivoa dolaznog zvuka
+* radi na `http://127.0.0.1:3007` (mikrofon je dozvoljen na localhostu)
+
+**Test:** `bash scripts/test-webrtc.sh` (registracija preko WS; zvuk samo u browseru).
 
 ## 10. Sigurnost i privatnost (Faza 1)
 

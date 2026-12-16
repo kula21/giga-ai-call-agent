@@ -18,7 +18,7 @@ export function TabBar({ tabs }: { tabs: TabDef[] }) {
   const pathname = usePathname();
 
   return (
-    <div className="inline-flex items-center gap-1 rounded-2xl border border-line/10 bg-ink-900/60 p-1 backdrop-blur">
+    <div className="inline-flex items-center gap-1 rounded-xl border border-line/10 bg-ink-900/40 p-1 backdrop-blur">
       {tabs.map((tab) => {
         const active = pathname === tab.href || pathname.startsWith(`${tab.href}/`);
         return (
@@ -26,13 +26,13 @@ export function TabBar({ tabs }: { tabs: TabDef[] }) {
             key={tab.href}
             href={tab.href}
             className={`relative rounded-xl px-4 py-2 text-[13px] font-medium transition-colors duration-200 ${
-              active ? 'text-white' : 'text-fg-muted hover:text-fg'
+              active ? 'text-fg' : 'text-fg-muted hover:text-fg'
             }`}
           >
             {active && (
               <motion.span
                 layoutId="tab-pill"
-                className="absolute inset-0 rounded-xl bg-brand-600 shadow-[0_8px_24px_-10px_rgba(233,36,46,0.9)]"
+                className="absolute inset-0 rounded-lg bg-ink-800 ring-1 ring-inset ring-line/10"
                 transition={{ type: 'spring', stiffness: 380, damping: 32 }}
               />
             )}
@@ -41,7 +41,7 @@ export function TabBar({ tabs }: { tabs: TabDef[] }) {
               {typeof tab.badge === 'number' && tab.badge > 0 && (
                 <span
                   className={`rounded-full px-1.5 py-0.5 text-[10px] font-semibold ${
-                    active ? 'bg-white/20 text-white' : 'bg-brand-600/15 text-brand-500'
+                    active ? 'bg-brand-600/15 text-brand-500' : 'bg-line/10 text-fg-faint'
                   }`}
                 >
                   {tab.badge}
