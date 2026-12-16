@@ -483,6 +483,31 @@ odgovor) → Azure (govor), što dodaje ~300-600 ms i drugi trošak.
 Audicija glasova: `bash scripts/voice-audition.sh` → `.runtime/voices/*.wav`, pa izbor u
 Postavkama (polje Glas).
 
+**5c. Specifikacije, dimenzije i dostupnost po proizvodu (16.12.2026)**
+
+Za svaki proizvod se iz javne ponude giga.ba uzima i čuva:
+
+| Kolona | Sadržaj |
+|---|---|
+| `description` | puni opis (HTML → tekst) |
+| `dims` | dimenzije iz naziva → varijanti → opisa (`153x40`) |
+| `variants` (JSON) | sve varijante: naziv, šifra, cijena, **dostupno**, dimenzija, boja |
+| `option_names` (JSON) | nazivi opcija (npr. Dimenzija, Boja) |
+
+Stanje u bazi poslije sinhronizacije (3706 proizvoda): dimenzije 1043, opis > 100 znakova 3178.
+Napomena: giga.ba storefront ima **jednu varijantu po proizvodu** (0 proizvoda sa više
+varijanti), pa je dostupnost u praksi **po proizvodu**, a ne po boji.
+
+Alati vraćaju obogaćene podatke:
+
+* `pretrazi_proizvode`: `dostupno`, `dimenzije` + `dimenzije_izgovor`, `boje`, `materijal`,
+  `kratki_opis` (prva rečenica), po potrebi `dostupnih_varijanti` / `nedostupne_varijante`
+* `detalji_proizvoda`: `dostupnost_detaljno`, `dimenzije`, `boje`, `materijal`,
+  `varijante[]` (svaka sa cijenom i dostupnošću), opis do 1200 znakova
+
+Boja i materijal se vade i iz naziva/opisa (`nadjiBoje`, `nadjiMaterijal`), jer opis često
+kaže „MDF ploče i drveta", „ratan", „bijela boja" i sl. Test: `bash scripts/test-specs.sh`.
+
 **6. Ulazni put 8 kHz → 16 kHz (razumijevanje naziva)**
 
 Linearna interpolacija je ostavljala „slike" spektra iznad 8 kHz — model ih čuje kao

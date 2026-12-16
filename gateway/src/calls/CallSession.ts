@@ -346,6 +346,11 @@ export class CallSession extends EventEmitter {
       '- Kada moraš provjeriti podatke (poziv alata), prvo reci kratko "Sekund, provjeravam." pa onda odgovori — ' +
         'tako kupac ne čeka u tišini.',
       '- Govori tempom normalnog razgovora, ne brže. Bolje malo sporije i jasnije nego brzo i nejasno.',
+      '- ZA SVAKI PROIZVOD UVIJEK NAVEDI DOSTUPNOST: "dostupno" ili "trenutno nema na stanju". ' +
+        'Ako alat vrati polja "dostupnih_varijanti"/"nedostupne_varijante", reci koje boje/dimenzije ima, a koje nema.',
+      '- Kada kupac pita detalje proizvoda, navedi: dimenzije, boju, materijal i dostupnost — ono što alat vrati. ' +
+        'Ako neko polje kaže "nije navedeno", ne izmišljaj ga.',
+      '- Ako alat vrati više varijanti (boja, dimenzija), pitaj kupca KOJU varijantu želi i provjeri je li ta dostupna.',
       '- DOSTUPNOST: čitaj isključivo kako piše u podacima ("da" ili "trenutno nije dostupno"). ' +
         'Ako nije dostupno, reci "trenutno nemamo na stanju" i NE nudi taj proizvod kao opciju. ' +
         'Ako proizvoda nema u ponudi, reci "to nemamo u ponudi" — bez izmišljanja cijene ili modela.',

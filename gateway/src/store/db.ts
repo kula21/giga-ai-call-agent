@@ -80,6 +80,12 @@ export interface ProductRow {
   source_url: string;
   source_updated_at: string | null;
   fetched_at: string;
+  /** JSON: [{ naziv, sku, cijena, dostupno, dimenzija, boja, ostalo }] */
+  variants?: string | null;
+  /** Dimenzije iz naziva/varijanti, npr. "153x40". */
+  dims?: string | null;
+  /** JSON: nazivi opcija, npr. ["Dimenzija","Boja"]. */
+  option_names?: string | null;
 }
 
 export interface ProductSearchParams {
@@ -154,7 +160,10 @@ CREATE TABLE IF NOT EXISTS products (
   product_url       TEXT NOT NULL,
   source_url        TEXT NOT NULL,
   source_updated_at TEXT,
-  fetched_at        TEXT NOT NULL
+  fetched_at        TEXT NOT NULL,
+  variants          TEXT,
+  dims              TEXT,
+  option_names      TEXT
 );
 CREATE INDEX IF NOT EXISTS idx_products_handle ON products(handle);
 CREATE INDEX IF NOT EXISTS idx_products_type ON products(product_type);
@@ -223,7 +232,23 @@ export class Store {
     mkdirSync(dirname(dbPath), { recursive: true });
     this.db = new DatabaseSync(dbPath);
     this.db.exec(SCHEMA);
+    this.migrate();
     log.info(`Baza spremna: ${dbPath}`);
+  }
+
+  /**
+   * Dodaje nove kolone u postojeću bazu (SQLite ne mijenja CREATE TABLE retroaktivno).
+   * Sigurno za pokretanje više puta.
+   */
+  private migrate(): void {
+    const cols = this.db.prepare('PRAGMA table_info(products)').all() as { name: string }[];
+    const have = new Set(cols.map((c) => c.name));
+    for (const col of ['variants', 'dims', 'option_names']) {
+      if (!have.has(col)) {
+        this.db.exec(`ALTER TABLE products ADD COLUMN ${col} TEXT`);
+        log.info(`Migracija: dodana kolona products.${col}`);
+      }
+    }
   }
 
   close(): void {
@@ -396,15 +421,16 @@ export class Store {
     const upsert = this.db.prepare(`
       INSERT INTO products (external_id, handle, title, vendor, product_type, tags, description,
                             price, currency, available, sku, image_url, product_url, source_url,
-                            source_updated_at, fetched_at)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                            source_updated_at, fetched_at, variants, dims, option_names)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
       ON CONFLICT(external_id) DO UPDATE SET
         handle = excluded.handle, title = excluded.title, vendor = excluded.vendor,
         product_type = excluded.product_type, tags = excluded.tags, description = excluded.description,
         price = excluded.price, currency = excluded.currency, available = excluded.available,
         sku = excluded.sku, image_url = excluded.image_url, product_url = excluded.product_url,
         source_url = excluded.source_url, source_updated_at = excluded.source_updated_at,
-        fetched_at = excluded.fetched_at
+        fetched_at = excluded.fetched_at, variants = excluded.variants, dims = excluded.dims,
+        option_names = excluded.option_names
     `);
     const getId = this.db.prepare('SELECT id FROM products WHERE external_id = ?');
     const ftsDelete = this.db.prepare('DELETE FROM products_fts WHERE rowid = ?');
@@ -433,6 +459,9 @@ export class Store {
           r.source_url,
           r.source_updated_at,
           r.fetched_at || now,
+          r.variants ?? null,
+          r.dims ?? null,
+          r.option_names ?? null,
         );
         const row = getId.get(r.external_id) as { id: number } | undefined;
         if (row) {

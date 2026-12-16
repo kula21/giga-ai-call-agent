@@ -30,6 +30,14 @@ interface ShopifyVariant {
   available: boolean;
   grams?: number;
   option1?: string | null;
+  option2?: string | null;
+  option3?: string | null;
+}
+
+interface ShopifyOption {
+  name: string;
+  position: number;
+  values: string[];
 }
 
 interface ShopifyImage {
@@ -45,6 +53,7 @@ interface ShopifyProduct {
   product_type: string | null;
   tags: string[] | string | null;
   variants: ShopifyVariant[];
+  options?: ShopifyOption[];
   images: ShopifyImage[];
   updated_at?: string;
   published_at?: string | null;
@@ -96,6 +105,19 @@ function normalizeTags(tags: ShopifyProduct['tags']): string {
   return String(tags);
 }
 
+const DIM_RE = /(\d{2,4})\s*[xX×*]\s*(\d{2,4})/;
+
+/** Dimenzije iz naziva ili iz opcije varijante: "153 X 40" -> "153x40". */
+function extractDims(...parts: (string | null | undefined)[]): string | null {
+  const found = new Set<string>();
+  for (const part of parts) {
+    if (!part) continue;
+    const m = DIM_RE.exec(part);
+    if (m) found.add(`${m[1]}x${m[2]}`);
+  }
+  return found.size ? [...found].join(', ') : null;
+}
+
 function toRow(p: ShopifyProduct, cfg: GatewayConfig['catalog'], fetchedAt: string): ProductRow {
   const variants = Array.isArray(p.variants) ? p.variants : [];
   const prices = variants
@@ -104,6 +126,34 @@ function toRow(p: ShopifyProduct, cfg: GatewayConfig['catalog'], fetchedAt: stri
   const price = prices.length ? Math.min(...prices) : null;
   const available = variants.some((v) => v.available);
   const sku = variants.find((v) => v.sku)?.sku ?? null;
+
+  // Sve varijante sa svojom cijenom i DOSTUPNOŠĆU (boja, dimenzija, paket...).
+  const optionNames = (p.options ?? []).map((o) => o.name).filter((n) => n && n !== 'Title');
+  const variantRows = variants.map((v, i) => {
+    const opts = [v.option1, v.option2, v.option3].filter(
+      (x): x is string => !!x && x !== 'Default Title',
+    );
+    return {
+      naziv:
+        v.title && v.title !== 'Default Title'
+          ? v.title
+          : opts.join(' / ') || (variants.length === 1 ? 'standard' : `varijanta ${i + 1}`),
+      sku: v.sku ?? null,
+      cijena: Number.isFinite(Number(v.price)) ? Number(v.price) : null,
+      dostupno: v.available ? 1 : 0,
+      dimenzija: extractDims(...opts) ?? extractDims(v.title),
+      boja: opts.find((o) => /bijel|crn|siv|smeđ|hrast|ora|bjel|krem|bež|plav|zelen|crven|zlat|sreb/i.test(o)) ?? null,
+      opcije: opts,
+    };
+  });
+
+  // Dimenzije: naziv -> varijante -> opis (opisi često imaju "Dimenzije: 153 x 40 cm").
+  const text = htmlToText(p.body_html) ?? '';
+  const dims =
+    extractDims(p.title) ??
+    extractDims(...variantRows.map((v) => v.dimenzija)) ??
+    extractDims(...variantRows.flatMap((v) => v.opcije)) ??
+    extractDims(text);
 
   return {
     external_id: String(p.id),
@@ -123,6 +173,9 @@ function toRow(p: ShopifyProduct, cfg: GatewayConfig['catalog'], fetchedAt: stri
     source_url: `${cfg.baseUrl}${cfg.endpoint}`,
     source_updated_at: p.updated_at ?? null,
     fetched_at: fetchedAt,
+    variants: variantRows.length ? JSON.stringify(variantRows) : null,
+    dims,
+    option_names: optionNames.length ? JSON.stringify(optionNames) : null,
   };
 }
 

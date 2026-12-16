@@ -13,6 +13,100 @@ import { formatPrice } from '../products/gigaCatalog.ts';
 import { logger } from '../util/logger.ts';
 import { cijenaRijecima, dimenzijeRijecima } from '../util/brojevi.ts';
 
+interface VariantInfo {
+  naziv: string;
+  sku: string | null;
+  cijena: number | null;
+  dostupno: number;
+  dimenzija: string | null;
+  boja: string | null;
+  opcije: string[];
+}
+
+/** Sigurno parsiranje JSON kolone sa varijantama. */
+function parseVariants(raw: string | null | undefined): VariantInfo[] {
+  if (!raw) return [];
+  try {
+    const arr = JSON.parse(raw);
+    return Array.isArray(arr) ? (arr as VariantInfo[]) : [];
+  } catch {
+    return [];
+  }
+}
+
+/** Izvuče materijal i boju iz opisa, da AI ima "specifikacije" i kad ih nema u varijantama. */
+const MATERIJALI = [
+  'iverica',
+  'iveral',
+  'mdf',
+  'medijapan',
+  'ratan',
+  'masivno drvo',
+  'drvo',
+  'metal',
+  'čelik',
+  'staklo',
+  'ogledalo',
+  'koža',
+  'eko koža',
+  'tekstil',
+  'štof',
+  'plastika',
+  'poliesterska smola',
+  'keramika',
+  'mramor',
+  'granit',
+  'aluminij',
+  'inoks',
+  'tkanina',
+  'velur',
+  'hrom',
+  'lesonit',
+  'iverne ploče',
+  'spužva',
+  'poliuretanska',
+  'reciklirano drvo',
+  'orahov furnir',
+  'hrastov furnir',
+];
+
+function nadjiMaterijal(...tekstovi: (string | null | undefined)[]): string[] {
+  const low = tekstovi.filter(Boolean).join(' ').toLowerCase();
+  if (!low) return [];
+  return [...new Set(MATERIJALI.filter((m) => low.includes(m)))];
+}
+
+/** Boje iz naziva i opisa: "TAPLEY SOFA SIVA" -> ["siva"]; "KOMODA BIJELA" -> ["bijela"] */
+const BOJE: { kanon: string; re: RegExp }[] = [
+  { kanon: 'bijela', re: /\bbijel\w*/i },
+  { kanon: 'crna', re: /\bcrn\w*/i },
+  { kanon: 'siva', re: /\bsiv\w*/i },
+  { kanon: 'smeđa', re: /\bsme[dđ]\w*/i },
+  { kanon: 'bež', re: /\bbe[žz]\b/i },
+  { kanon: 'krem', re: /\bkrem\w*/i },
+  { kanon: 'bordo', re: /\bbordo\b/i },
+  { kanon: 'plava', re: /\bplav\w*/i },
+  { kanon: 'zelena', re: /\bzelen\w*/i },
+  { kanon: 'crvena', re: /\bcrven\w*/i },
+  { kanon: 'žuta', re: /\b[žz]ut\w*/i },
+  { kanon: 'zlatna', re: /\bzlat\w*/i },
+  { kanon: 'srebrna', re: /\bsreb\w*/i },
+  { kanon: 'roza', re: /\broza\b|\broze\b/i },
+  { kanon: 'ljubičasta', re: /\bljubi[čc]ast\w*/i },
+  { kanon: 'narandžasta', re: /\bnarand[žz]ast\w*/i },
+  { kanon: 'tirkizna', re: /\btirkiz\w*/i },
+  { kanon: 'braon', re: /\bbraon\w*/i },
+  { kanon: 'antracit', re: /\bantracit\w*/i },
+  { kanon: 'orah', re: /\borah\w*|\borahova\b/i },
+  { kanon: 'hrast', re: /\bhrast\w*/i },
+];
+
+function nadjiBoje(...tekstovi: (string | null | undefined)[]): string[] {
+  const text = tekstovi.filter(Boolean).join(' ');
+  if (!text) return [];
+  return [...new Set(BOJE.filter((b) => b.re.test(text)).map((b) => b.kanon))];
+}
+
 const log = logger('tools');
 
 export interface ToolContext {
@@ -276,17 +370,49 @@ export async function executeTool(
                   'i, ako pomaže, ponudi najbliže što imamo (uz jasnu napomenu da je slično, ne isto).',
               }
             : {}),
-          proizvodi: rows.map((r) => ({
-            naziv: r.title,
-            brend: r.vendor,
-            kategorija: r.product_type,
-            cijena: formatPrice(r.price, r.currency),
-            // kako se cijena izgovara (model OVO čita naglas, ne cifre)
-            cijena_izgovor: cijenaRijecima(r.price),
-            dostupno: r.available === 1 ? 'da' : 'trenutno nije dostupno',
-            link: r.product_url,
-            handle: r.handle,
-          })),
+          proizvodi: rows.map((r) => {
+            const vs = parseVariants(r.variants);
+            const dostupne = vs.filter((v) => v.dostupno === 1);
+            const dims = r.dims ?? [...new Set(vs.map((v) => v.dimenzija).filter(Boolean))].join(', ');
+            const boje = [
+              ...new Set([
+                ...vs.map((v) => v.boja).filter((b): b is string => !!b),
+                ...nadjiBoje(r.title, r.description),
+              ]),
+            ];
+            return {
+              naziv: r.title,
+              brend: r.vendor,
+              kategorija: r.product_type,
+              cijena: formatPrice(r.price, r.currency),
+              // kako se cijena izgovara (model OVO čita naglas, ne cifre)
+              cijena_izgovor: cijenaRijecima(r.price),
+              dostupno: r.available === 1 ? 'da' : 'trenutno nije dostupno',
+              // DOSTUPNOST po varijanti — obavezno prenijeti kupcu
+              ...(vs.length > 1
+                ? {
+                    varijanti: vs.length,
+                    dostupnih_varijanti: dostupne.length,
+                    dostupne_varijante: dostupne.slice(0, 6).map((v) => v.naziv),
+                    nedostupne_varijante: vs
+                      .filter((v) => v.dostupno !== 1)
+                      .slice(0, 6)
+                      .map((v) => v.naziv),
+                  }
+                : {}),
+              ...(dims ? { dimenzije: dims, dimenzije_izgovor: dimenzijeRijecima(dims) } : {}),
+              ...(boje.length ? { boje } : {}),
+              ...(nadjiMaterijal(r.title, r.description).length
+                ? { materijal: nadjiMaterijal(r.title, r.description).join(', ') }
+                : {}),
+              // prva rečenica opisa — da AI može dati i kontekst, ne samo cijenu
+              ...(r.description
+                ? { kratki_opis: r.description.split(/(?<=[.!?])\s/)[0]?.slice(0, 200) ?? '' }
+                : {}),
+              link: r.product_url,
+              handle: r.handle,
+            };
+          }),
         };
       }
       break;
@@ -305,6 +431,19 @@ export async function executeTool(
             'Proizvod nije pronađen u javnoj ponudi giga.ba. Reci kupcu da nemaš potvrđenu informaciju i ponudi razgovor sa zaposlenikom.',
         };
       } else {
+        const vs = parseVariants(row.variants);
+        const dostupne = vs.filter((v) => v.dostupno === 1);
+        const dimsList = [
+          ...new Set([row.dims ?? '', ...vs.map((v) => v.dimenzija ?? '')].filter(Boolean)),
+        ];
+        const boje = [
+          ...new Set([
+            ...vs.map((v) => v.boja).filter((b): b is string => !!b),
+            ...nadjiBoje(row.title, row.description),
+          ]),
+        ];
+        const materijal = nadjiMaterijal(row.title, row.description);
+
         result = {
           pronadeno: true,
           naziv: row.title,
@@ -313,9 +452,34 @@ export async function executeTool(
           sifra: row.sku,
           cijena: formatPrice(row.price, row.currency),
           cijena_izgovor: cijenaRijecima(row.price),
-          dimenzije_izgovor: dimenzijeRijecima(row.title),
+
+          // DOSTUPNOST — uvijek prvo reci kupcu
           dostupno: row.available === 1 ? 'da' : 'trenutno nije dostupno',
-          opis: trim(row.description, 900),
+          dostupnost_detaljno:
+            vs.length > 1
+              ? `${dostupne.length} od ${vs.length} varijanti dostupno`
+              : row.available === 1
+                ? 'dostupno'
+                : 'nema na stanju',
+
+          // SPECIFIKACIJE
+          dimenzije: dimsList.length ? dimsList.join(', ') : 'nisu navedene u javnoj ponudi',
+          dimenzije_izgovor: dimsList.length ? dimenzijeRijecima(dimsList.join(', ')) : null,
+          boje: boje.length ? boje : 'nije navedeno',
+          materijal: materijal.length ? materijal.join(', ') : 'nije navedeno',
+
+          // SVE VARIJANTE sa cijenom i dostupnošću
+          varijante: vs.map((v) => ({
+            naziv: v.naziv,
+            sifra: v.sku,
+            dimenzija: v.dimenzija,
+            boja: v.boja,
+            cijena: formatPrice(v.cijena, row.currency),
+            cijena_izgovor: cijenaRijecima(v.cijena),
+            dostupno: v.dostupno === 1 ? 'da' : 'ne',
+          })),
+
+          opis: trim(row.description, 1200),
           link: row.product_url,
           azurirano_na_izvoru: row.source_updated_at,
         };
