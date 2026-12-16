@@ -107,6 +107,8 @@ export class CallSession extends EventEmitter {
   private paceTicks = 0;
   private paceLateTicks = 0;
   private paceMaxLateMs = 0;
+  /** Najveći red čekanja odlaznog audija (sekunde) — koliko je model bio ispred telefona. */
+  private paceMaxQueueSec = 0;
   /** Broj frame-ova sa visokim nivoom dok AI govori (dijagnostika eha). */
   private echoTicks = 0;
   private transferRequested = false;
@@ -249,7 +251,9 @@ export class CallSession extends EventEmitter {
 
       // Ako smo zakasnili, pošalji onoliko frame-ova koliko treba (najviše 3), pa nastavi.
       let sent = 0;
-      while (Date.now() >= nextTick && sent < 3) {
+      // Ako je proces zastao (Windows/WSL zna napraviti 300-600 ms), nadoknadi do 8 frame-ova
+      // (160 ms) umjesto da preskočiš vrijeme — preskakanje je zvučalo kao prekid.
+      while (Date.now() >= nextTick && sent < 8) {
         let frame: Buffer;
         if (this.outQueue.length >= frameBytes) {
           frame = this.outQueue.subarray(0, frameBytes);
@@ -269,8 +273,8 @@ export class CallSession extends EventEmitter {
         sent++;
       }
 
-      // Ako smo daleko ispred (rijedak slučaj), vrati se na sadašnje vrijeme.
-      if (nextTick < Date.now() - tickMs * 3) nextTick = Date.now() + tickMs;
+      // Ako smo daleko iza (duži zastoj), poravnaj sat sa stvarnim vremenom.
+      if (nextTick < Date.now() - tickMs * 10) nextTick = Date.now() + tickMs;
 
       this.paceTimer = setTimeout(pump, Math.max(0, nextTick - Date.now()));
     };
@@ -392,6 +396,8 @@ export class CallSession extends EventEmitter {
     if (down.length) {
       const ulaw = pcmBufferToUlaw(down);
       this.outQueue = Buffer.concat([this.outQueue, ulaw]);
+      const secs = this.outQueue.length / this.cfg.audio.sipRate;
+      if (secs > this.paceMaxQueueSec) this.paceMaxQueueSec = secs;
       if (this.recordOut) {
         this.recordOut.write(ulaw);
         this.recordedBytes += ulaw.length;
@@ -438,18 +444,20 @@ export class CallSession extends EventEmitter {
   }
 
   /**
-   * Ograniči backlog: ako model govori brže nego što telefon može prenijeti,
-   * ne dozvoljavamo više od 4 s u redu. Reže se po cijelim frame-ovima (20 ms),
-   * da se ne presiječe riječ na pola.
+   * Zaštita od prekomjernog reda.
+   *
+   * RANIJE: rezalo se na 4 s i to je ODSTRANJIVALO govor ("prekida kad čita katalog").
+   * SADA: model smije biti ispred realnog vremena — zvuk se čuva i šalje tempom telefona.
+   * Red se prazni samo ako pređe 25 s (što znači da telefon ne prima, pa je poziv ionako propao).
    */
   private trimQueue(): void {
     const frameBytes = Math.round((this.cfg.audio.sipRate * this.cfg.audio.chunkMs) / 1000);
-    const maxBytes = (this.cfg.audio.sipRate * 4) | 0; // ulaw: 1 B po uzorku
+    const maxBytes = (this.cfg.audio.sipRate * 25) | 0;
     if (this.outQueue.length > maxBytes) {
       const excess = this.outQueue.length - maxBytes;
       const cut = Math.ceil(excess / frameBytes) * frameBytes;
       this.outQueue = this.outQueue.subarray(cut);
-      log.warn(`Poziv ${this.id}: odbačeno ${cut} B audio backloga (> 4 s).`);
+      log.warn(`Poziv ${this.id}: odbačeno ${cut} B (red > 25 s — telefon ne prima audio).`);
     }
   }
 
@@ -621,7 +629,7 @@ export class CallSession extends EventEmitter {
     const latePct = this.paceTicks ? Math.round((this.paceLateTicks / this.paceTicks) * 100) : 0;
     log.info(
       `Poziv ${this.id}: tempiranje izlaza — ${this.paceTicks} tikova, kasnih ${this.paceLateTicks} (${latePct}%), ` +
-        `najveće kašnjenje ${this.paceMaxLateMs} ms.`,
+        `najveće kašnjenje ${this.paceMaxLateMs} ms, najveći red ${this.paceMaxQueueSec.toFixed(1)} s.`,
     );
     log.info(
       `Poziv ${this.id} završen: ${(durationMs / 1000).toFixed(1)} s, ${this.turns} izmjena, ${this.toolCallCount} alata, ` +

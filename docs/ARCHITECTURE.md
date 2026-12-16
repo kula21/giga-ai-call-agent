@@ -442,7 +442,25 @@ bash scripts/test-latency.sh          # ms od javljanja do prvog glasa
 bash scripts/test-audio-quality.sh    # šum/aliasing u 24k->8k konverziji
 ```
 
-**5. Ulazni put 8 kHz → 16 kHz (razumijevanje naziva)**
+**5. Prekidi pri čitanju kataloga (16.12.2026, riješeno)**
+
+Simptom: AI počne da čita nazive/cijene i u sredini **nestane dio govora**.
+
+Uzrok: `trimQueue()` je rezao odlazni audio na 4 s reda čekanja. Model pri čitanju
+kataloga generiše zvuk brže od realnog vremena (red naraste i do 5-6 s), pa je svaki
+prelaz preko 4 s **odbacivao početak govora**. U jednom pozivu zabilježeno 12 odbacivanja.
+
+Popravke:
+
+* red se više ne reže na 4 s — čuva se do 25 s (telefon svakako ne prima = poziv propao)
+* nadoknada nakon zastoja procesa (Windows/WSL zna zastati 300-600 ms): do 8 frame-ova
+  (160 ms) po tiku, umjesto preskakanja vremena
+* u log poziva ide `najveći red X s` i broj kasnih tikova — da se vidi da li model bježi
+
+Mjereno poslije popravke: `652 tika, kasnih 2 (0%), najveće kašnjenje 53 ms, najveći red 2.8 s`,
+nula odbacivanja; snimka govora 8.9% tišine (normalno).
+
+**6. Ulazni put 8 kHz → 16 kHz (razumijevanje naziva)**
 
 Linearna interpolacija je ostavljala „slike" spektra iznad 8 kHz — model ih čuje kao
 izobličenje i pogrešno prepoznaje nazive. Zamijenjeno FIR interpolacijom (32 tapova):
