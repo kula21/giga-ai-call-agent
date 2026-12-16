@@ -51,7 +51,10 @@ export default function LivePage() {
     <div className="space-y-5">
       <header className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <h1 className="text-xl font-semibold tracking-tight text-slate-100">Live Voice Test</h1>
+          <h1 className="flex items-center gap-3 text-xl font-semibold tracking-tight text-fg">
+            <span className="h-5 w-1 rounded-full bg-brand-600 shadow-[0_0_14px_2px_rgba(233,36,46,0.6)]" />
+            Live Voice Test
+          </h1>
           <p className="mt-1 text-sm text-slate-500">
             Lokalni SIP poziv na ekstenziju <span className="font-mono text-accent">600</span> — Asterisk 22 u WSL2,
             Gemini Live za glas.

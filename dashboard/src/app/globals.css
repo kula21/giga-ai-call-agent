@@ -2,8 +2,47 @@
 @tailwind components;
 @tailwind utilities;
 
-:root {
+/* ─────────────────────────────────────────────────────────────
+   TAMNI REŽIM (default) — crna + giga.ba crvena
+   ───────────────────────────────────────────────────────────── */
+:root,
+.dark {
   color-scheme: dark;
+  --ink-950: 8 8 10;
+  --ink-900: 14 14 17;
+  --ink-850: 19 19 23;
+  --ink-800: 26 26 31;
+  --ink-700: 38 38 45;
+  --ink-600: 56 56 64;
+  --line: 255 255 255;
+  --fg: 244 244 246;
+  --fg-muted: 160 160 170;
+  --fg-faint: 110 110 122;
+  --shadow-panel: 0 1px 0 0 rgba(255, 255, 255, 0.05) inset, 0 20px 44px -26px rgba(0, 0, 0, 0.9);
+  --glow-1: rgba(233, 36, 46, 0.16);
+  --glow-2: rgba(233, 36, 46, 0.07);
+  --btn-fg: 255 255 255;
+}
+
+/* ─────────────────────────────────────────────────────────────
+   SVJETLI REŽIM — bijela + giga.ba crvena
+   ───────────────────────────────────────────────────────────── */
+.light {
+  color-scheme: light;
+  --ink-950: 250 250 251;
+  --ink-900: 255 255 255;
+  --ink-850: 255 255 255;
+  --ink-800: 246 246 248;
+  --ink-700: 238 238 242;
+  --ink-600: 226 226 231;
+  --line: 23 23 23;
+  --fg: 23 23 23;
+  --fg-muted: 90 90 100;
+  --fg-faint: 132 132 142;
+  --shadow-panel: 0 1px 2px rgba(16, 16, 20, 0.06), 0 16px 40px -24px rgba(16, 16, 20, 0.25);
+  --glow-1: rgba(233, 36, 46, 0.1);
+  --glow-2: rgba(233, 36, 46, 0.05);
+  --btn-fg: 255 255 255;
 }
 
 html,
@@ -12,62 +51,165 @@ body {
 }
 
 body {
-  @apply bg-ink-950 text-slate-200 antialiased;
+  @apply bg-ink-950 antialiased;
+  color: rgb(var(--fg));
   background-image:
-    radial-gradient(900px 500px at 12% -10%, rgba(34, 211, 165, 0.07), transparent 60%),
-    radial-gradient(800px 480px at 100% 0%, rgba(59, 130, 246, 0.06), transparent 55%);
+    radial-gradient(900px 520px at 8% -12%, var(--glow-1), transparent 60%),
+    radial-gradient(760px 460px at 100% 4%, var(--glow-2), transparent 58%);
   background-attachment: fixed;
+  font-feature-settings: 'cv11', 'ss01';
+  transition: background-color 0.4s cubic-bezier(0.22, 1, 0.36, 1), color 0.3s ease;
 }
 
+/* brojevi bez "skakanja" pri animaciji */
+.tnum {
+  font-variant-numeric: tabular-nums;
+}
+
+/* ─────────────────────────────────────────────────────────────
+   KOMPONENTE
+   ───────────────────────────────────────────────────────────── */
 @layer components {
   .panel {
-    @apply rounded-2xl border border-white/[0.06] bg-ink-900/80 shadow-panel backdrop-blur-sm;
+    @apply rounded-2xl border bg-ink-900/80 shadow-panel backdrop-blur-xl;
+    border-color: rgb(var(--line) / 0.09);
+  }
+  .light .panel {
+    border-color: rgb(var(--line) / 0.08);
+    background-color: rgb(var(--ink-900) / 0.92);
   }
   .panel-header {
-    @apply flex items-center justify-between gap-3 border-b border-white/[0.06] px-5 py-4;
+    @apply flex items-center justify-between gap-3 border-b px-5 py-4;
+    border-color: rgb(var(--line) / 0.07);
   }
   .panel-title {
-    @apply text-[13px] font-semibold uppercase tracking-[0.14em] text-slate-400;
+    @apply text-[13px] font-semibold uppercase tracking-[0.14em];
+    color: rgb(var(--fg-muted));
   }
+
   .btn {
-    @apply inline-flex items-center justify-center gap-2 rounded-lg px-3.5 py-2 text-sm font-medium
-      transition-colors disabled:cursor-not-allowed disabled:opacity-50;
+    @apply inline-flex items-center justify-center gap-2 rounded-xl px-3.5 py-2 text-sm font-medium
+      transition-all duration-200 ease-giga disabled:cursor-not-allowed disabled:opacity-50;
   }
   .btn-primary {
-    @apply btn bg-accent text-ink-950 hover:bg-accent-dim hover:text-white;
+    @apply btn bg-brand-600 text-white shadow-[0_10px_30px_-12px_rgba(233,36,46,0.8)] hover:bg-brand-500 active:scale-[0.98];
   }
   .btn-ghost {
-    @apply btn border border-white/10 bg-white/[0.03] text-slate-200 hover:bg-white/[0.07];
+    @apply btn border text-fg/80 hover:bg-brand-600/10 hover:text-brand-600;
+    border-color: rgb(var(--line) / 0.12);
+    background-color: rgb(var(--line) / 0.03);
   }
   .btn-danger {
-    @apply btn border border-red-500/30 bg-red-500/10 text-red-300 hover:bg-red-500/20;
+    @apply btn border border-brand-600/35 bg-brand-600/10 text-brand-500 hover:bg-brand-600/20;
   }
+
   .input {
-    @apply w-full rounded-lg border border-white/10 bg-ink-950/70 px-3 py-2 text-sm text-slate-100
-      placeholder:text-slate-500 focus:border-accent/60 focus:outline-none focus:ring-1 focus:ring-accent/40;
+    @apply w-full rounded-xl border px-3 py-2 text-sm transition-colors duration-200;
+    border-color: rgb(var(--line) / 0.12);
+    background-color: rgb(var(--ink-950) / 0.7);
+    color: rgb(var(--fg));
   }
+  .input::placeholder {
+    color: rgb(var(--fg-faint));
+  }
+  .input:focus {
+    outline: none;
+    border-color: rgb(233 36 46 / 0.65);
+    box-shadow: 0 0 0 3px rgb(233 36 46 / 0.16);
+  }
+
   .label {
-    @apply mb-1.5 block text-xs font-medium uppercase tracking-wider text-slate-400;
+    @apply mb-1.5 block text-xs font-medium uppercase tracking-wider;
+    color: rgb(var(--fg-faint));
   }
+
   .kv {
-    @apply flex items-baseline justify-between gap-4 border-b border-white/[0.04] py-2 text-sm last:border-0;
+    @apply flex items-baseline justify-between gap-4 border-b py-2 text-sm last:border-0;
+    border-color: rgb(var(--line) / 0.06);
   }
   .kv-key {
-    @apply text-slate-400;
+    color: rgb(var(--fg-muted));
   }
   .kv-val {
-    @apply text-right font-mono text-[13px] text-slate-200;
+    @apply text-right font-mono text-[13px];
+    color: rgb(var(--fg));
   }
+
   .scroll-thin {
     scrollbar-width: thin;
-    scrollbar-color: rgba(148, 163, 184, 0.3) transparent;
+    scrollbar-color: rgb(var(--line) / 0.25) transparent;
   }
   .scroll-thin::-webkit-scrollbar {
     width: 8px;
     height: 8px;
   }
   .scroll-thin::-webkit-scrollbar-thumb {
-    background-color: rgba(148, 163, 184, 0.25);
+    background-color: rgb(var(--line) / 0.18);
     border-radius: 999px;
+  }
+
+  /* svjetleća crvena traka na vrhu kartice */
+  .edge-glow {
+    position: relative;
+    overflow: hidden;
+  }
+  .edge-glow::before {
+    content: '';
+    position: absolute;
+    inset-inline: 0;
+    top: 0;
+    height: 1px;
+    background: linear-gradient(90deg, transparent, rgba(233, 36, 46, 0.75), transparent);
+    opacity: 0;
+    transition: opacity 0.35s ease;
+  }
+  .edge-glow:hover::before {
+    opacity: 1;
+  }
+}
+
+/* ─────────────────────────────────────────────────────────────
+   KOMPATIBILNOST: postojeće stranice koriste slate-* i white/x klase.
+   U svjetlom režimu ih mapiramo na naše tokene da tekst ostane čitljiv.
+   ───────────────────────────────────────────────────────────── */
+.light .text-slate-100,
+.light .text-slate-200 {
+  color: rgb(var(--fg));
+}
+.light .text-slate-300 {
+  color: rgb(var(--fg-muted));
+}
+.light .text-slate-400,
+.light .text-slate-500 {
+  color: rgb(var(--fg-faint));
+}
+.light .border-white\/\[0\.06\],
+.light .border-white\/\[0\.07\],
+.light .border-white\/10 {
+  border-color: rgb(var(--line) / 0.1);
+}
+.light .bg-white\/\[0\.03\],
+.light .bg-white\/\[0\.04\],
+.light .bg-white\/\[0\.05\] {
+  background-color: rgb(var(--line) / 0.04);
+}
+.light .bg-ink-800\/40,
+.light .bg-ink-800\/60,
+.light .bg-ink-900\/60 {
+  background-color: rgb(var(--ink-800) / 0.75);
+}
+.light .hover\:bg-white\/\[0\.04\]:hover,
+.light .hover\:bg-white\/\[0\.05\]:hover {
+  background-color: rgb(var(--line) / 0.06);
+}
+
+/* poštuj korisnike koji ne žele animacije */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
   }
 }

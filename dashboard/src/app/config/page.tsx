@@ -95,7 +95,10 @@ export default function ConfigPage() {
     <div className="space-y-5">
       <header className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <h1 className="text-xl font-semibold tracking-tight text-slate-100">AI konfiguracija</h1>
+          <h1 className="flex items-center gap-3 text-xl font-semibold tracking-tight text-fg">
+            <span className="h-5 w-1 rounded-full bg-brand-600 shadow-[0_0_14px_2px_rgba(233,36,46,0.6)]" />
+            AI konfiguracija
+          </h1>
           <p className="mt-1 text-sm text-slate-500">Identitet, pozdrav, jezik, glas i system prompt asistentice.</p>
         </div>
         <div className="flex items-center gap-2">
@@ -237,7 +240,7 @@ export default function ConfigPage() {
                 type="button"
                 onClick={syncFirebase}
                 disabled={fbBusy || !config.runtime.firebase.configured}
-                className="rounded-md bg-sky-600 px-3 py-1.5 text-[13px] font-medium text-white hover:bg-sky-500 disabled:opacity-50"
+                className="btn-primary"
               >
                 {fbBusy ? 'Šaljem…' : 'Pošalji katalog u Firebase'}
               </button>

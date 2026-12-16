@@ -472,6 +472,47 @@ bash scripts/test-availability.sh     # da li tačno prenosi dostupnost
 
 ---
 
+## 9b. Dizajn sistem i animacije (16.12.2026)
+
+**Brend boje** (izvučene iz giga.ba logotipa, `dashboard/public/giga-logo.jpg`):
+
+| Token | Vrijednost | Upotreba |
+|---|---|---|
+| `brand-600` | `#E9242E` | glavni akcenat — dugmad, aktivni tab, crte |
+| crna | `#171717` / `#08080A` | tekst (light), pozadina (dark) |
+| bijela | `#FFFFFF` | pozadina (light) |
+
+Boje su u CSS varijablama (`globals.css`), pa `dark`/`light` mijenja samo klasu na `<html>`:
+`--ink-950/900/850/800`, `--line`, `--fg`, `--fg-muted`, `--fg-faint`, `--shadow-panel`.
+Tema se pamti u `localStorage` (`giga-theme`) i poštuje sistemsku postavku; skripta u `<head>`
+postavlja klasu prije prvog rendera (nema bijeska pogrešne teme).
+
+**Animacije — biblioteka `motion` (bivši Framer Motion, v15)**
+
+| Efekat | Kako |
+|---|---|
+| **Zavjesa** (vertikalno otvaranje) | `components/Curtain.tsx` — dvije crne ploče, gornja ide gore, donja dolje, crvena linija na spoju. Igra se pri prvom ulasku u sesiju, na `?curtain=1`, ili dugmetom „Pusti zavjesu" u sidebaru |
+| Prelaz stranice | `components/PageTransition.tsx` — sadržaj ulazi sa `blur + y`, na vrhu preleti crvena traka |
+| Tab → tab | `components/TabBar.tsx` — crveni „pilul" klizi na novo mjesto (`layoutId`) |
+| Aktivna stavka menija | `layoutId="nav-active"` u sidebaru |
+| Paneli i kartice | `motion.section` ulazak sa 10 px podizanjem + `edge-glow` crvena linija na vrhu pri hoveru |
+| Prekidač teme | klizač na opruzi (`type: spring`) |
+
+Sve animacije poštuju `prefers-reduced-motion` (globals.css) — korisnici koji to traže ne vide ih.
+
+**Struktura**
+
+```
+app/layout.tsx        ThemeProvider + Curtain + Sidebar + PageTransition
+components/ThemeProvider.tsx   dark/light + localStorage + init skripta
+components/Curtain.tsx         vertikalna zavjesa + playCurtain()
+components/PageTransition.tsx  prelaz stranice + crvena traka
+components/TabBar.tsx          animirani tabovi (Baza proizvoda / Narudžbe)
+components/ui.tsx              Panel, Stat, Badge, PageHeader sa animacijama
+```
+
+---
+
 ## 10. Sigurnost i privatnost (Faza 1)
 
 * Sve tajne samo u `.env` (nikad u kodu, nikad na frontendu; dashboard dobija samo

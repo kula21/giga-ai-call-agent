@@ -4,7 +4,8 @@ import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { api } from '@/lib/api';
 import type { Order, OrderStats } from '@/lib/types';
-import { Badge, Empty, Panel, Spinner } from '@/components/ui';
+import { Badge, Empty, PageHeader, Panel, Spinner } from '@/components/ui';
+import { TabBar } from '@/components/TabBar';
 
 const STATUS_LABEL: Record<string, string> = {
   novo: 'Novo',
@@ -53,25 +54,17 @@ export default function OrdersPage() {
 
   return (
     <div className="space-y-6 p-8">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h1 className="text-xl font-semibold text-slate-100">Narudžbe telefonom</h1>
-          <p className="mt-1 text-[13px] text-slate-400">
-            Sve što kupac naruči u pozivu — ime, prezime, telefon i proizvodi — zapisuje se ovdje automatski.
-          </p>
-        </div>
-        <div className="flex items-center gap-2">
-          <Link
-            href="/products"
-            className="rounded-md border border-white/10 px-3 py-1.5 text-[12px] text-slate-300 hover:bg-white/[0.05]"
-          >
-            Baza proizvoda
-          </Link>
-          <span className="rounded-md bg-accent/10 px-3 py-1.5 text-[12px] text-accent ring-1 ring-inset ring-accent/20">
-            Narudžbe
-          </span>
-        </div>
-      </div>
+      <TabBar
+        tabs={[
+          { href: '/products', label: 'Baza proizvoda' },
+          { href: '/orders', label: 'Narudžbe', badge: stats?.novo },
+        ]}
+      />
+
+      <PageHeader
+        title="Narudžbe telefonom"
+        subtitle="Sve što kupac naruči u pozivu — ime, prezime, telefon i proizvodi — zapisuje se ovdje automatski."
+      />
 
       {stats && (
         <div className="grid grid-cols-3 gap-3">

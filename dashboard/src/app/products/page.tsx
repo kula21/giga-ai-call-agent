@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { api, formatDateTime, formatPrice } from '@/lib/api';
 import type { ProductRow, StatusResponse } from '@/lib/types';
 import { Badge, Empty, Panel, Spinner, Stat } from '@/components/ui';
+import { TabBar } from '@/components/TabBar';
 
 export default function ProductsPage() {
   const [query, setQuery] = useState('');
