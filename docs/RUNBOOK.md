@@ -179,3 +179,22 @@ u razgovoru lagao ili šutio — ne pokretati pozive dok je crveno.
 | `data/knowledge.json` | provjereni javni tekstovi (dostava, reklamacije, kontakt) sa izvorom |
 | `gateway/src/**` | gateway (Node 22, TypeScript bez build koraka) |
 | `dashboard/src/**` | Next.js dashboard |
+
+## Dashboard se sam osvježava (riješeno 16.12.2026)
+
+**Simptom:** stranica se stalno reloaduje, ništa se ne može kliknuti.
+
+**Uzrok:** dashboard je radio u razvojnom režimu (`next dev`). Na Windows disku (E:)
+Turbopack u krug primijeti "promjenu" i rekompajlira, a svaki rekompil pokrene
+Fast Refresh u browseru — izgleda kao beskonačno osvježavanje.
+
+**Rješenje:** pokretati **produkcijski** server:
+
+```bash
+cd dashboard
+npm run build     # jednom, ili kad se kod mijenja
+npm run serve     # next start -p 3007  (bez watch-a, bez reload-a)
+```
+
+`scripts/start.ps1` sada sam pokreće `npm run serve` ako dashboard ne radi.
+Razvojni režim (`npm run dev`) koristiti samo dok se aktivno mijenja kod.

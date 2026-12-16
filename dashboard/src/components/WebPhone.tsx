@@ -46,14 +46,17 @@ export function WebPhone({ defaultNumber = '600' }: { defaultNumber?: string }) 
   const [seconds, setSeconds] = useState(0);
   const [error, setError] = useState<string | null>(null);
   const [level, setLevel] = useState(0);
+  const [micLevel, setMicLevel] = useState(0);
   const [remoteAudio, setRemoteAudio] = useState(false);
   const [audioIssue, setAudioIssue] = useState<string | null>(null);
+  const [micIssue, setMicIssue] = useState<string | null>(null);
 
   const uaRef = useRef<any>(null);
   const sessionRef = useRef<any>(null);
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const timerRef = useRef<number | null>(null);
   const analyserRef = useRef<{ ctx: AudioContext; raf: number } | null>(null);
+  const micAnalyserRef = useRef<{ ctx: AudioContext; raf: number } | null>(null);
 
   /* ---------------------------------------------------------- registracija */
   useEffect(() => {
@@ -212,6 +215,30 @@ export function WebPhone({ defaultNumber = '600' }: { defaultNumber?: string }) 
       pushTracks();
       window.setTimeout(pushTracks, 400);
       window.setTimeout(pushTracks, 1200);
+
+      // --- mjerenje MIKROFONA: da li browser uopšte šalje tvoj glas? ---
+      const sender = pc.getSenders().find((s) => s.track && s.track.kind === 'audio');
+      if (!sender || !sender.track) {
+        setMicIssue('Mikrofon nije aktivan');
+      } else if (sender.track.muted) {
+        setMicIssue('Mikrofon je utišan');
+      } else {
+        setMicIssue(null);
+        const micStream = new MediaStream([sender.track]);
+        const micCtx = new AudioContext();
+        const micSrc = micCtx.createMediaStreamSource(micStream);
+        const micAnalyser = micCtx.createAnalyser();
+        micAnalyser.fftSize = 512;
+        micSrc.connect(micAnalyser);
+        const micData = new Uint8Array(micAnalyser.frequencyBinCount);
+        const micTick = () => {
+          micAnalyser.getByteFrequencyData(micData);
+          const avg = micData.reduce((a, b) => a + b, 0) / micData.length;
+          setMicLevel(Math.min(1, avg / 60));
+          if (micAnalyserRef.current) micAnalyserRef.current.raf = requestAnimationFrame(micTick);
+        };
+        micAnalyserRef.current = { ctx: micCtx, raf: requestAnimationFrame(micTick) };
+      }
     } catch (e) {
       setAudioIssue(e instanceof Error ? e.message : 'Zvuk nije povezan.');
     }
@@ -236,9 +263,16 @@ export function WebPhone({ defaultNumber = '600' }: { defaultNumber?: string }) 
       analyserRef.current = null;
     }
     setLevel(0);
+    setMicLevel(0);
     setRemoteAudio(false);
     setAudioIssue(null);
+    setMicIssue(null);
     setMuted(false);
+    if (micAnalyserRef.current) {
+      cancelAnimationFrame(micAnalyserRef.current.raf);
+      void micAnalyserRef.current.ctx.close();
+      micAnalyserRef.current = null;
+    }
     setCall('idle');
     sessionRef.current = null;
     if (audioRef.current) audioRef.current.srcObject = null;
@@ -320,14 +354,40 @@ export function WebPhone({ defaultNumber = '600' }: { defaultNumber?: string }) 
           </AnimatePresence>
         </div>
         {inCall && (
-          <div className="mt-1 flex h-1 items-center gap-0.5 px-2">
-            {Array.from({ length: 24 }).map((_, i) => (
-              <span
-                key={i}
-                className="flex-1 rounded-full bg-brand-600 transition-all duration-100"
-                style={{ height: `${Math.max(2, level * 16 * (0.4 + Math.random() * 0.6))}px` }}
-              />
-            ))}
+          <div className="mt-2 space-y-1.5 px-2">
+            {/* tvoj glas (mikrofon) */}
+            <div className="flex items-center gap-2">
+              <span className={`mono w-7 text-[8px] uppercase tracking-[0.1em] ${micLevel > 0.04 ? 'text-emerald-500' : 'text-fg-faint'}`}>
+                mik
+              </span>
+              <div className="flex h-1.5 flex-1 items-center gap-0.5">
+                {Array.from({ length: 22 }).map((_, i) => (
+                  <span
+                    key={i}
+                    className={`flex-1 rounded-full transition-all duration-100 ${micLevel > 0.04 ? 'bg-emerald-500' : 'bg-line/15'}`}
+                    style={{ height: `${Math.max(2, Math.min(1, micLevel * (0.5 + i / 22)) * 10)}px` }}
+                  />
+                ))}
+              </div>
+            </div>
+            {/* glas AI */}
+            <div className="flex items-center gap-2">
+              <span className={`mono w-7 text-[8px] uppercase tracking-[0.1em] ${level > 0.04 ? 'text-brand-500' : 'text-fg-faint'}`}>
+                ai
+              </span>
+              <div className="flex h-1.5 flex-1 items-center gap-0.5">
+                {Array.from({ length: 22 }).map((_, i) => (
+                  <span
+                    key={i}
+                    className={`flex-1 rounded-full transition-all duration-100 ${level > 0.04 ? 'bg-brand-600' : 'bg-line/15'}`}
+                    style={{ height: `${Math.max(2, Math.min(1, level * (0.5 + i / 22)) * 10)}px` }}
+                  />
+                ))}
+              </div>
+            </div>
+            {micIssue && (
+              <p className="mono text-[8px] uppercase tracking-[0.12em] text-amber-500">{micIssue} — provjeri dozvolu mikrofonа u adresnoj traci</p>
+            )}
           </div>
         )}
       </div>

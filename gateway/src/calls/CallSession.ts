@@ -94,6 +94,8 @@ export class CallSession extends EventEmitter {
   private appliedRuleIds = new Set<number>();
   /** Kada je kupac završio rečenicu — za mjerenje latencije odgovora. */
   private lastUserSpeechEndAt = 0;
+  /** Brojač za jednokratni log prvog ulaznog paketa. */
+  private rtpInLogged = 0;
   /** Broj frame-ova sa visokim nivoom dok AI govori (dijagnostika eha). */
   private echoTicks = 0;
   private transferRequested = false;
@@ -326,6 +328,9 @@ export class CallSession extends EventEmitter {
   private onRtpAudio(payload: Buffer): void {
     if (this.ended) return;
     this.lastInboundAt = Date.now();
+    if (this.rtpInLogged++ === 0) {
+      log.info(`Poziv ${this.id}: prvi audio paket stigao iz telefonije (${payload.length} B).`);
+    }
 
     // ulaw -> PCM16 8 kHz (za mjerenje nivoa i za Gemini)
     const pcm8k = ulawBufferToPcm(payload);
@@ -551,7 +556,18 @@ export class CallSession extends EventEmitter {
       tool_calls: this.toolCallCount,
     });
 
-    log.info(`Poziv ${this.id} završen: ${(durationMs / 1000).toFixed(1)} s, ${this.turns} izmjena, ${this.toolCallCount} alata.`);
+    const rIn = this.rtp?.stats.packetsIn ?? 0;
+    const rOut = this.rtp?.stats.packetsOut ?? 0;
+    log.info(
+      `Poziv ${this.id} završen: ${(durationMs / 1000).toFixed(1)} s, ${this.turns} izmjena, ${this.toolCallCount} alata, ` +
+        `RTP ulaz ${rIn} paketa (${((rIn * this.cfg.audio.chunkMs) / 1000).toFixed(1)} s), izlaz ${rOut} paketa.`,
+    );
+    if (rIn === 0) {
+      log.warn(
+        `Poziv ${this.id}: NIJE STIGAO NIJEDAN audio paket iz telefonije. ` +
+          'Mikrofon u browseru nije poslao zvuk (dozvola?) ili media put nije uspostavljen.',
+      );
+    }
     this.emit('ended', { reason, durationMs });
     this.removeAllListeners();
   }

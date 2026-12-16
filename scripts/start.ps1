@@ -36,19 +36,16 @@ if ($dash) {
     Write-Host "      Dashboard RADI -> otvaram http://127.0.0.1:3007" -ForegroundColor Green
     Start-Process "http://127.0.0.1:3007"
 } else {
-    Write-Host "      Dashboard ne radi. Pokreni u drugom prozoru:" -ForegroundColor Yellow
-    Write-Host "        cd E:\giga-ai-voice\dashboard" -ForegroundColor Yellow
-    Write-Host "        npm run dev" -ForegroundColor Yellow
+    Write-Host "      Dashboard ne radi - pokrecem ga (produkcijski rezim)..." -ForegroundColor Yellow
+    Start-Process -FilePath "cmd.exe" -ArgumentList '/c cd /d E:\giga-ai-voice\dashboard && npm run serve > E:\giga-ai-voice\.runtime\dashboard.log 2>&1' -WindowStyle Hidden
+    Start-Sleep -Seconds 8
+    Start-Process "http://127.0.0.1:3007"
 }
 
 Write-Host ""
-Write-Host "=== MicroSIP (mirrored mreza) ===" -ForegroundColor Cyan
-Write-Host "  SIP Server : 127.0.0.1:5160"
-Write-Host "  Domain     : 127.0.0.1"
-Write-Host "  Username   : 1001"
-Write-Host "  Login      : 1001"
-Write-Host "  Password   : giga-dev-1001"
-Write-Host "  Transport  : UDP"
+Write-Host "=== Telefon (u browseru) ===" -ForegroundColor Cyan
+Write-Host "  Otvori Live test -> panel 'Telefon' -> upisi 600 -> Pozovi" -ForegroundColor Gray
+Write-Host "  Transport  : SIP preko WebSocketa (ws://127.0.0.1:8090/ws)"
 Write-Host ""
 Write-Host "  Test telefonije : 601" -ForegroundColor Gray
 Write-Host "  AI asistentica  : 600" -ForegroundColor Gray
