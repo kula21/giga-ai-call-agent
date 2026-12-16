@@ -66,6 +66,10 @@ export const api = {
       { method: 'POST' },
     ),
   knowledge: () => request<Record<string, unknown>>('/api/knowledge'),
+  firebaseSync: () =>
+    request<{ ok: boolean; sent: number; excluded: number; error?: string }>('/api/firebase/sync', {
+      method: 'POST',
+    }),
 };
 
 export function formatDuration(ms: number | null | undefined): string {

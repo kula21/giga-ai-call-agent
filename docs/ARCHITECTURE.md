@@ -219,6 +219,68 @@ perzistentan zapis poziva/transkripata i konfiguracije — SQLite to radi bez mr
 kredencijala i bez rizika da lokalni prototip dira bilo šta u cloudu. Sve pristupa bazi kroz
 `store/` repozitorij, pa je prelazak na Firebase kasnije izmjena jednog modula.
 
+### Firebase Realtime Database (uključen 16.12.2026)
+
+Projekat `giga-ai-voice`, RTDB region `europe-west1`, baza
+`https://giga-ai-voice-default-rtdb.europe-west1.firebasedatabase.app`.
+
+**SQLite ostaje glavni izvor za AI pretragu** (FTS5 + fuzzy na bosanskom). RTDB je **kopija**
+za panel/aplikacije i ne može srušiti poziv ako padne mreža.
+
+```
+SQLite (3.706 proizvoda, sve)
+   │  catalogFilter.classifyProduct()
+   ▼
+Samo namještaj i kućne potrepštine (1.418)
+   │  gateway/src/firebase/rtdb.ts  (REST, batch 150)
+   ▼
+RTDB:  /products/{kljuc}   naziv, cijena, kategorija, brend, dostupno,
+                           link, slika, opis, izvor, azurirano
+       /meta/catalog       count, source, syncedAt, filter, excluded
+       /settings           ime, firma, pozdrav, glas, model, jezik
+       /live/{callId}      (rezervisano za Fazu 2)
+       /health/gateway     ok, ts
+```
+
+**Filter (`gateway/src/products/catalogFilter.ts`)** — vlasničko pravilo: u bazu idu
+**samo namještaj i kućne potrepštine**. Redoslijed provjere:
+
+1. jaka oznaka tehnike/auto dijela (`auto`, `ssd`, `hdd`, `kabal`, `adapter`, `monitor`,
+   `blender`, `spojler`, `gepek`, `toyota`, `usb`, `tastatura`, `mobitel`, `printer`, `toner`,
+   `router`, `sijalica za auto` …) → **odbaci**, čak i ako naziv sadrži „komoda“
+2. kategorija sa liste namještaja → prihvati
+3. naziv sadrži riječ namještaja (komoda, polica, stolica, ormar, krevet, luster, tepih …) → prihvati
+4. sve ostalo → **odbaci** (bolje propustiti nego ubaciti tehniku)
+
+Rezultat: 3.706 → **1.418** proizvoda (odbaceno 2.283: blende, spojleri, kablovi, diskovi,
+računari, telefoni, kamere, printeri, rasvjeta za auto).
+
+**Lokalna baza i dalje ima sve 3.706 proizvoda** — AI može odgovoriti i na pitanje o kablu.
+Filter važi samo za ono što se šalje u Firebase.
+
+**Sigurnosna pravila RTDB** (Firebase konzola → Realtime Database → Rules). Trenutno su u
+test režimu (otvoreno pisanje), pa ih treba zatvoriti:
+
+```json
+{
+  "rules": {
+    ".read": true,
+    ".write": false,
+    "health": { ".write": true }
+  }
+}
+```
+
+Kada se pravila zatvore, gateway piše preko `FIREBASE_DB_SECRET` (ili Admin SDK-a sa
+service account JSON-om) — do tada upis radi jer su pravila otvorena.
+
+**Komande:**
+
+```bash
+bash scripts/firebase-sync.sh                    # CLI sync
+curl -X POST localhost:4001/api/firebase/sync    # preko gatewaya
+```
+
 ---
 
 ## 10. Sigurnost i privatnost (Faza 1)

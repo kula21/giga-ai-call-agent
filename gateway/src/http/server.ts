@@ -13,6 +13,8 @@ import type { Store } from '../store/db.ts';
 import type { AriClient } from '../ari/client.ts';
 import type { CallManager } from '../calls/CallManager.ts';
 import { syncCatalog } from '../products/gigaCatalog.ts';
+import { classifyProduct } from '../products/catalogFilter.ts';
+import { firebaseKey, pushCatalogMeta, pushProducts, pushSettings } from '../firebase/rtdb.ts';
 import { GeminiLiveSession } from '../gemini/live.ts';
 import { logger } from '../util/logger.ts';
 
@@ -35,6 +37,7 @@ const SETTING_KEYS: Array<keyof AssistantSettings> = [
   'voice',
   'model',
   'systemPrompt',
+  'promptVersion',
 ];
 
 export async function startHttpServer(ctx: HttpContext): Promise<{ server: Server; close: () => Promise<void> }> {
@@ -114,8 +117,11 @@ export async function startHttpServer(ctx: HttpContext): Promise<{ server: Serve
       database: { ok: true },
       firebase: {
         enabled: cfg.firebase.enabled,
-        required: false,
-        note: 'Faza 1 koristi lokalni SQLite; Firebase nije potreban.',
+        configured: Boolean(cfg.firebase.enabled && cfg.firebase.databaseUrl),
+        databaseUrl: cfg.firebase.databaseUrl || null,
+        note: cfg.firebase.enabled
+          ? 'RTDB prima samo namještaj i kućne potrepštine (bez tehnike i auto dijelova).'
+          : 'Firebase je isključen — podaci su samo u lokalnom SQLite-u.',
       },
       privacy: cfg.privacy,
     });
@@ -221,6 +227,59 @@ export async function startHttpServer(ctx: HttpContext): Promise<{ server: Serve
   });
 
   let syncInProgress = false;
+  app.post('/api/firebase/sync', async (_req: Request, res: Response) => {
+    if (!cfg.firebase.enabled || !cfg.firebase.databaseUrl) {
+      res.status(400).json({ ok: false, error: 'Firebase nije konfigurisan (FIREBASE_ENABLED / FIREBASE_DATABASE_URL).' });
+      return;
+    }
+    try {
+      const rtdb = { databaseUrl: cfg.firebase.databaseUrl, secret: cfg.firebase.secret || undefined };
+      const rows = store.listProducts(100_000);
+      const products: Record<string, unknown> = {};
+      let excluded = 0;
+      for (const r of rows) {
+        if (!classifyProduct({ title: r.title, product_type: r.product_type }).keep) {
+          excluded++;
+          continue;
+        }
+        products[firebaseKey(r.handle || r.title)] = {
+          naziv: r.title,
+          cijena: r.price ?? null,
+          kategorija: r.product_type ?? '',
+          brend: r.vendor ?? '',
+          dostupno: Boolean(r.available),
+          link: r.product_url,
+          slika: r.image_url ?? '',
+          opis: (r.description ?? '').replace(/\s+/g, ' ').trim().slice(0, 400),
+          izvor: r.source_url,
+          azurirano: r.fetched_at,
+        };
+      }
+      const sent = await pushProducts(rtdb, products as never, 150);
+      await pushCatalogMeta(rtdb, {
+        count: sent,
+        source: rows[0]?.source_url ?? '',
+        syncedAt: new Date().toISOString(),
+        filter: 'samo namještaj i kućne potrepštine (bez tehnike i auto dijelova)',
+        excluded,
+      });
+      const s = ctx.getSettings();
+      await pushSettings(rtdb, {
+        name: s.name,
+        companyName: s.companyName,
+        openingMessage: s.openingMessage,
+        voice: s.voice,
+        model: s.model,
+        language: s.language,
+      });
+      log.info(`Firebase sync: ${sent} proizvoda (preskočeno ${excluded}).`);
+      res.json({ ok: true, sent, excluded });
+    } catch (e) {
+      log.error(`Firebase sync nije uspio: ${(e as Error).message}`);
+      res.status(500).json({ ok: false, error: (e as Error).message });
+    }
+  });
+
   app.post('/api/products/sync', async (_req: Request, res: Response) => {
     if (syncInProgress) return res.status(409).json({ error: 'Sinhronizacija je već u toku.' });
     syncInProgress = true;

@@ -119,25 +119,38 @@ export async function executeTool(
     case 'pretrazi_proizvode': {
       const query = String(args.upit ?? '').trim();
       const limit = Number(args.limit ?? 5);
-      const rows = ctx.store.searchProducts({
+      const params = {
         query,
         category: args.kategorija ? String(args.kategorija) : undefined,
         maxPrice: args.max_cijena !== undefined ? Number(args.max_cijena) : undefined,
         availableOnly: Boolean(args.samo_dostupno),
         limit: Number.isFinite(limit) ? limit : 5,
-      });
+      };
+      let rows = ctx.store.searchProducts(params);
+      let fuzzyUsed = false;
+
+      // Ako tačna pretraga ne nađe ništa, probaj fuzzy (govor se često pogrešno prepozna:
+      // "pulsar" -> "pull star").
+      if (rows.length === 0 && query) {
+        rows = ctx.store.fuzzySearch(query, params.limit);
+        fuzzyUsed = rows.length > 0;
+        if (fuzzyUsed) log.info(`Fuzzy pretraga za "${query}" našla ${rows.length} proizvoda.`);
+      }
+
       if (rows.length === 0) {
         result = {
           pronadeno: 0,
           upit: query,
           poruka:
-            'U javnoj ponudi na giga.ba nema rezultata za ovaj upit. Ne izmišljaj proizvode; predloži drugačiji upit ili razgovor sa zaposlenikom.',
+            'Nema rezultata ni za ovaj upit. POKUŠAJ PONOVO sa kraćim upitom — samo brend ili samo vrsta proizvoda ' +
+            '(npr. "pulsar", "komoda", "stolica"). Tek ako i to vrati 0, reci kupcu da nemaš potvrđenu informaciju i ponudi zaposlenika.',
         };
       } else {
         result = {
           pronadeno: rows.length,
           upit: query,
           izvor: 'javna ponuda giga.ba',
+          ...(fuzzyUsed ? { napomena: 'Rezultati su nađeni po sličnosti naziva (kupac je možda izgovorio malo drugačije).' } : {}),
           proizvodi: rows.map((r) => ({
             naziv: r.title,
             brend: r.vendor,

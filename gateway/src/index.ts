@@ -48,6 +48,19 @@ function getSettings(): AssistantSettings {
   for (const key of Object.keys(DEFAULT_ASSISTANT)) {
     if (stored[key] !== undefined && stored[key] !== '') merged[key] = stored[key];
   }
+
+  // Ako je prompt u kodu noviji od onog sačuvanog u bazi, koristi novi.
+  // (Bez ovoga izmjene prompta u kodu nikad ne bi stupile na snagu.)
+  if (stored.promptVersion !== DEFAULT_ASSISTANT.promptVersion) {
+    merged.systemPrompt = DEFAULT_ASSISTANT.systemPrompt;
+    merged.promptVersion = DEFAULT_ASSISTANT.promptVersion;
+    store.setSettings({
+      systemPrompt: DEFAULT_ASSISTANT.systemPrompt,
+      promptVersion: DEFAULT_ASSISTANT.promptVersion,
+    });
+    log.info(`System prompt osvježen na verziju ${DEFAULT_ASSISTANT.promptVersion}.`);
+  }
+
   return merged as unknown as AssistantSettings;
 }
 

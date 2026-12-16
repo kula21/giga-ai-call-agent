@@ -73,7 +73,11 @@ export interface GatewayConfig {
   };
   dbPath: string;
   privacy: { storeTranscripts: boolean; retentionDays: number };
-  firebase: { enabled: boolean };
+  firebase: {
+    enabled: boolean;
+    databaseUrl: string;
+    secret: string;
+  };
 }
 
 export function loadConfig(): GatewayConfig {
@@ -123,7 +127,11 @@ export function loadConfig(): GatewayConfig {
       storeTranscripts: bool('STORE_TRANSCRIPTS', true),
       retentionDays: num('CALL_RETENTION_DAYS', 30),
     },
-    firebase: { enabled: bool('FIREBASE_ENABLED', false) },
+    firebase: {
+      enabled: bool('FIREBASE_ENABLED', false),
+      databaseUrl: str('FIREBASE_DATABASE_URL', ''),
+      secret: str('FIREBASE_DB_SECRET', ''),
+    },
   };
   return cfg;
 }
@@ -152,7 +160,11 @@ export function publicView(cfg: GatewayConfig) {
     audio: cfg.audio,
     catalog: { baseUrl: cfg.catalog.baseUrl, endpoint: cfg.catalog.endpoint, refreshMinutes: cfg.catalog.refreshMinutes },
     privacy: cfg.privacy,
-    firebase: { enabled: cfg.firebase.enabled },
+    firebase: {
+      enabled: cfg.firebase.enabled,
+      databaseUrl: cfg.firebase.databaseUrl,
+      configured: Boolean(cfg.firebase.enabled && cfg.firebase.databaseUrl),
+    },
     publicBaseUrl: str('GATEWAY_PUBLIC_BASE_URL', `http://127.0.0.1:${cfg.http.port}`),
   };
 }

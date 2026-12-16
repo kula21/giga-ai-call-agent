@@ -41,7 +41,7 @@ export interface StatusResponse {
     avgDurationMs: number;
   };
   database: { ok: boolean };
-  firebase: { enabled: boolean; required: boolean; note: string };
+  firebase: { enabled: boolean; configured: boolean; databaseUrl: string | null; note: string };
   privacy: { storeTranscripts: boolean; retentionDays: number };
 }
 
@@ -131,7 +131,7 @@ export interface ConfigResponse {
     ari: { url: string; app: string; externalHost: string };
     catalog: { baseUrl: string; endpoint: string; refreshMinutes: number };
     privacy: { storeTranscripts: boolean; retentionDays: number };
-    firebase: { enabled: boolean };
+    firebase: { enabled: boolean; databaseUrl: string; configured: boolean };
     publicBaseUrl: string;
   };
   availableVoices: string[];

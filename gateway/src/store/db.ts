@@ -344,6 +344,57 @@ export class Store {
       .all(limit, offset) as unknown as ProductRow[];
   }
 
+  /**
+   * Fuzzy pretraga — za slučajeve kada govor bude pogrešno prepoznat
+   * (npr. kupac kaže "pulsar", ASR čuje "pull star").
+   *
+   * Radi na trigram-sličnosti riječi: "pulstar"/"pulsar" → visoka sličnost.
+   * Poziva se SAMO kad tačna pretraga vrati 0, pa ne usporava normalan rad.
+   */
+  fuzzySearch(query: string, limit = 5): ProductRow[] {
+    const words = tokenize(query).filter((w) => w.length >= 3);
+    if (words.length === 0) return [];
+    // ASR često razdvoji jednu riječ na dvije ("pulsar" -> "pull star"),
+    // pa pored pojedinih riječi poredimo i spojeni upit.
+    const probes = words.length > 1 ? [...words, words.join('')] : words;
+
+    const rows = this.db
+      .prepare('SELECT * FROM products WHERE title IS NOT NULL LIMIT 5000')
+      .all() as unknown as ProductRow[];
+
+    const scored: Array<{ row: ProductRow; score: number }> = [];
+    for (const row of rows) {
+      const title = stripDiacritics(row.title.toLowerCase());
+      const type = stripDiacritics((row.product_type ?? '').toLowerCase());
+      let hits = 0;
+      let best = 0;
+      let joinedBonus = 0;
+      const tokens = title.split(/[^a-z0-9]+/);
+      for (let pi = 0; pi < probes.length; pi++) {
+        const w = probes[pi];
+        const isJoined = probes.length > words.length && pi === probes.length - 1;
+        let wordBest = 0;
+        for (const t of tokens) {
+          if (t.length < 3) continue;
+          const s = Math.max(trigramSimilarity(w, t), levenshteinSimilarity(w, t));
+          if (s > wordBest) wordBest = s;
+          if (wordBest >= 0.99) break;
+        }
+        if (wordBest >= 0.55) hits++;
+        // spojeni upit je najjači signal ("pull star" -> "pulsar"): nosi veću težinu
+        if (isJoined && wordBest >= 0.65) joinedBonus = Math.max(joinedBonus, wordBest * 3);
+        best += wordBest;
+      }
+      if (hits > 0) {
+        const bonus = type.includes(words[words.length - 1]) ? 0.2 : 0;
+        scored.push({ row, score: best + hits * 0.5 + bonus + joinedBonus });
+      }
+    }
+
+    scored.sort((a, b) => b.score - a.score || (b.row.available - a.row.available));
+    return scored.slice(0, limit).map((s) => s.row);
+  }
+
   categories(): Array<{ product_type: string; count: number }> {
     return this.db
       .prepare(
@@ -492,6 +543,44 @@ export function tokenize(text: string): string[] {
     .split(/[^a-z0-9]+/)
     .filter((t) => t.length > 1 && !STOPWORDS.has(t))
     .map((t) => SYNONYMS[t] ?? t);
+}
+
+function trigrams(s: string): Set<string> {
+  const padded = `  ${s}  `;
+  const out = new Set<string>();
+  for (let i = 0; i < padded.length - 2; i++) out.add(padded.slice(i, i + 3));
+  return out;
+}
+
+/** Levenshtein sličnost 0..1 (1 = identično) — hvata zamjene slova i umetanja. */
+export function levenshteinSimilarity(a: string, b: string): number {
+  if (a === b) return 1;
+  const m = a.length;
+  const n = b.length;
+  if (Math.abs(m - n) > 4) return 0; // previše različite dužine — nije kandidat
+  const prev = new Array<number>(n + 1);
+  const cur = new Array<number>(n + 1);
+  for (let j = 0; j <= n; j++) prev[j] = j;
+  for (let i = 1; i <= m; i++) {
+    cur[0] = i;
+    for (let j = 1; j <= n; j++) {
+      const cost = a[i - 1] === b[j - 1] ? 0 : 1;
+      cur[j] = Math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + cost);
+    }
+    for (let j = 0; j <= n; j++) prev[j] = cur[j];
+  }
+  return 1 - prev[n] / Math.max(m, n);
+}
+
+/** Jaccard sličnost na trigramima (0..1). */
+export function trigramSimilarity(a: string, b: string): number {
+  if (a === b) return 1;
+  const ta = trigrams(a);
+  const tb = trigrams(b);
+  let inter = 0;
+  for (const t of ta) if (tb.has(t)) inter++;
+  const union = ta.size + tb.size - inter;
+  return union === 0 ? 0 : inter / union;
 }
 
 export function buildFtsQuery(text: string): string | null {

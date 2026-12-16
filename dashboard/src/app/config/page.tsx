@@ -46,6 +46,27 @@ export default function ConfigPage() {
     }
   };
 
+  const [fbBusy, setFbBusy] = useState(false);
+  const [fbMessage, setFbMessage] = useState<{ tone: 'ok' | 'bad'; text: string } | null>(null);
+
+  const syncFirebase = async () => {
+    setFbBusy(true);
+    setFbMessage(null);
+    try {
+      const res = await api.firebaseSync();
+      setFbMessage({
+        tone: res.ok ? 'ok' : 'bad',
+        text: res.ok
+          ? `Poslano ${res.sent} proizvoda (preskočeno ${res.excluded} — tehnika i auto).`
+          : (res.error ?? 'Sync nije uspio'),
+      });
+    } catch (err) {
+      setFbMessage({ tone: 'bad', text: err instanceof Error ? err.message : 'Sync nije uspio' });
+    } finally {
+      setFbBusy(false);
+    }
+  };
+
   const reset = async () => {
     setSaving(true);
     try {
@@ -182,7 +203,54 @@ export default function ConfigPage() {
               k="Katalog"
               v={<span className="font-mono">{config.runtime.catalog.baseUrl}{config.runtime.catalog.endpoint}</span>}
             />
-            <Row k="Firebase" v={config.runtime.firebase.enabled ? 'uključen' : 'isključen (Faza 1: SQLite)'} />
+            <Row
+              k="Firebase"
+              v={
+                config.runtime.firebase.configured ? (
+                  <Badge tone="ok">povezan</Badge>
+                ) : (
+                  <Badge tone="warn">isključen</Badge>
+                )
+              }
+            />
+          </Panel>
+
+          <Panel title="Firebase Realtime Database">
+            <Row
+              k="Status"
+              v={
+                config.runtime.firebase.configured ? (
+                  <Badge tone="ok">povezan</Badge>
+                ) : (
+                  <Badge tone="bad">nije podešen</Badge>
+                )
+              }
+            />
+            <Row
+              k="Baza"
+              v={<span className="font-mono text-[11px] break-all">{config.runtime.firebase.databaseUrl || '—'}</span>}
+            />
+            <Row k="Sadržaj" v="samo namještaj i kućne potrepštine" />
+            <Row k="Nikad se ne šalje" v="tehnika, auto dijelovi, kablovi, diskovi" />
+            <div className="mt-3 flex items-center gap-3">
+              <button
+                type="button"
+                onClick={syncFirebase}
+                disabled={fbBusy || !config.runtime.firebase.configured}
+                className="rounded-md bg-sky-600 px-3 py-1.5 text-[13px] font-medium text-white hover:bg-sky-500 disabled:opacity-50"
+              >
+                {fbBusy ? 'Šaljem…' : 'Pošalji katalog u Firebase'}
+              </button>
+              {fbMessage && (
+                <span className={`text-[12px] ${fbMessage.tone === 'ok' ? 'text-emerald-400' : 'text-rose-400'}`}>
+                  {fbMessage.text}
+                </span>
+              )}
+            </div>
+            <p className="mt-3 text-[12px] leading-relaxed text-slate-500">
+              Lokalna SQLite baza ostaje glavni izvor za AI pretragu (brža je i radi bez interneta).
+              Firebase je kopija za panel i aplikacije.
+            </p>
           </Panel>
 
           <Panel title="Napomena o transkriptima">
