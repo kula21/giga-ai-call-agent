@@ -500,10 +500,33 @@ postavlja klasu prije prvog rendera (nema bijeska pogrešne teme).
 
 Sve animacije poštuju `prefers-reduced-motion` (globals.css) — korisnici koji to traže ne vide ih.
 
+**Brend i ime (16.12.2026, druga iteracija)**
+
+Naziv proizvoda u panelu je **AI CALL AGENT** (ispod: `giga.ba · podrška`), a ne više
+„GIGA AI VOICE“. Vizuelni jezik: grafit/crna + papir/bijela + giga.ba crvena `#E9242E`,
+hairline linije, brutalistički uglovi panela, velika serif tipografija
+(Instrument Serif) uz JetBrains Mono za podatke i Inter za UI (`next/font`).
+
+Dodatno: `lenis` (glatko skrolovanje sadržaja) i svjetlo koje prati kursor.
+
+**Prijava (lozinka)**
+
+Panel se otvara tek nakon šifre, koja se provjerava **na gatewayu** (ne u browseru):
+
+```
+POST /api/auth/login   { password }  -> { ok, token, expiresAt }   (pogrešno: 401)
+GET  /api/auth/check?token=...       -> { ok }
+POST /api/auth/logout  { token }
+```
+
+Šifra: `DASHBOARD_PASSWORD` u `.env` (default `8730`). Sesije traju 12 h i drže se u memoriji
+gatewaya (restart = svi odjavljeni). Nakon uspješne prijave igra se zavjesa.
+U sidebaru je „Odjavi se".
+
 **Struktura**
 
 ```
-app/layout.tsx        ThemeProvider + Curtain + Sidebar + PageTransition
+app/layout.tsx        ThemeProvider + Gate + Curtain + Sidebar + PageTransition + Chrome
 components/ThemeProvider.tsx   dark/light + localStorage + init skripta
 components/Curtain.tsx         vertikalna zavjesa + playCurtain()
 components/PageTransition.tsx  prelaz stranice + crvena traka

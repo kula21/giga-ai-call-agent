@@ -128,29 +128,34 @@ export function Spinner({ className = 'h-4 w-4' }: { className?: string }) {
   );
 }
 
-/** Naslov stranice sa crvenom crtom i animiranim ulaskom. */
+/** Naslov stranice: veliki serif, mono oznaka i crvena linija. */
 export function PageHeader({
   title,
+  tag,
   subtitle,
   right,
 }: {
   title: string;
+  tag?: string;
   subtitle?: string;
   right?: ReactNode;
 }) {
   return (
     <header className="flex flex-wrap items-end justify-between gap-4">
       <div>
-        <motion.h1
-          initial={{ opacity: 0, x: -8 }}
-          animate={{ opacity: 1, x: 0 }}
-          transition={{ duration: 0.45, ease: [0.22, 1, 0.36, 1] }}
-          className="flex items-center gap-3 text-xl font-semibold tracking-tight text-fg"
-        >
-          <span className="h-5 w-1 rounded-full bg-brand-600 shadow-[0_0_14px_2px_rgba(233,36,46,0.6)]" />
-          {title}
-        </motion.h1>
-        {subtitle && <p className="mt-1.5 pl-4 text-[13px] text-fg-muted">{subtitle}</p>}
+        <div className="flex items-baseline gap-3">
+          {tag && <span className="meta text-brand-600">{tag}</span>}
+          <motion.h1
+            initial={{ opacity: 0, y: 12 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.55, ease: [0.22, 1, 0.36, 1] }}
+            className="display text-[40px] leading-[1.02] text-fg"
+          >
+            {title}
+          </motion.h1>
+        </div>
+        {subtitle && <p className="mt-2 max-w-2xl text-[13px] leading-relaxed text-fg-muted">{subtitle}</p>}
+        <div className="rule mt-4 w-24" />
       </div>
       {right}
     </header>

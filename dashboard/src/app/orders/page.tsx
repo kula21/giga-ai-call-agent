@@ -62,6 +62,7 @@ export default function OrdersPage() {
       />
 
       <PageHeader
+        tag="03 · prodaja"
         title="Narudžbe telefonom"
         subtitle="Sve što kupac naruči u pozivu — ime, prezime, telefon i proizvodi — zapisuje se ovdje automatski."
       />

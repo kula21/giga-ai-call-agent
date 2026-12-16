@@ -4,7 +4,7 @@ import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { api, formatDateTime, formatPrice } from '@/lib/api';
 import type { ProductRow, StatusResponse } from '@/lib/types';
-import { Badge, Empty, Panel, Spinner, Stat } from '@/components/ui';
+import { Badge, Empty, PageHeader, Panel, Spinner, Stat } from '@/components/ui';
 import { TabBar } from '@/components/TabBar';
 
 export default function ProductsPage() {
@@ -67,19 +67,17 @@ export default function ProductsPage() {
 
   return (
     <div className="space-y-5">
-      <header className="flex flex-wrap items-end justify-between gap-4">
-        <div>
-          <h1 className="text-xl font-semibold tracking-tight text-slate-100">Baza proizvoda</h1>
-          <p className="mt-1 text-sm text-slate-500">
-            Isključivo javna ponuda sa <span className="font-mono text-slate-400">giga.ba/products.json</span>. AI odgovara
-            samo iz ovih podataka.
-          </p>
-        </div>
+      <PageHeader
+        tag="05 · katalog"
+        title="Baza proizvoda"
+        subtitle="Isključivo javna ponuda sa giga.ba/products.json. AI odgovara samo iz ovih podataka."
+      />
+      <div className="flex justify-end">
         <button className="btn-primary" onClick={sync} disabled={syncing}>
           {syncing ? <Spinner /> : null}
           Osvježi sa giga.ba
         </button>
-      </header>
+      </div>
 
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <Stat label="Proizvoda u bazi" value={stats?.products ?? 0} />

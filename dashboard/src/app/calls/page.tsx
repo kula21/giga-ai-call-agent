@@ -4,7 +4,7 @@ import Link from 'next/link';
 import { useCallback, useEffect, useState } from 'react';
 import { api, formatDateTime, formatDuration } from '@/lib/api';
 import type { CallRecord } from '@/lib/types';
-import { Badge, Empty, Panel, Spinner, Stat } from '@/components/ui';
+import { Badge, Empty, Panel, Spinner, Stat, PageHeader } from '@/components/ui';
 
 const STATUS_TONE: Record<string, 'ok' | 'warn' | 'bad' | 'idle'> = {
   completed: 'ok',
@@ -48,10 +48,7 @@ export default function CallsPage() {
   return (
     <div className="space-y-5">
       <header>
-        <h1 className="flex items-center gap-3 text-xl font-semibold tracking-tight text-fg">
-          <span className="h-5 w-1 rounded-full bg-brand-600 shadow-[0_0_14px_2px_rgba(233,36,46,0.6)]" />
-          Historija poziva
-        </h1>
+        <PageHeader tag="02 · arhiva" title="Historija poziva" />
         <p className="mt-1 text-sm text-slate-500">Testni pozivi, trajanje i transkripti (lokalna baza).</p>
       </header>
 

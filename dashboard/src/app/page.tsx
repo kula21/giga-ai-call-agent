@@ -5,7 +5,7 @@ import { api, formatDuration } from '@/lib/api';
 import type { StatusResponse } from '@/lib/types';
 import { LivePanel } from '@/components/LivePanel';
 import { MicTest } from '@/components/MicTest';
-import { Badge, Panel, Row, Spinner, Stat } from '@/components/ui';
+import { Badge, Panel, Row, Spinner, Stat, PageHeader } from '@/components/ui';
 
 export default function LivePage() {
   const [status, setStatus] = useState<StatusResponse | null>(null);
@@ -51,10 +51,7 @@ export default function LivePage() {
     <div className="space-y-5">
       <header className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <h1 className="flex items-center gap-3 text-xl font-semibold tracking-tight text-fg">
-            <span className="h-5 w-1 rounded-full bg-brand-600 shadow-[0_0_14px_2px_rgba(233,36,46,0.6)]" />
-            Live Voice Test
-          </h1>
+          <PageHeader tag="01 · live" title="Live voice test" />
           <p className="mt-1 text-sm text-slate-500">
             Lokalni SIP poziv na ekstenziju <span className="font-mono text-accent">600</span> — Asterisk 22 u WSL2,
             Gemini Live za glas.

@@ -14,7 +14,7 @@
 import { useEffect, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 
-const SEEN_KEY = 'giga-curtain-seen';
+export const CURTAIN_SEEN_KEY = 'giga-curtain-seen';
 
 export function playCurtain(): void {
   window.dispatchEvent(new Event('giga:curtain'));
@@ -36,8 +36,8 @@ export function Curtain() {
   useEffect(() => {
     let shouldPlay = false;
     try {
-      if (!sessionStorage.getItem(SEEN_KEY)) {
-        sessionStorage.setItem(SEEN_KEY, '1');
+      if (!sessionStorage.getItem(CURTAIN_SEEN_KEY)) {
+        sessionStorage.setItem(CURTAIN_SEEN_KEY, '1');
         shouldPlay = true;
       }
     } catch {
@@ -104,7 +104,7 @@ export function Curtain() {
                   transition={{ duration: 0.9, ease: 'easeInOut' }}
                 />
               </div>
-              <span className="text-[11px] uppercase tracking-[0.4em] text-white/35">GIGA AI VOICE</span>
+              <span className="text-[11px] uppercase tracking-[0.4em] text-white/35">AI CALL AGENT</span>
             </div>
           </motion.div>
         </div>

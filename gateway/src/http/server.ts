@@ -5,6 +5,7 @@
 import express from 'express';
 import type { Request, Response } from 'express';
 import { createServer, type Server } from 'node:http';
+import { randomBytes } from 'node:crypto';
 import { WebSocketServer, WebSocket } from 'ws';
 import type { GatewayConfig } from '../config/index.ts';
 import { publicView } from '../config/index.ts';
@@ -62,6 +63,44 @@ export async function startHttpServer(ctx: HttpContext): Promise<{ server: Serve
   });
 
   // ------------------------------------------------------------- health ----
+  // ----------------------------------------------------------- login ------
+  /** Šifra za ulaz u panel. Postavi DASHBOARD_PASSWORD u .env (default: 8730). */
+  const dashboardPassword = process.env.DASHBOARD_PASSWORD || '8730';
+  /** Aktivne sesije (token -> istek). Drži se u memoriji; restart = svi odjavljeni. */
+  const sessions = new Map<string, number>();
+  const SESSION_MS = 12 * 60 * 60 * 1000; // 12 h
+
+  app.post('/api/auth/login', (req: Request, res: Response) => {
+    const password = String((req.body as { password?: string })?.password ?? '').trim();
+    if (!password) {
+      res.status(400).json({ ok: false, error: 'Unesite šifru.' });
+      return;
+    }
+    if (password !== dashboardPassword) {
+      log.warn('Neuspješan pokušaj prijave u panel.');
+      res.status(401).json({ ok: false, error: 'Pogrešna šifra.' });
+      return;
+    }
+    const token = randomBytes(24).toString('hex');
+    sessions.set(token, Date.now() + SESSION_MS);
+    log.info('Prijava u panel uspješna.');
+    res.json({ ok: true, token, expiresAt: Date.now() + SESSION_MS });
+  });
+
+  app.get('/api/auth/check', (req: Request, res: Response) => {
+    const token = String(req.query.token ?? '');
+    const exp = sessions.get(token);
+    const valid = Boolean(exp && exp > Date.now());
+    if (!valid && token) sessions.delete(token);
+    res.json({ ok: valid });
+  });
+
+  app.post('/api/auth/logout', (req: Request, res: Response) => {
+    const token = String((req.body as { token?: string })?.token ?? '');
+    if (token) sessions.delete(token);
+    res.json({ ok: true });
+  });
+
   app.get('/api/health', (_req: Request, res: Response) => {
     res.json({
       ok: true,
