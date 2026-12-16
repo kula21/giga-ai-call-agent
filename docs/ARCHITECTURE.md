@@ -460,6 +460,29 @@ Popravke:
 Mjereno poslije popravke: `652 tika, kasnih 2 (0%), najveće kašnjenje 53 ms, najveći red 2.8 s`,
 nula odbacivanja; snimka govora 8.9% tišine (normalno).
 
+**5b. Izgovor podataka i glas (16.12.2026)**
+
+Da AI ne čita cifre („85 KM", „153x40"), alat sada vraća i **izgovornu verziju**:
+
+| Polje iz alata | Primjer |
+|---|---|
+| `cijena` | „85 KM" |
+| `cijena_izgovor` | „osamdeset pet maraka" |
+| `dimenzije_izgovor` | „sto pedeset tri puta četrdeset" |
+| `ukupno_izgovor` (narudžba) | „dvjesto pedeset pet maraka" |
+
+`util/brojevi.ts` vodi računa o rodu („jedna marka", „dvije marke", „hiljadu dvjesto…").
+U uputstvu piše da model čita `cijena_izgovor`, govori tempom razgovora i, kada poziva alat,
+prvo kaže „Sekund, provjeravam." da kupac ne čeka u tišini.
+
+**Glas:** dolazi iz **Google Gemini Live** (prebuilt glasovi: Aoede, Puck, Charon, Kore,
+Fenrir, Leda, Orus, Zephyr). **Nije Azure.** Azure Neural TTS je ostao plan za Fazu 3
+(`TTS_ENGINE=azure`, npr. `bs-BA-VesnaNeural`) i tada bi zvuk išao: Gemini (razumijevanje +
+odgovor) → Azure (govor), što dodaje ~300-600 ms i drugi trošak.
+
+Audicija glasova: `bash scripts/voice-audition.sh` → `.runtime/voices/*.wav`, pa izbor u
+Postavkama (polje Glas).
+
 **6. Ulazni put 8 kHz → 16 kHz (razumijevanje naziva)**
 
 Linearna interpolacija je ostavljala „slike" spektra iznad 8 kHz — model ih čuje kao

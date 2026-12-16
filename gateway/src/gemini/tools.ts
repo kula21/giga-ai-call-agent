@@ -11,6 +11,7 @@ import { PROJECT_ROOT } from '../config/index.ts';
 import type { Store } from '../store/db.ts';
 import { formatPrice } from '../products/gigaCatalog.ts';
 import { logger } from '../util/logger.ts';
+import { cijenaRijecima, dimenzijeRijecima } from '../util/brojevi.ts';
 
 const log = logger('tools');
 
@@ -218,6 +219,7 @@ export async function executeTool(
           telefon,
           proizvoda: proizvodi.length,
           ukupno_km: Math.round(ukupno * 100) / 100,
+          ukupno_izgovor: cijenaRijecima(ukupno),
           ...(nedostupno.length > 0 ? { upozorenje_nedostupno: nedostupno } : {}),
           poruka:
             `Narudžba #${order.id} je zapisana. Ponovi kupcu: ime i prezime, broj telefona i šta je naručio, ` +
@@ -279,6 +281,8 @@ export async function executeTool(
             brend: r.vendor,
             kategorija: r.product_type,
             cijena: formatPrice(r.price, r.currency),
+            // kako se cijena izgovara (model OVO čita naglas, ne cifre)
+            cijena_izgovor: cijenaRijecima(r.price),
             dostupno: r.available === 1 ? 'da' : 'trenutno nije dostupno',
             link: r.product_url,
             handle: r.handle,
@@ -308,6 +312,8 @@ export async function executeTool(
           kategorija: row.product_type,
           sifra: row.sku,
           cijena: formatPrice(row.price, row.currency),
+          cijena_izgovor: cijenaRijecima(row.price),
+          dimenzije_izgovor: dimenzijeRijecima(row.title),
           dostupno: row.available === 1 ? 'da' : 'trenutno nije dostupno',
           opis: trim(row.description, 900),
           link: row.product_url,

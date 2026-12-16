@@ -339,6 +339,13 @@ export class CallSession extends EventEmitter {
       '- Ako te kupac prekine dok govoriš, odmah stani i saslušaj.',
       '- Ako alat vrati "pronadeno: 0", reci da nemaš potvrđenu informaciju u ponudi i ponudi zaposlenika.',
       '- Cijene uvijek izgovaraj onako kako ih alat vrati (u KM).',
+      '- CIJENE I BROJEVE IZGOVARAJ RIJEČIMA. Ako alat vrati polje "cijena_izgovor", izgovori TAČNO to ' +
+        '(npr. "osamdeset pet maraka"), nikada kao cifre ("85 KM").',
+      '- Dimenzije izgovaraj riječima, npr. "sto pedeset tri puta četrdeset".',
+      '- Kada čitaš listu proizvoda: kratko, po jedan proizvod, bez zagrada, bez šifri i bez linkova.',
+      '- Kada moraš provjeriti podatke (poziv alata), prvo reci kratko "Sekund, provjeravam." pa onda odgovori — ' +
+        'tako kupac ne čeka u tišini.',
+      '- Govori tempom normalnog razgovora, ne brže. Bolje malo sporije i jasnije nego brzo i nejasno.',
       '- DOSTUPNOST: čitaj isključivo kako piše u podacima ("da" ili "trenutno nije dostupno"). ' +
         'Ako nije dostupno, reci "trenutno nemamo na stanju" i NE nudi taj proizvod kao opciju. ' +
         'Ako proizvoda nema u ponudi, reci "to nemamo u ponudi" — bez izmišljanja cijene ili modela.',
