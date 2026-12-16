@@ -14,6 +14,25 @@ import { logger } from '../util/logger.ts';
 
 const log = logger('db');
 
+export interface AiRuleRow {
+  id: number;
+  title: string;
+  triggers: string;
+  answer: string;
+  priority: number;
+  enabled: number;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface AiRuleInput {
+  title: string;
+  triggers: string;
+  answer: string;
+  priority?: number;
+  enabled?: boolean;
+}
+
 export interface ProductRow {
   id?: number;
   external_id: string;
@@ -75,6 +94,19 @@ CREATE TABLE IF NOT EXISTS settings (
   value      TEXT NOT NULL,
   updated_at TEXT NOT NULL
 );
+
+-- Pravila koja administrator piše, a AI ih se mora držati u razgovoru.
+CREATE TABLE IF NOT EXISTS ai_rules (
+  id         INTEGER PRIMARY KEY AUTOINCREMENT,
+  title      TEXT NOT NULL,
+  triggers   TEXT NOT NULL DEFAULT '',
+  answer     TEXT NOT NULL,
+  priority   INTEGER NOT NULL DEFAULT 0,
+  enabled    INTEGER NOT NULL DEFAULT 1,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_ai_rules_enabled ON ai_rules(enabled);
 
 CREATE TABLE IF NOT EXISTS products (
   id                INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -172,6 +204,82 @@ export class Store {
       'INSERT INTO settings(key, value, updated_at) VALUES(?, ?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at',
     );
     for (const [k, v] of Object.entries(patch)) stmt.run(k, String(v), now);
+  }
+
+  // ----------------------------------------------------- ai rules --------
+
+  listRules(onlyEnabled = false): AiRuleRow[] {
+    const sql = onlyEnabled
+      ? 'SELECT * FROM ai_rules WHERE enabled = 1 ORDER BY priority DESC, id ASC'
+      : 'SELECT * FROM ai_rules ORDER BY priority DESC, id ASC';
+    return this.db.prepare(sql).all() as unknown as AiRuleRow[];
+  }
+
+  getRule(id: number): AiRuleRow | null {
+    const row = this.db.prepare('SELECT * FROM ai_rules WHERE id = ?').get(id) as unknown as AiRuleRow | undefined;
+    return row ?? null;
+  }
+
+  createRule(input: AiRuleInput): AiRuleRow {
+    const now = new Date().toISOString();
+    const info = this.db
+      .prepare(
+        'INSERT INTO ai_rules(title, triggers, answer, priority, enabled, created_at, updated_at) VALUES(?, ?, ?, ?, ?, ?, ?)',
+      )
+      .run(
+        input.title.trim(),
+        (input.triggers ?? '').trim(),
+        input.answer.trim(),
+        input.priority ?? 0,
+        input.enabled === false ? 0 : 1,
+        now,
+        now,
+      );
+    return this.getRule(Number(info.lastInsertRowid)) as AiRuleRow;
+  }
+
+  updateRule(id: number, input: Partial<AiRuleInput>): AiRuleRow | null {
+    const existing = this.getRule(id);
+    if (!existing) return null;
+    const now = new Date().toISOString();
+    this.db
+      .prepare(
+        'UPDATE ai_rules SET title = ?, triggers = ?, answer = ?, priority = ?, enabled = ?, updated_at = ? WHERE id = ?',
+      )
+      .run(
+        input.title !== undefined ? input.title.trim() : existing.title,
+        input.triggers !== undefined ? input.triggers.trim() : existing.triggers,
+        input.answer !== undefined ? input.answer.trim() : existing.answer,
+        input.priority !== undefined ? input.priority : existing.priority,
+        input.enabled !== undefined ? (input.enabled ? 1 : 0) : existing.enabled,
+        now,
+        id,
+      );
+    return this.getRule(id);
+  }
+
+  deleteRule(id: number): boolean {
+    return this.db.prepare('DELETE FROM ai_rules WHERE id = ?').run(id).changes > 0;
+  }
+
+  /**
+   * Nađi pravila čiji se okidač pominje u tekstu kupca.
+   * Poređenje je bez dijakritike i bez obzira na velika/mala slova.
+   * Pravilo sa praznim okidačem važi uvijek.
+   */
+  matchRules(text: string): AiRuleRow[] {
+    const rules = this.listRules(true);
+    const hay = ` ${stripDiacritics(text.toLowerCase()).replace(/[^a-z0-9]+/g, ' ').trim()} `;
+    const hits: AiRuleRow[] = [];
+    for (const rule of rules) {
+      const triggers = rule.triggers
+        .split(/[,;\n]/)
+        .map((t) => stripDiacritics(t.toLowerCase()).replace(/[^a-z0-9]+/g, ' ').trim())
+        .filter(Boolean);
+      if (triggers.length === 0) continue; // prazna okidača = pravilo ide samo u prompt
+      if (triggers.some((t) => hay.includes(` ${t} `) || hay.includes(t))) hits.push(rule);
+    }
+    return hits;
   }
 
   // --------------------------------------------------------- catalog ------

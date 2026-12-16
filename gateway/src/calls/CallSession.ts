@@ -20,6 +20,7 @@ import { pcmBufferToUlaw, ulawBufferToPcm } from '../audio/g711.ts';
 import { rmsDbfs } from '../audio/pcm.ts';
 import { GeminiLiveSession, type GeminiToolCall } from '../gemini/live.ts';
 import { executeTool, TOOL_DECLARATIONS } from '../gemini/tools.ts';
+import { buildRuleReminder, buildRulesBlock } from '../gemini/rules.ts';
 import type { Store } from '../store/db.ts';
 import { logger } from '../util/logger.ts';
 
@@ -89,6 +90,8 @@ export class CallSession extends EventEmitter {
   private phase: CallPhase = 'starting';
   private turns = 0;
   private toolCallCount = 0;
+  /** ID-evi pravila koja su već poslata modelu u ovom pozivu. */
+  private appliedRuleIds = new Set<number>();
   private transferRequested = false;
   private errorMessage: string | null = null;
   private ended = false;
@@ -277,7 +280,9 @@ export class CallSession extends EventEmitter {
 
   private buildSystemPrompt(): string {
     const base = this.settings.systemPrompt;
+    const rules = buildRulesBlock(this.store.listRules(true));
     const extra = [
+      rules,
       '',
       'KONTEKST OVOG POZIVA',
       `- Kompanija: ${this.settings.companyName}.`,
@@ -382,6 +387,21 @@ export class CallSession extends EventEmitter {
   private onTranscript(role: 'user' | 'assistant', text: string, finished: boolean): void {
     if (role === 'user') this.liveInTranscript += text;
     else this.liveOutTranscript += text;
+
+    // Pravila administratora: kada kupac pomenu temu iz pravila, pošalji modelu
+    // kratak podsjetnik (bez traženja odgovora) — najviše jednom po pravilu u pozivu.
+    if (role === 'user' && finished && this.gemini) {
+      try {
+        for (const rule of this.store.matchRules(this.liveInTranscript)) {
+          if (this.appliedRuleIds.has(rule.id)) continue;
+          this.appliedRuleIds.add(rule.id);
+          this.gemini.sendContext(buildRuleReminder(rule));
+          log.info(`Poziv ${this.id}: aktivirano pravilo "${rule.title}".`);
+        }
+      } catch (err) {
+        log.warn(`Pravila nije moguće primijeniti: ${(err as Error).message}`);
+      }
+    }
 
     this.emit('transcript', {
       callId: this.id,

@@ -227,6 +227,61 @@ export async function startHttpServer(ctx: HttpContext): Promise<{ server: Serve
   });
 
   let syncInProgress = false;
+  // ------------------------------------------------------- ai pravila ----
+  app.get('/api/rules', (_req: Request, res: Response) => {
+    res.json({ rules: store.listRules(false) });
+  });
+
+  app.post('/api/rules', (req: Request, res: Response) => {
+    const body = req.body as { title?: string; triggers?: string; answer?: string; priority?: number; enabled?: boolean };
+    if (!body?.title?.trim() || !body?.answer?.trim()) {
+      res.status(400).json({ ok: false, error: 'Naziv i tekst pravila su obavezni.' });
+      return;
+    }
+    const rule = store.createRule({
+      title: body.title,
+      triggers: body.triggers ?? '',
+      answer: body.answer,
+      priority: Number(body.priority ?? 0),
+      enabled: body.enabled !== false,
+    });
+    log.info(`Novo pravilo #${rule.id}: ${rule.title}`);
+    res.json({ ok: true, rule });
+  });
+
+  app.put('/api/rules/:id', (req: Request, res: Response) => {
+    const id = Number(req.params.id);
+    const body = req.body as { title?: string; triggers?: string; answer?: string; priority?: number; enabled?: boolean };
+    const rule = store.updateRule(id, {
+      title: body.title,
+      triggers: body.triggers,
+      answer: body.answer,
+      priority: body.priority !== undefined ? Number(body.priority) : undefined,
+      enabled: body.enabled,
+    });
+    if (!rule) {
+      res.status(404).json({ ok: false, error: 'Pravilo nije nađeno.' });
+      return;
+    }
+    res.json({ ok: true, rule });
+  });
+
+  app.delete('/api/rules/:id', (req: Request, res: Response) => {
+    const ok = store.deleteRule(Number(req.params.id));
+    if (!ok) {
+      res.status(404).json({ ok: false, error: 'Pravilo nije nađeno.' });
+      return;
+    }
+    res.json({ ok: true });
+  });
+
+  /** Test: koja bi pravila reagovala na datu rečenicu kupca. */
+  app.post('/api/rules/test', (req: Request, res: Response) => {
+    const text = String((req.body as { text?: string })?.text ?? '');
+    const matched = store.matchRules(text);
+    res.json({ text, matched: matched.map((r) => ({ id: r.id, title: r.title })) });
+  });
+
   app.post('/api/firebase/sync', async (_req: Request, res: Response) => {
     if (!cfg.firebase.enabled || !cfg.firebase.databaseUrl) {
       res.status(400).json({ ok: false, error: 'Firebase nije konfigurisan (FIREBASE_ENABLED / FIREBASE_DATABASE_URL).' });

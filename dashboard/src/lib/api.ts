@@ -1,4 +1,6 @@
 import type {
+  AiRule,
+  AiRuleInput,
   AssistantSettings,
   CallRecord,
   ConfigResponse,
@@ -66,6 +68,23 @@ export const api = {
       { method: 'POST' },
     ),
   knowledge: () => request<Record<string, unknown>>('/api/knowledge'),
+  rules: () => request<{ rules: AiRule[] }>('/api/rules'),
+  createRule: (input: AiRuleInput) =>
+    request<{ ok: boolean; rule: AiRule }>('/api/rules', {
+      method: 'POST',
+      body: JSON.stringify(input),
+    }),
+  updateRule: (id: number, input: Partial<AiRuleInput>) =>
+    request<{ ok: boolean; rule: AiRule }>(`/api/rules/${id}`, {
+      method: 'PUT',
+      body: JSON.stringify(input),
+    }),
+  deleteRule: (id: number) => request<{ ok: boolean }>(`/api/rules/${id}`, { method: 'DELETE' }),
+  testRules: (text: string) =>
+    request<{ matched: Array<{ id: number; title: string }> }>('/api/rules/test', {
+      method: 'POST',
+      body: JSON.stringify({ text }),
+    }),
   firebaseSync: () =>
     request<{ ok: boolean; sent: number; excluded: number; error?: string }>('/api/firebase/sync', {
       method: 'POST',

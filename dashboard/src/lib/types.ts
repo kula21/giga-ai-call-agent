@@ -45,6 +45,25 @@ export interface StatusResponse {
   privacy: { storeTranscripts: boolean; retentionDays: number };
 }
 
+export interface AiRule {
+  id: number;
+  title: string;
+  triggers: string;
+  answer: string;
+  priority: number;
+  enabled: number;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface AiRuleInput {
+  title: string;
+  triggers: string;
+  answer: string;
+  priority: number;
+  enabled: boolean;
+}
+
 export interface CallSnapshot {
   id: string;
   callerNumber: string | null;

@@ -206,6 +206,23 @@ export class GeminiLiveSession {
     }
   }
 
+  /**
+   * Pošalji kontekst BEZ traženja odgovora (turnComplete: false).
+   * Koristi se za pravila administratora koja se aktiviraju usred razgovora,
+   * da model ne bi počeo novu repliku samo zbog napomene.
+   */
+  sendContext(text: string): void {
+    if (this._state !== 'open' || !this.session) return;
+    try {
+      this.session.sendClientContent({
+        turns: [{ role: 'user', parts: [{ text }] }],
+        turnComplete: false,
+      });
+    } catch (err) {
+      log.warn(`sendContext nije uspio: ${(err as Error).message}`);
+    }
+  }
+
   /** Vrati rezultat alata modelu. */
   sendToolResponse(responses: Array<{ id: string; name: string; response: Record<string, unknown> }>): void {
     if (this._state !== 'open' || !this.session) return;

@@ -281,6 +281,36 @@ bash scripts/firebase-sync.sh                    # CLI sync
 curl -X POST localhost:4001/api/firebase/sync    # preko gatewaya
 ```
 
+### Pravila administratora za AI (16.12.2026)
+
+Administrator u dashboardu (stranica **Pravila za AI**, `/rules`) piše pravila kojih se
+asistentica mora držati: kada se primjenjuju (ključne riječi) i šta kaže.
+
+```
+Tabela ai_rules (SQLite)
+  title, triggers, answer, priority, enabled, created_at, updated_at
+        │
+        ├── buildRulesBlock()  → dio sistemskog prompta na početku poziva (sva uključena)
+        └── matchRules()       → na svaku izgovorenu rečenicu kupca
+                                 ako se okidač pojavi → sendContext() sa podsjetnikom
+                                 (turnComplete: false — model ne počinje novi odgovor)
+```
+
+Ključne odluke:
+
+* **Pravilo ne može izmisliti cijenu.** Za cijene i stanje važi alat nad katalogom; pravilo
+  određuje način odgovora i činjenice koje alat ne pokriva (npr. „nemamo salon“).
+* **Pismo → govor.** Ako je pravilo napisano kao poruka („Poštovani… Srdačan pozdrav“),
+  model izostavlja pozdrav i potpis, a zadržava sadržaj. Provjereno na živom modelu.
+* **Bez dijakritike pri poređenju** — „uživo“ = „uzivo“, „doći“ = „doci“.
+* Prazna lista okidača = pravilo važi uvijek.
+* Podsjetnik se šalje **najviše jednom po pravilu u pozivu** (`appliedRuleIds`), da model
+  ne bi ponavljao istu rečenicu.
+* Izmjene važe od sljedećeg poziva (postavke se čitaju na početku razgovora).
+
+REST: `GET/POST /api/rules`, `PUT/DELETE /api/rules/:id`, `POST /api/rules/test`.
+Početna pravila: `bash scripts/seed-rules.sh` (idempotentno, osvježava po nazivu).
+
 ---
 
 ## 10. Sigurnost i privatnost (Faza 1)
