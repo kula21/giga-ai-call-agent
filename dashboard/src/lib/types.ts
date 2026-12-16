@@ -57,6 +57,9 @@ export interface Order {
   ime: string;
   prezime: string;
   telefon: string;
+  adresa: string | null;
+  postanski_broj: string | null;
+  grad: string | null;
   proizvodi: OrderItem[];
   napomena: string | null;
   status: string;

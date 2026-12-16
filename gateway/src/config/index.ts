@@ -58,6 +58,8 @@ export interface GatewayConfig {
   gemini: {
     apiKey: string;
     model: string;
+    /** Tekst-model za tačan transkript i za generisanje triggera pravila. */
+    textModel: string;
     voice: string;
     languageCode: string;
     temperature: number;
@@ -119,6 +121,7 @@ export function loadConfig(): GatewayConfig {
       // 16.12.2026: 3.1-flash-live je brži (0.9 s vs 2.0 s), ali NE vraća transkript i slabije
       // razumije bosanski — zato je default 2.5 native audio (tačnost prije brzine).
       model: str('GEMINI_LIVE_MODEL', 'gemini-2.5-flash-native-audio-latest'),
+      textModel: str('GEMINI_TEXT_MODEL', 'gemini-3.5-flash-lite'),
       voice: str('GEMINI_VOICE', 'Aoede'),
       languageCode: str('GEMINI_LANGUAGE_CODE'),
       temperature: num('GEMINI_TEMPERATURE', 0.7),

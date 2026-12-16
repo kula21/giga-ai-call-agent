@@ -27,6 +27,9 @@ export interface OrderRow {
   ime: string;
   prezime: string;
   telefon: string;
+  adresa: string | null;
+  postanski_broj: string | null;
+  grad: string | null;
   proizvodi: string;
   napomena: string | null;
   status: string;
@@ -38,6 +41,9 @@ export interface OrderInput {
   callId?: string | null;
   ime: string;
   prezime: string;
+  adresa?: string | null;
+  postanskiBroj?: string | null;
+  grad?: string | null;
   telefon: string;
   proizvodi: OrderItem[];
   napomena?: string | null;
@@ -207,6 +213,9 @@ CREATE TABLE IF NOT EXISTS orders (
   prezime     TEXT NOT NULL,
   telefon     TEXT NOT NULL,
   proizvodi   TEXT NOT NULL DEFAULT '[]',
+  adresa      TEXT,
+  postanski_broj TEXT,
+  grad        TEXT,
   napomena    TEXT,
   status      TEXT NOT NULL DEFAULT 'novo',
   created_at  TEXT NOT NULL,
@@ -247,6 +256,15 @@ export class Store {
       if (!have.has(col)) {
         this.db.exec(`ALTER TABLE products ADD COLUMN ${col} TEXT`);
         log.info(`Migracija: dodana kolona products.${col}`);
+      }
+    }
+
+    const ocols = this.db.prepare('PRAGMA table_info(orders)').all() as { name: string }[];
+    const ohave = new Set(ocols.map((c) => c.name));
+    for (const col of ['adresa', 'postanski_broj', 'grad']) {
+      if (!ohave.has(col)) {
+        this.db.exec(`ALTER TABLE orders ADD COLUMN ${col} TEXT`);
+        log.info(`Migracija: dodana kolona orders.${col}`);
       }
     }
   }
@@ -293,8 +311,8 @@ export class Store {
     const now = new Date().toISOString();
     const info = this.db
       .prepare(
-        'INSERT INTO orders(call_id, ime, prezime, telefon, proizvodi, napomena, status, created_at, updated_at) ' +
-          'VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?)',
+        'INSERT INTO orders(call_id, ime, prezime, telefon, proizvodi, adresa, postanski_broj, grad, ' +
+          'napomena, status, created_at, updated_at) VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
       )
       .run(
         input.callId ?? null,
@@ -302,12 +320,25 @@ export class Store {
         input.prezime.trim(),
         input.telefon.trim(),
         JSON.stringify(input.proizvodi ?? []),
+        input.adresa?.trim() || null,
+        input.postanskiBroj?.trim() || null,
+        input.grad?.trim() || null,
         input.napomena?.trim() || null,
         'novo',
         now,
         now,
       );
     return this.getOrder(Number(info.lastInsertRowid)) as OrderRow;
+  }
+
+  /** Briše test-narudžbe (ime i prezime) — koristi se samo u testovima. */
+  deleteTestOrders(punoIme: string): number {
+    try {
+      const info = this.db.prepare("DELETE FROM orders WHERE (ime || ' ' || prezime) = ?").run(punoIme);
+      return Number(info.changes ?? 0);
+    } catch {
+      return 0;
+    }
   }
 
   updateOrderStatus(id: number, status: string): OrderRow | null {
@@ -682,6 +713,53 @@ export class Store {
     } catch (err) {
       // Npr. poziv još nije upisan (self-test) — transkript ne smije srušiti poziv.
       log.warn(`Transkript nije upisan za ${callId}: ${(err as Error).message}`);
+    }
+  }
+
+  /**
+   * Dodaj tekst u transkript, bez cijepanja na fragmente.
+   *
+   * Ranije je svakih 2,5 s nastajala nova poruka ("Sekund, provjeravam." | "U ponudi imamo…" |
+   * "pet maraka."), pa je transkript bio nečitljiv. Sada se nastavlja zadnja poruka istog
+   * govornika ako nije starija od `maxGapMs`.
+   */
+  appendMessage(callId: string, role: string, text: string, maxGapMs = 30_000): void {
+    const clean = text.trim();
+    if (!clean) return;
+    try {
+      const last = this.db
+        .prepare(
+          'SELECT id, role, text, ts FROM call_messages WHERE call_id = ? AND role != ? ORDER BY id DESC LIMIT 1',
+        )
+        .get(callId, 'tool') as { id: number; role: string; text: string | null; ts: string } | undefined;
+
+      const fresh = last ? Date.now() - Date.parse(last.ts) < maxGapMs : false;
+      if (last && last.role === role && fresh) {
+        const sep = (last.text ?? '').endsWith(' ') ? '' : ' ';
+        this.db
+          .prepare('UPDATE call_messages SET text = ?, ts = ? WHERE id = ?')
+          .run(`${last.text ?? ''}${sep}${clean}`, new Date().toISOString(), last.id);
+        return;
+      }
+      this.addMessage(callId, role, clean);
+    } catch (err) {
+      log.warn(`Transkript nije dopunjen za ${callId}: ${(err as Error).message}`);
+    }
+  }
+
+  /** Prepii zadnju korisnikovu poruku tačnim transkriptom (iz STT-a). */
+  replaceLastUserMessage(callId: string, text: string): boolean {
+    const clean = text.trim();
+    if (!clean) return false;
+    try {
+      const row = this.db
+        .prepare("SELECT id FROM call_messages WHERE call_id = ? AND role = 'user' ORDER BY id DESC LIMIT 1")
+        .get(callId) as { id: number } | undefined;
+      if (!row) return false;
+      this.db.prepare('UPDATE call_messages SET text = ? WHERE id = ?').run(clean, row.id);
+      return true;
+    } catch {
+      return false;
     }
   }
 

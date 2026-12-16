@@ -68,6 +68,32 @@ const RULES: SeedRule[] = [
     priority: 20,
   },
   {
+    title: 'Adresa i poštanski broj (obavezno u narudžbi)',
+    global: true,
+    triggers: '',
+    answer:
+      'Za dostavu su OBAVEZNI adresa i poštanski broj. ' +
+      'Kada dođeš do tog dijela narudžbe, prvo traži ADRESU: ulicu i broj. Zatim traži POŠTANSKI BROJ. ' +
+      'Ako kupac kaže da ne zna poštanski broj, NE insistiraj — pitaj ga samo za NAZIV GRADA i to zapiši. ' +
+      'Nikad ne izmišljaj poštanski broj. Ako kupac ne zna ni grad, pitaj za mjesto u kojem stanuje. ' +
+      'U narudžbu upiši tačno ono što je kupac rekao: ulica i broj kako ih je izgovorio, poštanski broj ili grad. ' +
+      'Tek kada imaš ime, prezime, telefon, adresu i (poštanski broj ili grad), možeš zapisati narudžbu.',
+    priority: 35,
+  },
+  {
+    title: 'Količinski popust (2-4 = 5%, 5-9 = 7%, 10+ = 10%)',
+    global: true,
+    triggers: '',
+    answer:
+      'Postoji popust na količinu, samo za ISTI artikal u istoj boji i istim dimenzijama: ' +
+      '2 do 4 komada — 5 posto, 5 do 9 komada — 7 posto, 10 ili više komada — 10 posto. ' +
+      'Ništa preko toga ne postoji i ne smiješ obećati veći popust. ' +
+      'Kada kupac naručuje više komada istog artikla, sam ponudi popust i reci tačan procenat. ' +
+      'Ukupan iznos i uštedu uvijek uzmi iz alata za narudžbu (polja popusti, popust_ukupno_izgovor, ukupno_izgovor) ' +
+      'i izgovori ih riječima. Popust se ne sabira sa drugim popustima.',
+    priority: 40,
+  },
+  {
     title: 'Zahvala na lijepim riječima',
     triggers: '',
     answer:

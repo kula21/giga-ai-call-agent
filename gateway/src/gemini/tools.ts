@@ -140,8 +140,9 @@ export const TOOL_DECLARATIONS = [
   {
     name: 'zapisi_narudzbu',
     description:
-      'Snima telefonsku narudžbu kupca. Koristi TEK kada imaš SVA TRI podatka: ime, prezime i broj telefona, ' +
-      'i kada su proizvodi poznati. Prije poziva OBAVEZNO ponovi kupcu broj telefona cifru po cifru da potvrdi.',
+      'Snima telefonsku narudžbu kupca. Koristi TEK kada imaš SVE podatke: ime, prezime, broj telefona, ' +
+      'ADRESU i (poštanski broj ILI naziv grada), i kada su proizvodi poznati. ' +
+      'Prije poziva OBAVEZNO ponovi kupcu broj telefona cifru po cifru da potvrdi.',
     parameters: {
       type: 'OBJECT',
       properties: {
@@ -150,6 +151,19 @@ export const TOOL_DECLARATIONS = [
         telefon: {
           type: 'STRING',
           description: 'Broj telefona samo cifre, npr. "061123456" ili "+38761123456".',
+        },
+        adresa: {
+          type: 'STRING',
+          description: 'Adresa za dostavu: ulica i broj, npr. "Zmaja od Bosne 12". OBAVEZNO traži od kupca.',
+        },
+        postanski_broj: {
+          type: 'STRING',
+          description:
+            'Poštanski broj, npr. "71000". Ako kupac NE ZNA poštanski broj, pitaj ga za NAZIV GRADA i ostavi ovo prazno.',
+        },
+        grad: {
+          type: 'STRING',
+          description: 'Naziv grada — koristi kad kupac ne zna poštanski broj (npr. "Sarajevo").',
         },
         proizvodi: {
           type: 'ARRAY',
@@ -164,9 +178,9 @@ export const TOOL_DECLARATIONS = [
             required: ['naziv'],
           },
         },
-        napomena: { type: 'STRING', description: 'Sve što je kupac dodatno rekao (adresa, boja, željeni termin).' },
+        napomena: { type: 'STRING', description: 'Sve što je kupac dodatno rekao (boja, željeni termin, sprat).' },
       },
-      required: ['ime', 'prezime', 'telefon', 'proizvodi'],
+      required: ['ime', 'prezime', 'telefon', 'adresa', 'proizvodi'],
     },
   },
   {
@@ -270,10 +284,18 @@ export async function executeTool(
         })
         .filter((x): x is { naziv: string; kolicina: number; cijena: number | null } => x !== null);
 
+      // ADRESA + (POŠTANSKI BROJ ili GRAD) — pravilo za dostavu.
+      const adresa = String(args.adresa ?? '').trim();
+      const postanskiRaw = String(args.postanski_broj ?? '').trim();
+      const postanski = postanskiRaw.replace(/[^\d]/g, '');
+      const grad = String(args.grad ?? '').trim();
+
       const manjkavosti: string[] = [];
       if (ime.length < 2) manjkavosti.push('ime');
       if (prezime.length < 2) manjkavosti.push('prezime');
       if (cifre.length < 6) manjkavosti.push('telefon (premalo cifara)');
+      if (adresa.length < 3) manjkavosti.push('adresa (ulica i broj)');
+      if (!postanski && grad.length < 2) manjkavosti.push('poštanski broj ILI naziv grada');
       if (proizvodi.length === 0) manjkavosti.push('bar jedan proizvod');
 
       if (manjkavosti.length > 0) {
@@ -288,20 +310,58 @@ export async function executeTool(
       } else {
         // Dopuni cijenu i stanje iz kataloga (model ne mora sve da prenese tačno).
         const nedostupno: string[] = [];
+        /** Ključ artikla za popust: isti proizvod (ista boja i dimenzije dolaze iz istog artikla). */
+        const kljuc = (naziv: string): string => {
+          const found = ctx.store.searchProducts({ query: naziv, limit: 1 })[0];
+          return (found?.handle ?? naziv).toLowerCase().trim();
+        };
+
         for (const p of proizvodi) {
-          if (p.cijena !== null) continue;
           const found = ctx.store.searchProducts({ query: p.naziv, limit: 1 })[0];
-          if (found) {
-            p.cijena = found.price ?? null;
-            if (found.available !== 1) nedostupno.push(found.title);
+          if (p.cijena === null && found) p.cijena = found.price ?? null;
+          if (found && found.available !== 1) nedostupno.push(found.title);
+        }
+
+        // ── KOLIČINSKI POPUST ────────────────────────────────────────────
+        // 2–4 istog artikla = 5%, 5–9 = 7%, 10 i više = 10%. Ništa drugo.
+        const popustZaKolicinu = (k: number): number => (k >= 10 ? 10 : k >= 5 ? 7 : k >= 2 ? 5 : 0);
+        const grupe = new Map<string, { kolicina: number; vrijednost: number; naziv: string }>();
+        for (const p of proizvodi) {
+          const key = kljuc(p.naziv);
+          const g = grupe.get(key) ?? { kolicina: 0, vrijednost: 0, naziv: p.naziv };
+          g.kolicina += p.kolicina;
+          g.vrijednost += (p.cijena ?? 0) * p.kolicina;
+          grupe.set(key, g);
+        }
+
+        let ukupnoPrije = 0;
+        let popustUkupno = 0;
+        const popusti: Record<string, unknown>[] = [];
+        for (const g of grupe.values()) {
+          ukupnoPrije += g.vrijednost;
+          const pct = popustZaKolicinu(g.kolicina);
+          const iznos = Math.round(g.vrijednost * (pct / 100) * 100) / 100;
+          popustUkupno += iznos;
+          if (pct > 0) {
+            popusti.push({
+              artikal: g.naziv,
+              kolicina: g.kolicina,
+              popust_procenat: pct,
+              popust_km: iznos,
+              popust_izgovor: cijenaRijecima(iznos),
+            });
           }
         }
-        const ukupno = proizvodi.reduce((a, p) => a + (p.cijena ?? 0) * p.kolicina, 0);
+        const ukupno = Math.round((ukupnoPrije - popustUkupno) * 100) / 100;
+
         const order = ctx.store.createOrder({
           callId: ctx.callId,
           ime,
           prezime,
           telefon,
+          adresa,
+          postanskiBroj: postanski || null,
+          grad: grad || null,
           proizvodi,
           napomena: args.napomena ? String(args.napomena) : null,
         });
@@ -311,18 +371,31 @@ export async function executeTool(
           ime,
           prezime,
           telefon,
+          adresa,
+          postanski_broj: postanski || null,
+          grad: grad || null,
           proizvoda: proizvodi.length,
-          ukupno_km: Math.round(ukupno * 100) / 100,
+          ukupno_prije_popusta_km: Math.round(ukupnoPrije * 100) / 100,
+          popusti,
+          popust_ukupno_km: Math.round(popustUkupno * 100) / 100,
+          popust_ukupno_izgovor: popustUkupno > 0 ? cijenaRijecima(popustUkupno) : null,
+          ukupno_km: ukupno,
           ukupno_izgovor: cijenaRijecima(ukupno),
           ...(nedostupno.length > 0 ? { upozorenje_nedostupno: nedostupno } : {}),
           poruka:
-            `Narudžba #${order.id} je zapisana. Ponovi kupcu: ime i prezime, broj telefona i šta je naručio, ` +
-            'i reci da će ga kontaktirati radi potvrde. Ne dodaj nove podatke.' +
+            `Narudžba #${order.id} je zapisana. Ponovi kupcu: ime i prezime, broj telefona, adresu sa gradom, ` +
+            'šta je naručio i ukupan iznos. Reci da će ga kontaktirati radi potvrde. Ne dodaj nove podatke.' +
+            (popusti.length > 0
+              ? ' KUPAC IMA POPUST NA KOLIČINU — reci mu tačan procenat i uštedu (koristi polja popusti i popust_ukupno_izgovor).'
+              : '') +
             (nedostupno.length > 0
               ? ' PAŽNJA: neki naručeni proizvod trenutno nije na stanju — reci kupcu da ćemo provjeriti dostupnost i javiti mu se.'
               : ''),
         };
-        log.info(`Narudžba #${order.id}: ${ime} ${prezime}, ${telefon}, ${proizvodi.length} proizvoda.`);
+        log.info(
+          `Narudžba #${order.id}: ${ime} ${prezime}, ${telefon}, ${adresa}, ${proizvodi.length} proizvoda, ` +
+            `popust ${popustUkupno} KM, ukupno ${ukupno} KM.`,
+        );
       }
       break;
     }

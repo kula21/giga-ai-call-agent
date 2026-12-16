@@ -508,6 +508,46 @@ Alati vraćaju obogaćene podatke:
 Boja i materijal se vade i iz naziva/opisa (`nadjiBoje`, `nadjiMaterijal`), jer opis često
 kaže „MDF ploče i drveta", „ratan", „bijela boja" i sl. Test: `bash scripts/test-specs.sh`.
 
+**5d. Narudžba sa adresom, poštanskim brojem i količinskim popustom (16.12.2026)**
+
+Redoslijed uzimanja podataka (ne preskače se, jedan podatak po rečenici):
+ime → prezime → telefon (ponoviti cifru po cifru) → **adresa (ulica i broj)** →
+**poštanski broj, a ako kupac ne zna — naziv grada**.
+
+* `orders` tabela dobila kolone `adresa`, `postanski_broj`, `grad` (migracija u `Store.migrate()`)
+* `zapisi_narudzbu` odbija narudžbu bez adrese i bez (poštanskog broja ILI grada) i vraća `nedostaje`
+* u dashboardu (`/orders`) se vidi adresa; ako je nema, piše „nije uzeta"
+
+**Količinski popust** (računa alat, ne model — model samo prenosi):
+
+| Količina istog artikla | Popust |
+|---|---|
+| 1 | 0% |
+| 2–4 | **5%** |
+| 5–9 | **7%** |
+| 10 i više | **10%** |
+
+Popust važi samo za isti artikal (ista boja, iste dimenzije), ne sabira se sa drugim popustima,
+i veći popust ne postoji. Alat vraća `popusti[]`, `ukupno_prije_popusta_km`, `popust_ukupno_km`,
+`popust_ukupno_izgovor`, `ukupno_km`, `ukupno_izgovor`. Test: `bash scripts/test-discount.sh`.
+
+**5e. Tačan transkript razgovora (16.12.2026)**
+
+Problem: glas je dobro odgovarao, ali je transkript bio neupotrebljiv („Reci mi mám tedanš").
+Dva uzroka i dvije popravke:
+
+1. **Cijepanje na fragmente** — transkript se upisivao svakih 2,5 s kao nova poruka.
+   Sada `Store.appendMessage()` nastavlja zadnju poruku istog govornika (do 30 s razmaka).
+2. **Loše prepoznavanje bosanskog** u Gemini Live native-audio modelu.
+   Sada gateway pamti PCM16 16 kHz audio kupca i na kraju poteza ga pošalje tekst-modelu
+   (`GEMINI_TEXT_MODEL`, `gemini-3.5-flash-lite`) na tačnu transkripciju
+   (`gemini/stt.ts`), pa prepiše zadnju korisnikovu poruku. Radi asinhrono — bez kašnjenja.
+
+Mjereno: `bash scripts/test-transcript.sh` → **6/6 tačno** (sa č, ć, š, ž, đ), npr.
+„Hoću da naručim dvije komode u bijeloj boji." i „Ne znam poštanski broj, ali znam da je grad Sarajevo."
+
+Napomena: `gemini-3.5-flash-lite` odbija `thinkingConfig` (400 INVALID_ARGUMENT) — ne slati ga.
+
 **6. Ulazni put 8 kHz → 16 kHz (razumijevanje naziva)**
 
 Linearna interpolacija je ostavljala „slike" spektra iznad 8 kHz — model ih čuje kao

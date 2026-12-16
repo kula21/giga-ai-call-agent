@@ -147,6 +147,12 @@ export default function OrdersPage() {
                       <span className="text-slate-500">Ukupno: </span>
                       {total > 0 ? `${total.toFixed(2)} KM` : '—'}
                     </div>
+                    <div className="sm:col-span-2">
+                      <span className="text-slate-500">Adresa: </span>
+                      {order.adresa ? order.adresa : <span className="text-amber-300">nije uzeta</span>}
+                      {order.postanski_broj ? `, ${order.postanski_broj}` : ''}
+                      {order.grad ? ` ${order.grad}` : ''}
+                    </div>
                   </div>
 
                   {order.proizvodi.length > 0 && (

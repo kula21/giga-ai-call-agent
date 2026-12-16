@@ -21,6 +21,7 @@ import { PcmResampler } from '../audio/resampler.ts';
 import { RtpEndpoint } from '../audio/rtp.ts';
 import { pcmBufferToUlaw, ulawBufferToPcm } from '../audio/g711.ts';
 import { rmsDbfs } from '../audio/pcm.ts';
+import { transcribeAccurate } from '../gemini/stt.ts';
 import { GeminiLiveSession, type GeminiToolCall } from '../gemini/live.ts';
 import { executeTool, TOOL_DECLARATIONS } from '../gemini/tools.ts';
 import { buildRuleReminder, buildRulesBlock } from '../gemini/rules.ts';
@@ -116,6 +117,10 @@ export class CallSession extends EventEmitter {
   private ended = false;
 
   private liveInTranscript = '';
+  /** PCM16 16 kHz audio kupca od zadnjeg poteza — za TAČAN transkript. */
+  private userAudio: Buffer[] = [];
+  private userAudioBytes = 0;
+  private sttInFlight = false;
   private liveOutTranscript = '';
   private transcriptTimer?: NodeJS.Timeout;
 
@@ -307,6 +312,7 @@ export class CallSession extends EventEmitter {
         onTurnComplete: () => {
           this.turns = this.gemini?.turns ?? this.turns;
           this.flushTranscript();
+          this.fixTranscriptAsync();
           this.emit('update', this.snapshot());
         },
         onToolCall: (calls) => void this.handleToolCalls(calls),
@@ -346,6 +352,11 @@ export class CallSession extends EventEmitter {
       '- Kada moraš provjeriti podatke (poziv alata), prvo reci kratko "Sekund, provjeravam." pa onda odgovori — ' +
         'tako kupac ne čeka u tišini.',
       '- Govori tempom normalnog razgovora, ne brže. Bolje malo sporije i jasnije nego brzo i nejasno.',
+      // ── NARUDŽBA: redoslijed koji se ne preskače ──
+      '- NARUDŽBA ide STROGO po redu, jedan podatak po jedan: ime, prezime, telefon, ADRESA (ulica i broj), ' +
+        'POŠTANSKI BROJ. Ako kupac ne zna poštanski broj, traži NAZIV GRADA. Nikad ne traži dva podatka u istoj rečenici.',
+      '- POPUST NA KOLIČINU (isti artikal, ista boja, iste dimenzije): 2-4 komada 5%, 5-9 komada 7%, ' +
+        '10 i više 10%. Veći popust ne postoji — ne obećavaj ga. Iznos i uštedu uzmi iz alata za narudžbu.',
       '- ZA SVAKI PROIZVOD UVIJEK NAVEDI DOSTUPNOST: "dostupno" ili "trenutno nema na stanju". ' +
         'Ako alat vrati polja "dostupnih_varijanti"/"nedostupne_varijante", reci koje boje/dimenzije ima, a koje nema.',
       '- Kada kupac pita detalje proizvoda, navedi: dimenzije, boju, materijal i dostupnost — ono što alat vrati. ' +
@@ -384,7 +395,14 @@ export class CallSession extends EventEmitter {
     if (this.cfg.audio.halfDuplex && this.phase === 'speaking') return;
 
     const up = this.inResampler.process(pcm8k);
-    if (up.length) this.gemini.sendAudio(up);
+    if (up.length) {
+      this.gemini.sendAudio(up);
+      // Pamti govor kupca (max 30 s) — iz njega poslije pravimo TAČAN transkript.
+      if (level > -55 && this.userAudioBytes < 16000 * 2 * 30) {
+        this.userAudio.push(Buffer.from(up));
+        this.userAudioBytes += up.length;
+      }
+    }
     if (level > -45 && this.phase === 'listening') {
       // govor korisnika — ne mijenjamo fazu agresivno, samo javljamo UI-u
       this.emit('userSpeaking', level);
@@ -551,17 +569,44 @@ export class CallSession extends EventEmitter {
     if (role === 'user' && this.phase === 'speaking' && !this.outQueue.length) this.setPhase('listening');
   }
 
+  /**
+   * Tačan transkript govora kupca (asinhrono — ne koči razgovor).
+   * Gemini Live uz native-audio model daje loš bosanski transkript, pa snimak
+   * govora kupca prepisuje tekst-model i prepisuje unos u bazi.
+   */
+  private fixTranscriptAsync(): void {
+    if (this.sttInFlight || !this.userAudio.length) return;
+    const pcm = Buffer.concat(this.userAudio);
+    this.userAudio = [];
+    this.userAudioBytes = 0;
+    if (pcm.length < 16000) return; // kraće od 0.5 s — nije govor
+
+    this.sttInFlight = true;
+    void transcribeAccurate(this.cfg.gemini.apiKey, this.cfg.gemini.textModel, pcm, 16000)
+      .then((text) => {
+        if (!text) return;
+        if (this.store.replaceLastUserMessage(this.id, text)) {
+          this.emit('transcript', { callId: this.id, role: 'user', text, finished: true });
+          log.info(`Poziv ${this.id}: transkript kupca ispravljen -> "${text.slice(0, 70)}"`);
+        }
+      })
+      .catch(() => {})
+      .finally(() => {
+        this.sttInFlight = false;
+      });
+  }
+
   private flushTranscript(): void {
     if (this.transcriptTimer) {
       clearTimeout(this.transcriptTimer);
       this.transcriptTimer = undefined;
     }
     if (this.liveInTranscript.trim()) {
-      this.store.addMessage(this.id, 'user', this.liveInTranscript.trim());
+      this.store.appendMessage(this.id, 'user', this.liveInTranscript);
       this.liveInTranscript = '';
     }
     if (this.liveOutTranscript.trim()) {
-      this.store.addMessage(this.id, 'assistant', this.liveOutTranscript.trim());
+      this.store.appendMessage(this.id, 'assistant', this.liveOutTranscript);
       this.liveOutTranscript = '';
     }
   }
