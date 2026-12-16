@@ -201,6 +201,13 @@ export class CallSession extends EventEmitter {
     } else {
       this.setPhase('listening');
       log.info(`Poziv ${this.id}: echo režim (bez Gemini ključa) — vraćam audio nazad.`);
+      // Bez AI glasa pozivaoc ne bi čuo ništa i pomislio bi da poziv ne radi.
+      // Zvuk "beep" je jasan signal: veza je uspostavljena, radi echo test.
+      try {
+        await this.ari.play(this.channel.id, 'sound:beep');
+      } catch {
+        /* zvuk nije kritičan */
+      }
     }
 
     // 5) Tempirani izlaz audio prema Asterisku (20 ms), sa tišinom kad nema podataka
@@ -439,6 +446,15 @@ export class CallSession extends EventEmitter {
     const endedAt = new Date();
     const durationMs = endedAt.getTime() - this.startedAt.getTime();
 
+    // Eksplicitno zatvori external media kanal — inače zaostane u Stasis-u i
+    // drži RTP port zauzet za sljedeće pozive.
+    if (this.mediaChannelId) {
+      try {
+        await this.ari.hangup(this.mediaChannelId, 'normal');
+      } catch (err) {
+        log.debug(`zatvaranje media kanala: ${(err as Error).message}`);
+      }
+    }
     if (this.bridgeId) {
       try {
         await this.ari.deleteBridge(this.bridgeId);

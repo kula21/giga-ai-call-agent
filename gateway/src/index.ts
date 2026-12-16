@@ -70,6 +70,9 @@ ari.on('state', (state: string) => {
 const ping = await ari.ping();
 if (ping.ok) {
   log.info(`Asterisk ${ping.version} — ARI radi.`);
+  // Očisti kanale koji su zaostali iz prethodnog rada (drže RTP portove).
+  const cleaned = await calls.cleanupStaleMedia();
+  if (cleaned > 0) log.info(`Očišćeno ${cleaned} zaostalih media kanala od prethodnog rada.`);
 } else {
   log.warn(`Asterisk ARI nije dostupan: ${ping.error}`);
   log.warn('Gateway nastavlja rad i pokušavat će ponovno spajanje.');

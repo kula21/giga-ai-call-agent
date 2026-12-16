@@ -25,6 +25,8 @@ npm run dev                         # dashboard na http://127.0.0.1:3007
 #    pozovi 600  → razgovaraj sa AI asistenticom
 ```
 
+**Status faza:** Faza 1 = telefonija ✅, AI glas ⏳ (čeka `GEMINI_API_KEY`) — vidi [docs/FAZE.md](docs/FAZE.md)
+
 Detalji, dijagnostika i rješenja problema: **[docs/RUNBOOK.md](docs/RUNBOOK.md)** ·
 Arhitektura: **[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)** ·
 Faze 2–4: **[docs/ROADMAP.md](docs/ROADMAP.md)**

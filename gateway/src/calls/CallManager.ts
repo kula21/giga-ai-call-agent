@@ -40,6 +40,29 @@ export class CallManager extends EventEmitter {
     this.ari.on('event', (event: AriEvent) => this.onAriEvent(event));
   }
 
+  /**
+   * Počišći kanale koji su ostali od prethodnog rada gateway-a (pad/restart).
+   * Zaostali `externalMedia` kanali drže RTP portove i kvare zvuk novih poziva.
+   */
+  async cleanupStaleMedia(): Promise<number> {
+    try {
+      const channels = await this.ari.listChannels();
+      const stale = channels.filter((c) => c.name?.startsWith('UnicastRTP') || c.name?.startsWith('RTP/'));
+      for (const ch of stale) {
+        try {
+          await this.ari.hangup(ch.id, 'normal');
+          log.info(`Počišćen zaostali media kanal ${ch.name}`);
+        } catch (err) {
+          log.debug(`Ne mogu zatvoriti ${ch.name}: ${(err as Error).message}`);
+        }
+      }
+      return stale.length;
+    } catch (err) {
+      log.debug(`cleanupStaleMedia: ${(err as Error).message}`);
+      return 0;
+    }
+  }
+
   active(): CallSession[] {
     return [...this.sessions.values()];
   }
