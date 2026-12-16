@@ -45,6 +45,31 @@ export interface StatusResponse {
   privacy: { storeTranscripts: boolean; retentionDays: number };
 }
 
+export interface OrderItem {
+  naziv: string;
+  kolicina: number;
+  cijena?: number | null;
+}
+
+export interface Order {
+  id: number;
+  call_id: string | null;
+  ime: string;
+  prezime: string;
+  telefon: string;
+  proizvodi: OrderItem[];
+  napomena: string | null;
+  status: string;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface OrderStats {
+  total: number;
+  novo: number;
+  obradeno: number;
+}
+
 export interface AiRule {
   id: number;
   title: string;

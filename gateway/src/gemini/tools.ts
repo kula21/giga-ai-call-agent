@@ -43,6 +43,38 @@ const PARAM = {
 
 export const TOOL_DECLARATIONS = [
   {
+    name: 'zapisi_narudzbu',
+    description:
+      'Snima telefonsku narudžbu kupca. Koristi TEK kada imaš SVA TRI podatka: ime, prezime i broj telefona, ' +
+      'i kada su proizvodi poznati. Prije poziva OBAVEZNO ponovi kupcu broj telefona cifru po cifru da potvrdi.',
+    parameters: {
+      type: 'OBJECT',
+      properties: {
+        ime: { type: 'STRING', description: 'Ime kupca — TAČNO kako je izgovorio, bez ispravljanja.' },
+        prezime: { type: 'STRING', description: 'Prezime kupca — TAČNO kako je izgovorio.' },
+        telefon: {
+          type: 'STRING',
+          description: 'Broj telefona samo cifre, npr. "061123456" ili "+38761123456".',
+        },
+        proizvodi: {
+          type: 'ARRAY',
+          description: 'Proizvodi koje kupac naručuje (naziv iz kataloga, količina, cijena).',
+          items: {
+            type: 'OBJECT',
+            properties: {
+              naziv: { type: 'STRING', description: 'Tačan naziv proizvoda iz kataloga.' },
+              kolicina: { type: 'NUMBER', description: 'Količina (default 1).' },
+              cijena: { type: 'NUMBER', description: 'Cijena po komadu u KM, kako je alat vratio.' },
+            },
+            required: ['naziv'],
+          },
+        },
+        napomena: { type: 'STRING', description: 'Sve što je kupac dodatno rekao (adresa, boja, željeni termin).' },
+      },
+      required: ['ime', 'prezime', 'telefon', 'proizvodi'],
+    },
+  },
+  {
     name: 'pretrazi_proizvode',
     description:
       'Pretražuje javnu ponudu proizvoda sa giga.ba. Koristi OBAVEZNO kad kupac pita za proizvod, cijenu, kategoriju ili dostupnost. Vraća naziv, cijenu u KM, dostupnost i link.',
@@ -106,6 +138,10 @@ function trim(text: string | null, max = 700): string {
   return clean.length > max ? `${clean.slice(0, max)}…` : clean;
 }
 
+export interface OrderToolContext extends ToolContext {
+  callId: string;
+}
+
 export async function executeTool(
   name: string,
   args: Record<string, unknown>,
@@ -116,6 +152,85 @@ export async function executeTool(
   let result: Record<string, unknown>;
 
   switch (name) {
+    case 'zapisi_narudzbu': {
+      const ime = String(args.ime ?? '').trim();
+      const prezime = String(args.prezime ?? '').trim();
+      const telefonRaw = String(args.telefon ?? '').trim();
+      const telefon = telefonRaw.replace(/[^\d+]/g, '');
+      const cifre = telefon.replace(/\D/g, '');
+
+      const rawItems = Array.isArray(args.proizvodi) ? args.proizvodi : [];
+      const proizvodi = rawItems
+        .map((p) => {
+          const item = p as Record<string, unknown>;
+          const naziv = String(item?.naziv ?? '').trim();
+          if (!naziv) return null;
+          const kolicina = Number(item?.kolicina ?? 1);
+          const cijena = item?.cijena !== undefined ? Number(item.cijena) : null;
+          return {
+            naziv,
+            kolicina: Number.isFinite(kolicina) && kolicina > 0 ? Math.floor(kolicina) : 1,
+            cijena: cijena !== null && Number.isFinite(cijena) ? cijena : null,
+          };
+        })
+        .filter((x): x is { naziv: string; kolicina: number; cijena: number | null } => x !== null);
+
+      const manjkavosti: string[] = [];
+      if (ime.length < 2) manjkavosti.push('ime');
+      if (prezime.length < 2) manjkavosti.push('prezime');
+      if (cifre.length < 6) manjkavosti.push('telefon (premalo cifara)');
+      if (proizvodi.length === 0) manjkavosti.push('bar jedan proizvod');
+
+      if (manjkavosti.length > 0) {
+        result = {
+          ok: false,
+          nedostaje: manjkavosti,
+          poruka:
+            'Narudžba NIJE zapisana. Nedostaje ili nije ispravno: ' +
+            manjkavosti.join(', ') +
+            '. Pitaj kupca ponovo, samo taj podatak, i po redu (prvo ime, zatim prezime, zatim broj telefona).',
+        };
+      } else {
+        // Dopuni cijenu i stanje iz kataloga (model ne mora sve da prenese tačno).
+        const nedostupno: string[] = [];
+        for (const p of proizvodi) {
+          if (p.cijena !== null) continue;
+          const found = ctx.store.searchProducts({ query: p.naziv, limit: 1 })[0];
+          if (found) {
+            p.cijena = found.price ?? null;
+            if (found.available !== 1) nedostupno.push(found.title);
+          }
+        }
+        const ukupno = proizvodi.reduce((a, p) => a + (p.cijena ?? 0) * p.kolicina, 0);
+        const order = ctx.store.createOrder({
+          callId: ctx.callId,
+          ime,
+          prezime,
+          telefon,
+          proizvodi,
+          napomena: args.napomena ? String(args.napomena) : null,
+        });
+        result = {
+          ok: true,
+          broj_narudzbe: order.id,
+          ime,
+          prezime,
+          telefon,
+          proizvoda: proizvodi.length,
+          ukupno_km: Math.round(ukupno * 100) / 100,
+          ...(nedostupno.length > 0 ? { upozorenje_nedostupno: nedostupno } : {}),
+          poruka:
+            `Narudžba #${order.id} je zapisana. Ponovi kupcu: ime i prezime, broj telefona i šta je naručio, ` +
+            'i reci da će ga kontaktirati radi potvrde. Ne dodaj nove podatke.' +
+            (nedostupno.length > 0
+              ? ' PAŽNJA: neki naručeni proizvod trenutno nije na stanju — reci kupcu da ćemo provjeriti dostupnost i javiti mu se.'
+              : ''),
+        };
+        log.info(`Narudžba #${order.id}: ${ime} ${prezime}, ${telefon}, ${proizvodi.length} proizvoda.`);
+      }
+      break;
+    }
+
     case 'pretrazi_proizvode': {
       const query = String(args.upit ?? '').trim();
       const limit = Number(args.limit ?? 5);

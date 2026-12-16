@@ -14,6 +14,35 @@ import { logger } from '../util/logger.ts';
 
 const log = logger('db');
 
+export interface OrderItem {
+  naziv: string;
+  kolicina: number;
+  cijena?: number | null;
+  link?: string;
+}
+
+export interface OrderRow {
+  id: number;
+  call_id: string | null;
+  ime: string;
+  prezime: string;
+  telefon: string;
+  proizvodi: string;
+  napomena: string | null;
+  status: string;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface OrderInput {
+  callId?: string | null;
+  ime: string;
+  prezime: string;
+  telefon: string;
+  proizvodi: OrderItem[];
+  napomena?: string | null;
+}
+
 export interface AiRuleRow {
   id: number;
   title: string;
@@ -161,6 +190,21 @@ CREATE TABLE IF NOT EXISTS calls (
 );
 CREATE INDEX IF NOT EXISTS idx_calls_started ON calls(started_at DESC);
 
+-- Telefonske narudžbe (kupac naruči preko poziva).
+CREATE TABLE IF NOT EXISTS orders (
+  id          INTEGER PRIMARY KEY AUTOINCREMENT,
+  call_id     TEXT,
+  ime         TEXT NOT NULL,
+  prezime     TEXT NOT NULL,
+  telefon     TEXT NOT NULL,
+  proizvodi   TEXT NOT NULL DEFAULT '[]',
+  napomena    TEXT,
+  status      TEXT NOT NULL DEFAULT 'novo',
+  created_at  TEXT NOT NULL,
+  updated_at  TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_orders_created ON orders(created_at DESC);
+
 CREATE TABLE IF NOT EXISTS call_messages (
   id        INTEGER PRIMARY KEY AUTOINCREMENT,
   call_id   TEXT NOT NULL REFERENCES calls(id) ON DELETE CASCADE,
@@ -204,6 +248,65 @@ export class Store {
       'INSERT INTO settings(key, value, updated_at) VALUES(?, ?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at',
     );
     for (const [k, v] of Object.entries(patch)) stmt.run(k, String(v), now);
+  }
+
+  // --------------------------------------------------------- orders -------
+
+  listOrders(limit = 200, status?: string): OrderRow[] {
+    const sql = status
+      ? 'SELECT * FROM orders WHERE status = ? ORDER BY created_at DESC LIMIT ?'
+      : 'SELECT * FROM orders ORDER BY created_at DESC LIMIT ?';
+    const stmt = this.db.prepare(sql);
+    return (status ? stmt.all(status, limit) : stmt.all(limit)) as unknown as OrderRow[];
+  }
+
+  getOrder(id: number): OrderRow | null {
+    return (this.db.prepare('SELECT * FROM orders WHERE id = ?').get(id) as unknown as OrderRow) ?? null;
+  }
+
+  createOrder(input: OrderInput): OrderRow {
+    const now = new Date().toISOString();
+    const info = this.db
+      .prepare(
+        'INSERT INTO orders(call_id, ime, prezime, telefon, proizvodi, napomena, status, created_at, updated_at) ' +
+          'VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?)',
+      )
+      .run(
+        input.callId ?? null,
+        input.ime.trim(),
+        input.prezime.trim(),
+        input.telefon.trim(),
+        JSON.stringify(input.proizvodi ?? []),
+        input.napomena?.trim() || null,
+        'novo',
+        now,
+        now,
+      );
+    return this.getOrder(Number(info.lastInsertRowid)) as OrderRow;
+  }
+
+  updateOrderStatus(id: number, status: string): OrderRow | null {
+    this.db
+      .prepare('UPDATE orders SET status = ?, updated_at = ? WHERE id = ?')
+      .run(status, new Date().toISOString(), id);
+    return this.getOrder(id);
+  }
+
+  deleteOrder(id: number): boolean {
+    return this.db.prepare('DELETE FROM orders WHERE id = ?').run(id).changes > 0;
+  }
+
+  orderStats(): { total: number; novo: number; obradeno: number } {
+    const rows = this.db.prepare('SELECT status, COUNT(*) AS c FROM orders GROUP BY status').all() as Array<{
+      status: string;
+      c: number;
+    }>;
+    const total = rows.reduce((a, r) => a + r.c, 0);
+    return {
+      total,
+      novo: rows.find((r) => r.status === 'novo')?.c ?? 0,
+      obradeno: rows.find((r) => r.status === 'obradeno')?.c ?? 0,
+    };
   }
 
   // ----------------------------------------------------- ai rules --------

@@ -30,6 +30,14 @@ export interface HttpContext {
   startedAt: number;
 }
 
+function safeJson(text: string): unknown {
+  try {
+    return JSON.parse(text);
+  } catch {
+    return [];
+  }
+}
+
 const SETTING_KEYS: Array<keyof AssistantSettings> = [
   'name',
   'companyName',
@@ -334,6 +342,49 @@ export async function startHttpServer(ctx: HttpContext): Promise<{ server: Serve
     const text = String((req.body as { text?: string })?.text ?? '');
     const matched = store.matchRules(text);
     res.json({ text, matched: matched.map((r) => ({ id: r.id, title: r.title })) });
+  });
+
+  // ------------------------------------------------------- narudzbe ------
+  app.get('/api/orders', (req: Request, res: Response) => {
+    const status = req.query.status ? String(req.query.status) : undefined;
+    const limit = Math.min(Number(req.query.limit ?? 200) || 200, 1000);
+    const orders = store.listOrders(limit, status).map((o) => ({
+      ...o,
+      proizvodi: safeJson(o.proizvodi),
+    }));
+    res.json({ orders, stats: store.orderStats() });
+  });
+
+  app.get('/api/orders/:id', (req: Request, res: Response) => {
+    const order = store.getOrder(Number(req.params.id));
+    if (!order) {
+      res.status(404).json({ ok: false, error: 'Narudžba nije nađena.' });
+      return;
+    }
+    res.json({ order: { ...order, proizvodi: safeJson(order.proizvodi) } });
+  });
+
+  app.put('/api/orders/:id/status', (req: Request, res: Response) => {
+    const status = String((req.body as { status?: string })?.status ?? '');
+    if (!['novo', 'obradeno', 'otkazano'].includes(status)) {
+      res.status(400).json({ ok: false, error: 'Status mora biti: novo, obradeno ili otkazano.' });
+      return;
+    }
+    const order = store.updateOrderStatus(Number(req.params.id), status);
+    if (!order) {
+      res.status(404).json({ ok: false, error: 'Narudžba nije nađena.' });
+      return;
+    }
+    res.json({ ok: true, order: { ...order, proizvodi: safeJson(order.proizvodi) } });
+  });
+
+  app.delete('/api/orders/:id', (req: Request, res: Response) => {
+    const ok = store.deleteOrder(Number(req.params.id));
+    if (!ok) {
+      res.status(404).json({ ok: false, error: 'Narudžba nije nađena.' });
+      return;
+    }
+    res.json({ ok: true });
   });
 
   app.post('/api/firebase/sync', async (_req: Request, res: Response) => {

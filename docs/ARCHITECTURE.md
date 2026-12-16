@@ -317,6 +317,45 @@ Ključne odluke:
 
 REST: `GET/POST /api/rules`, `PUT/DELETE /api/rules/:id`, `POST /api/rules/test`.
 
+### Naručivanje preko telefona (16.12.2026)
+
+Kupac može naručiti u pozivu. Tok je strog i propisan pravilom #11
+(„Primanje narudžbe telefonom", važi uvijek):
+
+```
+1) AI pita: IME            -> kupac kaže: "Amir"
+2) AI pita: PREZIME        -> "Hodžić"          (zapisuje se TAČNO, sa ž i ć)
+3) AI pita: BROJ TELEFONA  -> "061 123 456"
+4) AI ponovi cifru po cifru -> "nula šest jedan, jedan dva tri, četiri pet šest. Je li tačno?"
+5) kupac potvrdi           -> alat zapisi_narudzbu
+6) AI ponovi narudžbu i kaže da će ga kontaktirati radi potvrde
+```
+
+Nikad ne pita dva podatka u istoj rečenici. Ako nije siguran, pita „Možete li ponoviti?".
+Ako kupac sam kaže sve odjednom — prihvati, ali ipak ponovi radi provjere.
+
+**Alat `zapisi_narudzbu`** (`gemini/tools.ts`) provjerava prije upisa:
+
+* ime ≥ 2 znaka, prezime ≥ 2 znaka, telefon ≥ 6 cifara, bar jedan proizvod
+* ako nešto nedostaje → vraća `ok: false` i tačno koje polje, uz uputu da pita po redu
+* ako proizvod nema cijenu → dopunjava je iz kataloga
+* ako naručeni proizvod nije na stanju → vraća `upozorenje_nedostupno` i model to kaže kupcu
+
+**Tabela `orders`** (SQLite): `ime, prezime, telefon, proizvodi (JSON), napomena, status, call_id`.
+Statusi: `novo` → `obradeno` / `otkazano`.
+
+**Dashboard** — stranica **Narudžbe** (`/orders`, tab pored „Baza proizvoda"):
+
+* lista narudžbi sa imenom, telefonom (klik = poziv), proizvodima, cijenom i napomenom
+* dugmad: *Označi obrađeno*, *Otkaži*, *Obriši*
+* link na transkript poziva iz kojeg je narudžba nastala
+* brojači: ukupno / novih / obrađenih
+
+REST: `GET /api/orders`, `GET /api/orders/:id`, `PUT /api/orders/:id/status`, `DELETE /api/orders/:id`.
+
+**Test:** `bash scripts/test-order.sh` vodi cijeli razgovor (5 replika) i na kraju provjerava
+da su ime, prezime (sa dijakritikom), telefon i proizvod tačno zapisani.
+
 #### Naša slova (č/ć/š/ž/đ) — pravilo bez izuzetka
 
 **`c` ostaje `c`, `č` ostaje `č`.** Nigdje se ne vrši zamjena, „normalizacija“ ni

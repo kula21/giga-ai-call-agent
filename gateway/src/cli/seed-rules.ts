@@ -36,6 +36,22 @@ const RULES: SeedRule[] = [
     priority: 10,
   },
   {
+    title: 'Primanje narudžbe telefonom',
+    global: true,
+    triggers: '',
+    answer:
+      'Kada kupac želi naručiti, podatke uzimaš STROGO po redu, jedan po jedan: 1) ime, 2) prezime, 3) broj telefona. ' +
+      'Nikad ne traži dva podatka u istoj rečenici. ' +
+      'Slušaj pažljivo i zapiši TAČNO kako kupac kaže — imena i prezimena ne ispravljaj, ne prevodi i ne skraćuj. ' +
+      'Ako nisi sigurno šta je rekao, pitaj: "Možete li mi ponoviti?" ' +
+      'Broj telefona ponovi cifru po cifru i traži potvrdu prije nego narudžbu zapišeš. ' +
+      'Kada imaš sva tri podatka i proizvode, pozovi alat zapisi_narudzbu. Zatim ponovi kupcu šta je naručio i reci da će ga ' +
+      'kontaktirati radi potvrde. ' +
+      'Ako kupac sam kaže sve odjednom, prihvati to, ali ipak ponovi podatke da provjeriš. ' +
+      'Napomenu koristi samo ako kupac sam nešto doda (boja, adresa, željeni termin).',
+    priority: 30,
+  },
+  {
     title: 'Dostupnost — čitaj tačno kako piše',
     // Prazno = pravilo važi uvijek (bez okidača).
     global: true,

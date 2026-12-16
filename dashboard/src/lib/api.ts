@@ -1,6 +1,8 @@
 import type {
   AiRule,
+  Order,
   AiRuleInput,
+  OrderStats,
   AssistantSettings,
   CallRecord,
   ConfigResponse,
@@ -69,6 +71,13 @@ export const api = {
       { method: 'POST' },
     ),
   knowledge: () => request<Record<string, unknown>>('/api/knowledge'),
+  orders: () => request<{ orders: Order[]; stats: OrderStats }>('/api/orders'),
+  setOrderStatus: (id: number, status: string) =>
+    request<{ ok: boolean; order: Order }>(`/api/orders/${id}/status`, {
+      method: 'PUT',
+      body: JSON.stringify({ status }),
+    }),
+  deleteOrder: (id: number) => request<{ ok: boolean }>(`/api/orders/${id}`, { method: 'DELETE' }),
   rules: () => request<{ rules: AiRule[] }>('/api/rules'),
   createRule: (input: AiRuleInput) =>
     request<{ ok: boolean; rule: AiRule }>('/api/rules', {
