@@ -17,6 +17,7 @@ export default function RulesPage() {
   const [message, setMessage] = useState<{ tone: 'ok' | 'bad'; text: string } | null>(null);
   const [testText, setTestText] = useState('');
   const [testResult, setTestResult] = useState<string | null>(null);
+  const [showAdvanced, setShowAdvanced] = useState(false);
 
   const load = useCallback(async () => {
     try {
@@ -117,21 +118,6 @@ export default function RulesPage() {
             </div>
 
             <div>
-              <label className="mb-1 block text-[12px] font-medium text-slate-400">
-                Kada se primjenjuje (ključne riječi, odvojene zarezom)
-              </label>
-              <input
-                value={form.triggers}
-                onChange={(e) => setForm({ ...form, triggers: e.target.value })}
-                placeholder="poslovnica, salon, adresa, gdje se nalazite"
-                className="w-full rounded-md border border-white/10 bg-ink-800 px-3 py-2 text-[13px] text-slate-100 outline-none focus:border-accent/50"
-              />
-              <p className="mt-1 text-[11px] text-slate-500">
-                Dovoljno je da kupac izgovori jednu od ovih riječi. Ako ostavite prazno, pravilo važi uvijek.
-              </p>
-            </div>
-
-            <div>
               <label className="mb-1 block text-[12px] font-medium text-slate-400">Šta asistentica kaže</label>
               <textarea
                 value={form.answer}
@@ -141,9 +127,29 @@ export default function RulesPage() {
                 className="w-full resize-y rounded-md border border-white/10 bg-ink-800 px-3 py-2 text-[13px] leading-relaxed text-slate-100 outline-none focus:border-accent/50"
               />
               <p className="mt-1 text-[11px] text-slate-500">
-                Možete pisati kao poruku („Poštovani… Srdačan pozdrav“) — asistentica će sadržaj izgovoriti
+                Pišite kako hoćete — i kao poruku („Poštovani… Srdačan pozdrav“). Asistentica će sadržaj izgovoriti
                 telefonski, bez pozdrava i potpisa.
               </p>
+              <button
+                type="button"
+                onClick={() => setShowAdvanced((v) => !v)}
+                className="mt-2 text-[11px] text-slate-500 underline decoration-dotted hover:text-slate-300"
+              >
+                {showAdvanced ? 'Sakrij napredno' : 'Napredno (ključne riječi — AI ih sama pravi)'}
+              </button>
+              {showAdvanced && (
+                <div className="mt-2">
+                  <input
+                    value={form.triggers}
+                    onChange={(e) => setForm({ ...form, triggers: e.target.value })}
+                    placeholder="ostavi prazno — AI popunjava sama"
+                    className="w-full rounded-md border border-white/10 bg-ink-800 px-3 py-2 font-mono text-[11px] text-slate-300 outline-none focus:border-accent/50"
+                  />
+                  <p className="mt-1 text-[11px] text-slate-500">
+                    Služi samo kao podsjetnik tokom poziva. Asistentica ionako razumije smisao rečenice.
+                  </p>
+                </div>
+              )}
             </div>
 
             <div className="flex items-center gap-4">
@@ -271,11 +277,10 @@ export default function RulesPage() {
                     </button>
                   </div>
                 </div>
-                <p className="mt-2 text-[12px] text-slate-500">
-                  <span className="text-slate-400">Kada:</span>{' '}
-                  {rule.triggers.trim() || 'uvijek važi'}
-                </p>
                 <p className="mt-2 whitespace-pre-wrap text-[13px] leading-relaxed text-slate-300">{rule.answer}</p>
+                <p className="mt-2 text-[11px] text-slate-500">
+                  AI prepoznaje: {rule.triggers.trim() || 'bilo koju formulaciju (ključne riječi nijesu zadate)'}
+                </p>
               </div>
             ))}
           </div>

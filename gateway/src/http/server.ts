@@ -15,6 +15,7 @@ import type { CallManager } from '../calls/CallManager.ts';
 import { syncCatalog } from '../products/gigaCatalog.ts';
 import { classifyProduct } from '../products/catalogFilter.ts';
 import { firebaseKey, pushCatalogMeta, pushProducts, pushSettings } from '../firebase/rtdb.ts';
+import { generateTriggers } from '../gemini/ruleTriggers.ts';
 import { GeminiLiveSession } from '../gemini/live.ts';
 import { logger } from '../util/logger.ts';
 
@@ -232,15 +233,20 @@ export async function startHttpServer(ctx: HttpContext): Promise<{ server: Serve
     res.json({ rules: store.listRules(false) });
   });
 
-  app.post('/api/rules', (req: Request, res: Response) => {
+  app.post('/api/rules', async (req: Request, res: Response) => {
     const body = req.body as { title?: string; triggers?: string; answer?: string; priority?: number; enabled?: boolean };
     if (!body?.title?.trim() || !body?.answer?.trim()) {
       res.status(400).json({ ok: false, error: 'Naziv i tekst pravila su obavezni.' });
       return;
     }
+    // Okidače ne piše čovjek — ako ih nema, generiše ih AI iz teksta pravila.
+    let triggers = (body.triggers ?? '').trim();
+    if (!triggers && cfg.gemini.apiKey) {
+      triggers = await generateTriggers({ title: body.title, answer: body.answer }, cfg.gemini.apiKey);
+    }
     const rule = store.createRule({
       title: body.title,
-      triggers: body.triggers ?? '',
+      triggers,
       answer: body.answer,
       priority: Number(body.priority ?? 0),
       enabled: body.enabled !== false,
@@ -249,12 +255,38 @@ export async function startHttpServer(ctx: HttpContext): Promise<{ server: Serve
     res.json({ ok: true, rule });
   });
 
-  app.put('/api/rules/:id', (req: Request, res: Response) => {
+  /** Ponovo izračunaj okidače (AI) za jedno pravilo ili za sva. */
+  app.post('/api/rules/regenerate', async (req: Request, res: Response) => {
+    if (!cfg.gemini.apiKey) {
+      res.status(400).json({ ok: false, error: 'GEMINI_API_KEY nije postavljen.' });
+      return;
+    }
+    const body = req.body as { id?: number };
+    const targets = body?.id ? [store.getRule(Number(body.id))].filter(Boolean) : store.listRules(false);
+    let updated = 0;
+    for (const rule of targets) {
+      if (!rule) continue;
+      const triggers = await generateTriggers({ title: rule.title, answer: rule.answer }, cfg.gemini.apiKey);
+      if (triggers) {
+        store.updateRule(rule.id, { triggers });
+        updated++;
+      }
+    }
+    res.json({ ok: true, updated });
+  });
+
+  app.put('/api/rules/:id', async (req: Request, res: Response) => {
     const id = Number(req.params.id);
     const body = req.body as { title?: string; triggers?: string; answer?: string; priority?: number; enabled?: boolean };
+    // Ako je tekst pravila izmijenjen a okidači nisu ručno zadati — obnovi ih.
+    const current = store.getRule(id);
+    let triggers = body.triggers;
+    if (current && !triggers && body.answer && body.answer !== current.answer && cfg.gemini.apiKey) {
+      triggers = await generateTriggers({ title: body.title ?? current.title, answer: body.answer }, cfg.gemini.apiKey);
+    }
     const rule = store.updateRule(id, {
       title: body.title,
-      triggers: body.triggers,
+      triggers: triggers ?? undefined,
       answer: body.answer,
       priority: body.priority !== undefined ? Number(body.priority) : undefined,
       enabled: body.enabled,

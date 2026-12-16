@@ -283,8 +283,13 @@ curl -X POST localhost:4001/api/firebase/sync    # preko gatewaya
 
 ### Pravila administratora za AI (16.12.2026)
 
-Administrator u dashboardu (stranica **Pravila za AI**, `/rules`) piše pravila kojih se
-asistentica mora držati: kada se primjenjuju (ključne riječi) i šta kaže.
+Administrator u dashboardu (stranica **Pravila za AI**, `/rules`) piše samo **naziv** i
+**šta asistentica kaže**. Ključne riječi NE piše čovjek — generiše ih AI (`gemini/ruleTriggers.ts`,
+model `gemini-3.5-flash-lite`) i služe samo kao podsjetnik usred poziva. Asistentica ionako
+razumije smisao; provjereno da pravilo primijeni i bez ijedne ključne riječi:
+
+> „Ako bih htio da vidim komodu prije nego što je kupim, kako to ide?"
+> → „Poštovani, Giga.ba nema fizički salon… prodaja ide preko web shopa uz dostavu." 
 
 ```
 Tabela ai_rules (SQLite)
@@ -303,7 +308,9 @@ Ključne odluke:
 * **Pismo → govor.** Ako je pravilo napisano kao poruka („Poštovani… Srdačan pozdrav“),
   model izostavlja pozdrav i potpis, a zadržava sadržaj. Provjereno na živom modelu.
 * **Bez dijakritike pri poređenju** — „uživo“ = „uzivo“, „doći“ = „doci“.
-* Prazna lista okidača = pravilo važi uvijek.
+* Prazna lista okidača = pravilo važi uvijek (i dalje ga model primjenjuje po smislu).
+* Novi model za tekst: `gemini-2.5-flash` više nije dostupan novim ključevima (404);
+  koristi se `gemini-3.5-flash-lite`, promjenjivo preko `GEMINI_TEXT_MODEL`.
 * Podsjetnik se šalje **najviše jednom po pravilu u pozivu** (`appliedRuleIds`), da model
   ne bi ponavljao istu rečenicu.
 * Izmjene važe od sljedećeg poziva (postavke se čitaju na početku razgovora).

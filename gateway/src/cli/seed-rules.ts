@@ -10,6 +10,7 @@
 
 import { loadConfig } from '../config/index.ts';
 import { Store } from '../store/db.ts';
+import { generateTriggers } from '../gemini/ruleTriggers.ts';
 import { logger } from '../util/logger.ts';
 
 const log = logger('seed-rules');
@@ -24,9 +25,8 @@ interface SeedRule {
 const RULES: SeedRule[] = [
   {
     title: 'Nemamo poslovnicu (salon)',
-    triggers:
-      'poslovnica, poslovnicu, salon, salona, prodavnica, prodavnicu, radnja, radnju, adresa, adresu, ' +
-      'gdje se nalazite, gdje ste, gdje se moze doci, mozemo li doci, uzivo, izlozbeni prostor, lokacija',
+    // okidače generiše AI (vidi main) — čovjek ih ne piše
+    triggers: '',
     answer:
       'Poštovani, nemamo salon — prodaja ide preko web shopa uz dostavu. Zbog toga Vam sve detalje ' +
       '(dimenzije, materijal, boju) šaljemo u poruci, a proizvode dostavljamo kurirskom službom na Vašu adresu. ' +
@@ -35,9 +35,7 @@ const RULES: SeedRule[] = [
   },
   {
     title: 'Zahvala na lijepim riječima',
-    triggers:
-      'hvala, hvala vam, pohvala, zadovoljan sam, zadovoljna sam, sve najbolje, lijepo od vas, super ste, ' +
-      'bravo, svaka cast, svaka čast',
+    triggers: '',
     answer:
       'Poštovani, hvala Vam na lijepim riječima — mnogo nam znače. Ako Vam zatreba još nešto iz naše ponude, tu smo. ' +
       'Srdačan pozdrav, GIGA tim.',
@@ -45,11 +43,15 @@ const RULES: SeedRule[] = [
   },
 ];
 
-function main(): void {
-  const store = new Store(loadConfig().dbPath);
+async function main(): Promise<void> {
+  const cfg = loadConfig();
+  const store = new Store(cfg.dbPath);
   const existing = store.listRules(false);
 
   for (const rule of RULES) {
+    if (!rule.triggers && cfg.gemini.apiKey) {
+      rule.triggers = await generateTriggers({ title: rule.title, answer: rule.answer }, cfg.gemini.apiKey);
+    }
     const found = existing.find((r) => r.title === rule.title);
     if (found) {
       store.updateRule(found.id, rule);
@@ -65,4 +67,4 @@ function main(): void {
   store.close();
 }
 
-main();
+await main();

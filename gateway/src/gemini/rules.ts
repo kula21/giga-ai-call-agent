@@ -17,17 +17,21 @@ export function buildRulesBlock(rules: AiRuleRow[]): string {
   ];
 
   rules.forEach((r, i) => {
-    const when = r.triggers.trim()
-      ? `KADA: ${r.triggers.split(/[,;\n]/).map((t) => t.trim()).filter(Boolean).join(', ')}`
-      : 'KADA: uvijek važi';
     lines.push(`${i + 1}. ${r.title}`);
-    lines.push(`   ${when}`);
     lines.push(`   ŠTA KAŽEŠ: ${r.answer.replace(/\s+/g, ' ').trim()}`);
+    if (r.triggers.trim()) {
+      lines.push(
+        `   (kupac obično kaže: ${r.triggers.split(/[,;\n]/).map((t) => t.trim()).filter(Boolean).join(', ')})`,
+      );
+    }
   });
 
   lines.push(
     '',
-    'KAKO PRIMIJENITI PRAVILO',
+    'KAKO PRIMIJENI PRAVILO',
+    '- Sudi po SMISLU, ne po riječima. Ako kupac pita bilo šta što to pravilo pokriva — i kad to ' +
+      'kaže svojim riječima, zaobilazno ili kroz primjer ("mogu li prvo vidjeti robu", "gdje se mogu javiti lično", ' +
+      '"hvala, sve je super") — primijeni pravilo. Nemoj čekati tačne riječi iz zagrade.',
     '- Prenesi sadržaj govorom, prirodno i kratko — kao telefonski razgovor, ne čitaj kao pismo.',
     '- Ako je pravilo napisano kao poruka (počinje sa "Poštovani" i završava sa "Srdačan pozdrav"), IZOSTAVI pozdrav i potpis. Zadrži samo sadržaj i činjenice.',
     '- Ne mijenjaj činjenice iz pravila i ne dodaj obećanja kojih u pravilu nema (rokove, popuste, uslove).',
