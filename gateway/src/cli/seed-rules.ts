@@ -20,6 +20,8 @@ interface SeedRule {
   triggers: string;
   answer: string;
   priority: number;
+  /** true = pravilo važi uvijek, bez okidača (ne generiše ih AI). */
+  global?: boolean;
 }
 
 const RULES: SeedRule[] = [
@@ -32,6 +34,22 @@ const RULES: SeedRule[] = [
       '(dimenzije, materijal, boju) šaljemo u poruci, a proizvode dostavljamo kurirskom službom na Vašu adresu. ' +
       'Srdačan pozdrav, GIGA tim.',
     priority: 10,
+  },
+  {
+    title: 'Dostupnost — čitaj tačno kako piše',
+    // Prazno = pravilo važi uvijek (bez okidača).
+    global: true,
+    triggers: '',
+    answer:
+      'Dostupnost prenosiš isključivo onako kako piše u podacima iz baze proizvoda — nikad je ne mijenjaš, ' +
+      'ne zaokružuješ i ne pretpostavljaš. ' +
+      'Ako u podacima piše da proizvod NIJE dostupan, reci: "Taj model trenutno nemamo na stanju." ' +
+      'Ako proizvod uopšte nije u ponudi, reci: "To trenutno nemamo u ponudi." ' +
+      'Nikada ne reci da nešto imamo ako podaci ne kažu da je dostupno, i ne izmišljaj cijenu. ' +
+      'Proizvod koji nije dostupan NE nabrajaj kao opciju i ne nudi ga kao rješenje. ' +
+      'Ako kupac traži nešto čega nema, kratko reci da nemamo na stanju i pitaj treba li pomoć oko nečeg drugog, ' +
+      'bez nabrajanja zamjena.',
+    priority: 20,
   },
   {
     title: 'Zahvala na lijepim riječima',
@@ -49,7 +67,7 @@ async function main(): Promise<void> {
   const existing = store.listRules(false);
 
   for (const rule of RULES) {
-    if (!rule.triggers && cfg.gemini.apiKey) {
+    if (!rule.triggers && !rule.global && cfg.gemini.apiKey) {
       rule.triggers = await generateTriggers({ title: rule.title, answer: rule.answer }, cfg.gemini.apiKey);
     }
     const found = existing.find((r) => r.title === rule.title);

@@ -315,6 +315,9 @@ export class CallSession extends EventEmitter {
       '- Ako te kupac prekine dok govoriš, odmah stani i saslušaj.',
       '- Ako alat vrati "pronadeno: 0", reci da nemaš potvrđenu informaciju u ponudi i ponudi zaposlenika.',
       '- Cijene uvijek izgovaraj onako kako ih alat vrati (u KM).',
+      '- DOSTUPNOST: čitaj isključivo kako piše u podacima ("da" ili "trenutno nije dostupno"). ' +
+        'Ako nije dostupno, reci "trenutno nemamo na stanju" i NE nudi taj proizvod kao opciju. ' +
+        'Ako proizvoda nema u ponudi, reci "to nemamo u ponudi" — bez izmišljanja cijene ili modela.',
     ].join('\n');
     return `${base}\n${extra}`;
   }

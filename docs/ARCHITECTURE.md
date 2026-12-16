@@ -403,6 +403,34 @@ bash scripts/test-latency.sh          # ms od javljanja do prvog glasa
 bash scripts/test-audio-quality.sh    # šum/aliasing u 24k->8k konverziji
 ```
 
+**5. Ulazni put 8 kHz → 16 kHz (razumijevanje naziva)**
+
+Linearna interpolacija je ostavljala „slike" spektra iznad 8 kHz — model ih čuje kao
+izobličenje i pogrešno prepoznaje nazive. Zamijenjeno FIR interpolacijom (32 tapova):
+
+| | Linearno (prije) | FIR (sada) |
+|---|---|---|
+| Osnovni ton 3 kHz | 0.3457 | 0.4782 |
+| Slika na 5 kHz | 0.1543 | 0.0013 |
+| Slika na 11 kHz | 0.1543 | 0.0013 |
+
+Izobličenje: **−99.1%**. Efekat na prepoznavanje (test `bash scripts/test-asr.sh` —
+Gemini izgovori rečenicu, spusti na 8 kHz, vrati na 16 kHz, pa transkribuje):
+
+| | Prepoznati ključni nazivi |
+|---|---|
+| Linearno (prije) | **5/9** — „pulsar ormariko moda… giga lajn" |
+| FIR (sada) | **8/9** — „pulsar ormaric komoda bijela 153… giga line trpezarijski sto" |
+
+**Naredbe za provjeru:**
+
+```bash
+bash scripts/test-latency.sh          # ms od javljanja do prvog glasa
+bash scripts/test-audio-quality.sh    # šum/aliasing u 24k->8k konverziji
+bash scripts/test-asr.sh              # da li model razumije nazive kroz telefon
+bash scripts/test-availability.sh     # da li tačno prenosi dostupnost
+```
+
 ---
 
 ## 10. Sigurnost i privatnost (Faza 1)

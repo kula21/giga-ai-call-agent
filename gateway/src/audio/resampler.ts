@@ -32,6 +32,9 @@ export class PcmResampler {
   private fir: Float64Array | null = null;
   /** prethodni uzorci potrebni FIR filteru na granici buffera */
   private hist: Float64Array = new Float64Array(0);
+  /** FIR koeficijenti za interpolaciju (uklanja "slike" iznad ulaznog Nyquista) */
+  private firUp: Float64Array | null = null;
+  private histUp: Float64Array = new Float64Array(0);
 
   constructor(inRate: number, outRate: number) {
     this.inRate = inRate;
@@ -46,6 +49,17 @@ export class PcmResampler {
       const taps = 16 * this.down;
       this.fir = designLowpass(cutoff, inRate, taps);
       this.hist = new Float64Array(taps - 1);
+    }
+
+    if (this.up > 1) {
+      // Interpolacija: posle ubacivanja nula treba low-pass na pola ULAZNE stope.
+      // Bez njega linearna interpolacija ostavlja "slike" (kopije spektra) koje model
+      // čuje kao izobličenje i zbog kojih pogrešno prepoznaje riječi.
+      const cutoff = Math.min(inRate * 0.475, 3800);
+      const taps = 16 * this.up;
+      this.firUp = designLowpass(cutoff, outRate, taps);
+      for (let i = 0; i < taps; i++) this.firUp[i] *= this.up; // kompenzacija za ubacene nule
+      this.histUp = new Float64Array(taps - 1);
     }
   }
 
@@ -102,28 +116,48 @@ export class PcmResampler {
       stage = src;
     }
 
-    // 3) interpolacija (up factor)
+    // 3) interpolacija (up factor): ubaci nule pa FIR low-pass
     if (this.up === 1) {
       const out = Buffer.alloc(stage.length * 2);
       for (let i = 0; i < stage.length; i++) out.writeInt16LE(clamp16(stage[i]), i * 2);
       return out;
     }
 
-    const outSamples = stage.length * this.up;
-    const out = Buffer.alloc(outSamples * 2);
-    let w = 0;
-    let prev = this.hasLast ? this.lastSample : stage[0];
-    for (let i = 0; i < stage.length; i++) {
-      const cur = stage[i];
-      for (let k = 1; k <= this.up; k++) {
-        const t = k / this.up;
-        out.writeInt16LE(clamp16(Math.round(prev + (cur - prev) * t)), w * 2);
-        w++;
+    if (!this.firUp) {
+      // sigurnosna varijanta (ne bi trebalo da se desi)
+      const out = Buffer.alloc(stage.length * this.up * 2);
+      for (let i = 0; i < stage.length; i++) {
+        for (let k = 0; k < this.up; k++) out.writeInt16LE(clamp16(stage[i]), (i * this.up + k) * 2);
       }
-      prev = cur;
+      return out;
     }
-    this.lastSample = prev;
-    this.hasLast = true;
+
+    const h = this.firUp;
+    const taps = h.length;
+    const histLen = this.histUp.length;
+    const outSamples = stage.length * this.up;
+
+    // x: [historija | ubacene nule između uzoraka]
+    const ext = new Float64Array(histLen + outSamples);
+    ext.set(this.histUp, 0);
+    for (let i = 0; i < stage.length; i++) ext[histLen + i * this.up] = stage[i];
+
+    const out = Buffer.alloc(outSamples * 2);
+    for (let i = 0; i < outSamples; i++) {
+      const c = histLen + i - (taps >> 1);
+      let acc = 0;
+      for (let k = 0; k < taps; k++) {
+        const idx = c + k;
+        if (idx >= 0 && idx < ext.length) acc += ext[idx] * h[k];
+      }
+      out.writeInt16LE(clamp16(Math.round(acc)), i * 2);
+    }
+
+    const keep = Math.min(histLen, ext.length);
+    const nextHist = new Float64Array(histLen);
+    for (let i = 0; i < keep; i++) nextHist[histLen - keep + i] = ext[ext.length - keep + i];
+    this.histUp = nextHist;
+
     return out;
   }
 
@@ -132,6 +166,7 @@ export class PcmResampler {
     this.lastSample = 0;
     this.hasLast = false;
     if (this.fir) this.hist = new Float64Array(this.fir.length - 1);
+    if (this.firUp) this.histUp = new Float64Array(this.firUp.length - 1);
   }
 }
 
