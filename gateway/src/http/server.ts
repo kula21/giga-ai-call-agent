@@ -151,6 +151,8 @@ export async function startHttpServer(ctx: HttpContext): Promise<{ server: Serve
       },
       gemini: {
         ...publicView(cfg).gemini,
+        // prikaži model koji se STVARNO koristi (baza > .env)
+        model: ctx.getSettings().model || cfg.gemini.model,
         state: cfg.gemini.apiKey ? 'configured' : 'missing-key',
         note: cfg.gemini.apiKey
           ? 'Ključ je postavljen. Status konekcije provjeri dugmetom "Test Gemini".'
