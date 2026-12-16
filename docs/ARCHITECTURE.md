@@ -1,0 +1,231 @@
+# GIGA AI VOICE — Arhitektura Faze 1
+
+Verzija: 1.0 · Faza: lokalni SIP Voice AI prototip · Kompanija: Giga.ba
+
+---
+
+## 1. Cilj faze 1
+
+Softphone (Linphone/Zoiper) → **stvarni SIP poziv** → lokalni Asterisk → **AI razgovor u
+realnom vremenu na bosanskom** (Gemini Live) → glasovni odgovor → transkript u dashboardu.
+
+Nema pozivanja na 3CX, BH Telecom, GigaHub, interne baze, niti stvarne kupce. Sve je
+izolovano na lokalnom računaru (E:\giga-ai-voice).
+
+---
+
+## 2. Komponente i tok podataka
+
+```
+┌──────────────────┐  SIP/UDP 5160 + RTP 12000-12199
+│ Linphone/Zoiper  │────────────────────────────────────┐
+│ (Windows)        │                                    │
+└──────────────────┘                                    ▼
+                                        ┌────────────────────────────────┐
+                                        │ Asterisk 22 (WSL2 Ubuntu 26.04)│
+                                        │  res_pjsip + chan_pjsip        │
+                                        │  app_stasis  (app "giga-voice")│
+                                        │  res_ari_channels (ARI HTTP/WS)│
+                                        │  res_rtp_asterisk              │
+                                        └───────┬──────────────┬─────────┘
+                                     ARI (HTTP+WS)           │ externalMedia
+                                     127.0.0.1:8090          │ (RTP, slin 8 kHz)
+                                                ▼            ▼
+                                   ┌─────────────────────────────────────┐
+                                   │ GIGA AI VOICE GATEWAY (Node.js 22)  │
+                                   │  ari/       ARI klijent + event bus │
+                                   │  audio/     RTP, resampler, buffer  │
+                                   │  gemini/    Live sesija + tools     │
+                                   │  calls/     CallSession, prekid,    │
+                                   │             transkripti             │
+                                   │  products/  javni giga.ba katalog   │
+                                   │  store/     SQLite (node:sqlite)    │
+                                   │  http/      REST + WebSocket za UI  │
+                                   └───────┬──────────────────┬──────────┘
+                                           │ WSS              │ REST/WS :4001
+                                           ▼                  ▼
+                              ┌────────────────────┐  ┌─────────────────────┐
+                              │ Gemini Live API    │  │ Next.js dashboard   │
+                              │ (Google, HTTPS)    │  │ (Windows :3000)     │
+                              └────────────────────┘  └─────────────────────┘
+```
+
+---
+
+## 3. Zašto ARI + externalMedia (a ne nešto drugo)
+
+**SIP i Gemini WebSocket ne mogu direktno razgovarati.** Asterisk ne zna šta je Gemini,
+Gemini ne zna šta je SIP/RTP. Potrebna je gateway komponenta koja radi tri stvari:
+kontroliše poziv (answer, bridge, hangup), prima/šalje **sirovi audio** i prevodi format.
+Asterisk 22 nudi tačno taj mehanizam:
+
+| Opcija | Ocjena | Razlog |
+|---|---|---|
+| **ARI Stasis + `externalMedia` (odabrano)** | ✅ | Zvanično podržano; Asterisk nam daje **dekodirani PCM** (`slin`, 8 kHz/16-bit), pa gateway ne mora dekodirati G.711, voditi jitter buffer ni DTMF. Kontrola poziva ide preko ARI REST/WS. |
+| AudioSocket (`chan_audiosocket`) | ⚠️ | Radi, ali je 8 kHz slin u custom TCP protokolu, bez kontrole poziva; sve per-call stanje moramo sami. Manje fleksibilno za kasnije (transfer, snimanje, hold). |
+| `EAGI`/`Dialplan + fork audio` | ❌ | Zaglavljuje thread dijalplana, loše za prekidanje i više paralelnih poziva. |
+| SIP direktno u Node (`sip.js`, `drachtio`, `rtpengine`) | ❌ | Dupliramo SIP stack i RTP; gubimo Asterisk kao kasniji most prema 3CX/BH Telecom. |
+| Dvije noge (Linphone→Gemini preko browsera) | ❌ | To je "web simulacija", korisnik je eksplicitno odbio. |
+
+`externalMedia` kanal se ponaša kao još jedan učesnik u bridge-u: Asterisk šalje RTP na
+naš UDP port i primа RTP od nas. Naš gateway je time ravnopravan sagovornik u pozivu.
+
+**Kontinuitet prema Fazi 2 (3CX):** 3CX se povezuje na Asterisk kao SIP trunk. AI ekstenzija
+ostaje ista Stasis aplikacija, pa gateway i Gemini sloj se **ne mijenjaju** — mijenja se samo
+`pjsip.conf` (novi trunk) i način transfera. Zato je ARI izbor koji neće trebati prepravljati.
+
+---
+
+## 4. Kako Linphone/Zoiper komunicira s Asteriskom
+
+1. Asterisk sluša **PJSIP na UDP 5160** (`asterisk/pjsip.conf`), bind `0.0.0.0`.
+2. Softphone se registruje sa ekstenzijom **1001** ili **1002** (lokalni dev kredencijali).
+3. Poziv na **600** ulazi u kontekst `local-phones` → `Stasis(giga-voice,GIGA)`.
+   Asterisk time predaje kontrolu gateway-u i **čeka** da gateway odgovori na kanal.
+4. Gateway preko ARI: `POST /channels/{id}/answer` → kreira bridge (mixing) → kreira
+   `externalMedia` kanal → dodaje oba kanala u bridge → audio teče u oba smjera.
+5. Kodek: PJSIP endpointi nude `ulaw,alaw` (G.711, 8 kHz). Asterisk transcodira u `slin`
+   za externalMedia (to je razlog zašto je `format=slin` u ARI pozivu — nema transkodiranja
+   u Node-u, samo resampling).
+
+Zato je i **RTP port opseg** 12000–12199 (u `rtp.conf`) manji od defaultnog; za lokalni
+prototip je dovoljan i lakše se prati.
+
+### WSL2 mreža (bitno za Windows + Linphone)
+
+Asterisk radi u WSL2, softphone na Windowsu. Dvije varijante:
+
+* **Mirrored networking (preporučeno)** — `networkingMode=mirrored` u `C:\Users\<user>\.wslconfig`:
+  `127.0.0.1` je zajednički za Windows i WSL, pa softphone ide na `127.0.0.1:5160` i sav
+  RTP ide preko loopback-a (Windows Firewall ne filtrira loopback). Ovo je jedina varijanta
+  koja radi bez ijednog firewall pravila. Postavlja se skriptom `scripts/apply-wsl-config.ps1`.
+* **NAT (default)** — softphone ide na **WSL IP** (`scripts/wsl-net.sh` ga ispiše).
+  RTP tada prelazi Windows Firewall prema `vEthernet (WSL)`; obično prolazi, ali ako ne,
+  potreban je jedan inbound UDP pravac. WSL IP se mijenja nakon reboot-a.
+
+Gateway se zato **ne veže na `127.0.0.1` nego na `0.0.0.0`** (i ARI na `0.0.0.0`), a
+`external_host` se izračunava iz `ARI_EXTERNAL_HOST` (default `127.0.0.1`) — tako obje
+varijante rade bez izmjene koda.
+
+---
+
+## 5. RTP → Gemini Live: tačan put audio uzorka
+
+```
+Linphone ─ G.711 8 kHz ─► Asterisk (chan_pjsip) ─ transcode ─► slin 8 kHz 16-bit mono
+        ─ externalMedia RTP (20 ms = 160 samples = 320 B) ─► gateway UDP
+
+gateway: depacketize RTP → PCM16 8 kHz
+       → resample ×2 → PCM16 16 kHz
+       → base64 → session.sendRealtimeInput({ audio: { data, mimeType:"audio/pcm;rate=16000" } })
+       → Gemini Live
+
+Gemini Live ─ PCM16 24 kHz (modelTurn.parts[].inlineData.data, base64)
+       → resample ÷3 (low-pass + decimate) → PCM16 8 kHz
+       → RTP payload type 0 (PCMU) ili... ✗ ne: saljemo slin, pa je payload "L16/8000"
+       → 320 B po paketu, seq/timestamp rastu po 160 ─► Asterisk externalMedia
+```
+
+Ključne odluke:
+
+* **Resampling u gateway-u, ne u Asterisku.** Asterisk bi mogao `slin16`, ali 3:1 decimacija
+  24k→8k i dalje mora negdje; držimo audio matematiku na jednom mjestu i u integer-omjerima
+  (×2 i ÷3), bez egzotičnih stopa i bez `ffmpeg` procesa po pozivu.
+* **8 kHz mono slin** je najmanji zajednički imenilac: G.711 je 8 kHz, telefonski govor je
+  ≤4 kHz, a Gemini 16 kHz ulaz je ionako "više nego dovoljno" za telefon.
+* **20 ms paketi** (standard za telefonski audio) — dovoljno mali za latenciju, dovoljno
+  veliki da ne gušimo event loop (50 paketa/s po smjeru).
+
+---
+
+## 6. Tehnički izazovi i kako su riješeni
+
+| # | Izazov | Rješenje u kodu |
+|---|---|---|
+| 1 | **Kodeci / format** | Asterisk transcodira G.711→`slin`; gateway radi samo PCM16. Nema dekodera u Node-u. |
+| 2 | **Format mismatch 8k vs 16k vs 24k** | `audio/resampler.ts`: ×2 linearna interpolacija (8k→16k), ÷3 low-pass decimacija (24k→8k). |
+| 3 | **Latencija** | 20 ms RTP paketi, bez dodatnog "batch"-ovanja prema Geminiju, jedan `setInterval` po pozivu (bez `setTimeout` lavine), bridge se gradi prije odgovora na poziv. |
+| 4 | **Prekidanje (barge-in)** | Gemini emituje `serverContent.interrupted`; gateway odmah (a) prazni queue odlaznog audia, (b) šalje `PAUSE`-ekvivalent (nema više buffera), (c) Asterisk nastavlja slati korisnikov audio koji Gemini već ignoriše. Nema "govori preko korisnika" efekta jer je odlazni buffer ≤100 ms. |
+| 5 | **Jitter / WSL mreža** | RTP dolazi preko loopback-a; držimo mali reorder buffer (2 paketa). Ako je `networkingMode=mirrored`, jitter praktično nema. |
+| 6 | **Prazan audio prema Asterisku** | Ako Gemini ne šalje audio, šaljemo tišinu istom brzinom; inače Asterisk bridge zvoni/trza. |
+| 7 | **Asterisk ARI "channel gone"** | Svaki `ChannelDestroyed`/`StasisEnd` gasi sesiju i Gemini WS; nema "zombi" sesija koje troše kvotu. |
+| 8 | **Model / API se mijenja** | Naziv modela, glas i jezik su **env varijable** (`GEMINI_LIVE_MODEL`), a gateway na nepoznat model vraća čitljivu grešku u dashboard, ne puca. |
+| 9 | **Bez API ključa** | `GATEWAY_ECHO_MODE=1` — poziv radi, Asterisk vrati audio (provjera SIP/RTP puta). Dashboard jasno prikazuje "Gemini: nije konfigurisan", nikad lažno "connected". |
+| 10 | **Halucinacije o proizvodima** | Alat `search_products`/`get_product` vraća **samo** redove iz lokalnog kataloga sinhronizovanog sa javnog `giga.ba/products.json`, sa `source_url` i `fetched_at`. Prompt zabranjuje izmišljanje cijena. |
+
+---
+
+## 7. Struktura foldera
+
+```
+E:\giga-ai-voice\
+├── .env.example              # sve varijable, bez tajni
+├── asterisk/                 # ASTERISK KONFIGURACIJA (vlasništvo projekta, ne dira /etc)
+│   ├── asterisk.conf         # astrundir/log dir → .runtime/
+│   ├── modules.conf          # samo potrebni moduli
+│   ├── pjsip.conf            # transport 5160, ekstenzije 1001/1002
+│   ├── extensions.conf       # 600 → Stasis(giga-voice)
+│   ├── ari.conf              # ARI korisnik
+│   ├── http.conf             # ARI na 8090
+│   ├── rtp.conf              # RTP 12000-12199
+│   └── logger.conf
+├── gateway/                  # Node.js AI Voice Gateway (bez build koraka)
+│   └── src/
+│       ├── index.ts          # bootstrap
+│       ├── config/           # env validacija (zod-free, ručna)
+│       ├── ari/              # ARI REST klijent + WS event loop
+│       ├── audio/            # rtp, resampler, pcm utils, tone generator
+│       ├── gemini/           # live sesija, system prompt, tools
+│       ├── calls/            # CallSession, CallManager, transkript
+│       ├── products/         # giga.ba javni katalog (sync + search)
+│       ├── store/            # SQLite repozitorij (calls, transcripts, config)
+│       ├── http/             # REST + WS za dashboard
+│       └── util/             # logger, env, ids
+├── dashboard/                # Next.js 15 + React + TS + Tailwind
+├── scripts/                  # start/stop/test skripte (bash + ps1)
+├── data/                     # SQLite baza, sirovi katalog JSON
+├── .runtime/                 # logovi, asterisk socket, PID fajlovi (git-ignored)
+└── docs/                     # ARCHITECTURE, RUNBOOK, ROADMAP, GEMINI-VOICE
+```
+
+---
+
+## 8. Plan implementacije (redom kojim je izveden)
+
+1. **Asterisk konfiguracija** bez diranja `/etc/asterisk` (projektni `-C`), portovi 5160/8090.
+2. **ARI klijent + event loop** → Stasis aplikacija prima poziv.
+3. **Audio transport**: externalMedia, RTP depacketizer/packetizer, resampler.
+4. **Echo test** (bez Geminija) → dokaz da SIP/RTP put radi.
+5. **Gemini Live** sesija: system prompt, glas, transkripti, prekidanje.
+6. **Javni katalog giga.ba** (Shopify JSON) → SQLite FTS5 + tool calling.
+7. **REST/WS API** za dashboard + perzistencija poziva.
+8. **Dashboard** (5 sekcija iz specifikacije), stvarno povezan na API.
+9. **Provjere**: health endpoint, SIP registracija, testni poziv, transkript u bazi.
+
+---
+
+## 9. Šta je predviđeno za kasnije faze (samo planirano)
+
+| Faza | Šta se dodaje | Zašto arhitektura već podržava |
+|---|---|---|
+| 2 — 3CX | 3CX trunk → Asterisk, AI na vlastitoj ekstenziji, transfer | Dijalplan/trunk je izolovan u `pjsip.conf`; AI je zaseban Stasis app. Transfer = ARI `channels/{id}/redirect` ili `bridges` + `originate`. |
+| 3 — BI | Baza znanja, dostava, reklamacije, poslovni alati | `products/` modul → proširuje se na `knowledge/`; Gemini `tools` se dodaju deklaracijom, bez promjene audio sloja. |
+| 4 — Produkcija | Server, monitoring, više paralelnih poziva, kontrola troškova | `CallManager` je per-call izolovan; `store/` je repozitorij (SQLite → Postgres/Firebase bez promjene pozivalaca); metrike po pozivu (trajanje, trajanje Geminija, broj tool poziva). |
+
+**Firebase u Fazi 1: nije potreban.** Razlog: sve je na jednom računaru, potreban je
+perzistentan zapis poziva/transkripata i konfiguracije — SQLite to radi bez mreže, bez
+kredencijala i bez rizika da lokalni prototip dira bilo šta u cloudu. Sve pristupa bazi kroz
+`store/` repozitorij, pa je prelazak na Firebase kasnije izmjena jednog modula.
+
+---
+
+## 10. Sigurnost i privatnost (Faza 1)
+
+* Sve tajne samo u `.env` (nikad u kodu, nikad na frontendu; dashboard dobija samo
+  "configured: true/false").
+* ARI je vezan na lokalni interfejs sa vlastitim kredencijalima; nije izložen prema internetu.
+* Softphone kredencijali su očigledno dev vrijednosti (`dev1001`), dokumentovano.
+* Transkripti su lokalni; `CALL_RETENTION_DAYS` briše stare testne pozive.
+* Katalog: samo javni `giga.ba`, sa User-Agent-om koji identifikuje svrhu, bez paralelnih
+  zahtjeva, sa pauzom između stranica (poštuje `robots.txt` — `Allow: /` za javni katalog).
+* Nikakav pristup GigaHub-u, 3CX-u, BH Telecomu, narudžbama ili ličnim podacima kupaca.

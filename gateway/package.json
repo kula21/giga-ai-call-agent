@@ -1,0 +1,20 @@
+{
+  "name": "giga-ai-voice-gateway",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "GIGA AI VOICE — SIP/Asterisk <-> Gemini Live audio gateway",
+  "engines": {
+    "node": ">=22.12"
+  },
+  "scripts": {
+    "start": "node --no-warnings=ExperimentalWarning --env-file-if-exists=../.env src/index.ts",
+    "dev": "node --watch --no-warnings=ExperimentalWarning --env-file-if-exists=../.env src/index.ts",
+    "catalog": "node --no-warnings=ExperimentalWarning --env-file-if-exists=../.env src/cli/sync-catalog.ts"
+  },
+  "dependencies": {
+    "@google/genai": "^1.29.0",
+    "express": "^5.1.0",
+    "ws": "^8.18.3"
+  }
+}

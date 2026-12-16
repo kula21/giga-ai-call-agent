@@ -1,0 +1,43 @@
+; =============================================================================
+; GIGA AI VOICE — Asterisk konfiguracija (Faza 1, LOKALNI TEST)
+;
+; OVO JE ŠABLON. Ne pokreći ga direktno!
+; scripts/ast-start.sh generiše stvarni fajl u .runtime/asterisk.conf i
+; zamjenjuje @PROJ@ (putanja projekta) i @NATIVE_RUN@ (nativni Linux dir).
+;
+; Zašto: control socket (asterisk.ctl) ne može živjeti na /mnt/e jer WSL-ov
+; 9p fajlsistem ne podržava Unix domain sockete ("Operation not supported").
+; Sve ostalo (config, logovi, astdb) ostaje u projektu.
+; =============================================================================
+
+[directories]
+astetcdir => @PROJ@/asterisk
+astmoddir => /usr/lib/x86_64-linux-gnu/asterisk/modules
+astvarlibdir => /var/lib/asterisk
+astdbdir => @PROJ@/.runtime/db
+astkeydir => @PROJ@/.runtime/keys
+; Debian/Ubuntu: dokumentacija i zvukovi su u /usr/share/asterisk
+astdatadir => /usr/share/asterisk
+astagidir => /usr/share/asterisk/agi-bin
+astspooldir => @PROJ@/.runtime/spool
+astrundir => @NATIVE_RUN@
+astlogdir => @PROJ@/.runtime/log
+astsbindir => /usr/sbin
+
+[options]
+verbose = 3
+debug = 0
+nofork = yes
+; proces radi kao ulogovani korisnik (bez root-a, bez mijenjanja korisnika)
+highpriority = no
+transmit_silence_during_record = yes
+languageprefix = yes
+documentation_language = en_US
+defaultlanguage = en
+
+[files]
+astctl = asterisk.ctl
+astctlpermissions = 0660
+astctlowner =
+astctlgroup =
+astctluser =

@@ -1,0 +1,462 @@
+/**
+ * Jedan telefonski poziv = jedan CallSession.
+ *
+ * Tok:
+ *  1. StasisStart -> answer -> bridge -> externalMedia (slin 8 kHz) -> RTP socket
+ *  2. dolazni RTP 8k -> resample 16k -> Gemini Live
+ *  3. Gemini 24k -> resample 8k -> paced queue (20 ms) -> RTP prema Asterisku
+ *  4. interrupted -> prazni queue (prekidanje AI-ja)
+ *  5. hangup -> zatvori sve, sačuvaj transkript
+ *
+ * Echo režim (bez Gemini ključa): 2 -> 3 bez modela (vrati isti audio).
+ */
+import { EventEmitter } from 'node:events';
+import type { AriClient, AriChannel } from '../ari/client.ts';
+import type { GatewayConfig } from '../config/index.ts';
+import type { AssistantSettings } from '../config/defaults.ts';
+import { PcmResampler } from '../audio/resampler.ts';
+import { RtpEndpoint } from '../audio/rtp.ts';
+import { pcmBufferToUlaw, ulawBufferToPcm } from '../audio/g711.ts';
+import { rmsDbfs } from '../audio/pcm.ts';
+import { GeminiLiveSession, type GeminiToolCall } from '../gemini/live.ts';
+import { executeTool, TOOL_DECLARATIONS } from '../gemini/tools.ts';
+import type { Store } from '../store/db.ts';
+import { logger } from '../util/logger.ts';
+
+const log = logger('call');
+
+export type CallPhase = 'starting' | 'greeting' | 'listening' | 'thinking' | 'speaking' | 'ended' | 'error';
+
+export interface CallSnapshot {
+  id: string;
+  callerNumber: string | null;
+  callerName: string | null;
+  phase: CallPhase;
+  mode: 'gemini' | 'echo';
+  startedAt: string;
+  durationMs: number;
+  turns: number;
+  toolCalls: number;
+  transferRequested: boolean;
+  geminiState: string | null;
+  error: string | null;
+  metrics: {
+    rtpIn: number;
+    rtpOut: number;
+    inboundLevel: number;
+    lastAudioFromUserMs: number | null;
+    lastAudioToUserMs: number | null;
+    /** 'waiting' = još nema RTP-a od Asteriska, 'ok' = audio put uspostavljen */
+    audioPath: 'waiting' | 'ok';
+  };
+}
+
+export interface CallSessionOptions {
+  id: string;
+  channel: AriChannel;
+  ari: AriClient;
+  cfg: GatewayConfig;
+  settings: AssistantSettings;
+  store: Store;
+  rtpPort: number;
+}
+
+export class CallSession extends EventEmitter {
+  readonly id: string;
+  readonly channel: AriChannel;
+  private ari: AriClient;
+  private cfg: GatewayConfig;
+  private settings: AssistantSettings;
+  private store: Store;
+  private rtpPort: number;
+
+  private rtp?: RtpEndpoint;
+  private bridgeId?: string;
+  private mediaChannelId?: string;
+  private gemini?: GeminiLiveSession;
+
+  private inResampler: PcmResampler; // 8k -> 16k
+  private outResampler: PcmResampler; // 24k -> 8k
+
+  private outQueue: Buffer = Buffer.alloc(0);
+  private paceTimer?: NodeJS.Timeout;
+  private silenceFrame: Buffer;
+  private lastInboundAt = 0;
+  private lastOutboundAt = 0;
+  private flushIdleTicks = 0;
+
+  private startedAt = new Date();
+  private phase: CallPhase = 'starting';
+  private turns = 0;
+  private toolCallCount = 0;
+  private transferRequested = false;
+  private errorMessage: string | null = null;
+  private ended = false;
+
+  private liveInTranscript = '';
+  private liveOutTranscript = '';
+  private transcriptTimer?: NodeJS.Timeout;
+
+  constructor(opts: CallSessionOptions) {
+    super();
+    this.id = opts.id;
+    this.channel = opts.channel;
+    this.ari = opts.ari;
+    this.cfg = opts.cfg;
+    this.settings = opts.settings;
+    this.store = opts.store;
+    this.rtpPort = opts.rtpPort;
+
+    this.inResampler = new PcmResampler(opts.cfg.audio.sipRate, opts.cfg.audio.geminiInRate);
+    this.outResampler = new PcmResampler(opts.cfg.audio.geminiOutRate, opts.cfg.audio.sipRate);
+    // Tišina u G.711 µ-law je 0xFF (dekodira se u 0)
+    this.silenceFrame = Buffer.alloc(
+      Math.round((opts.cfg.audio.sipRate * opts.cfg.audio.chunkMs) / 1000),
+      0xff,
+    );
+  }
+
+  get mode(): 'gemini' | 'echo' {
+    return this.cfg.echoMode || !this.cfg.gemini.apiKey ? 'echo' : 'gemini';
+  }
+
+  snapshot(): CallSnapshot {
+    return {
+      id: this.id,
+      callerNumber: this.channel.caller?.number ?? null,
+      callerName: this.channel.caller?.name ?? null,
+      phase: this.phase,
+      mode: this.mode,
+      startedAt: this.startedAt.toISOString(),
+      durationMs: Date.now() - this.startedAt.getTime(),
+      turns: this.turns,
+      toolCalls: this.toolCallCount,
+      transferRequested: this.transferRequested,
+      geminiState: this.gemini?.state ?? null,
+      error: this.errorMessage,
+      metrics: {
+        rtpIn: this.rtp?.stats.packetsIn ?? 0,
+        rtpOut: this.rtp?.stats.packetsOut ?? 0,
+        inboundLevel: 0,
+        lastAudioFromUserMs: this.lastInboundAt ? Date.now() - this.lastInboundAt : null,
+        lastAudioToUserMs: this.lastOutboundAt ? Date.now() - this.lastOutboundAt : null,
+        audioPath: this.rtp?.remoteLearned ? 'ok' : 'waiting',
+      },
+    };
+  }
+
+  // ----------------------------------------------------------------- start ---
+  async start(): Promise<void> {
+    const callerNumber = this.channel.caller?.number ?? null;
+    this.store.createCall({
+      id: this.id,
+      started_at: this.startedAt.toISOString(),
+      ended_at: null,
+      duration_ms: null,
+      caller_number: callerNumber,
+      caller_name: this.channel.caller?.name ?? null,
+      status: 'active',
+      mode: this.mode,
+      channel_id: this.channel.id,
+      bridge_id: null,
+      tool_calls: 0,
+      error: null,
+    });
+    this.emit('update', this.snapshot());
+
+    // 1) RTP endpoint (mora slušati PRIJE nego Asterisk počne slati)
+    this.rtp = new RtpEndpoint({
+      port: this.rtpPort,
+      sampleRate: this.cfg.audio.sipRate,
+      frameMs: this.cfg.audio.chunkMs,
+      codec: 'ulaw',
+    });
+    this.rtp.on('audio', (payload: Buffer) => this.onRtpAudio(payload));
+    this.rtp.on('error', (err: Error) => this.fail(`RTP: ${err.message}`));
+    await this.rtp.start();
+
+    // 2) Odgovori na poziv prije nego napravimo bridge (brži pozdrav)
+    await this.ari.answer(this.channel.id);
+
+    // 3) Bridge + external media
+    const bridge = await this.ari.createBridge('mixing');
+    this.bridgeId = bridge.id;
+    this.store.updateCall(this.id, { bridge_id: bridge.id });
+
+    // format=ulaw: statički RTP payload type 0 — nema nagađanja dinamičkog PT-a
+    const media = await this.ari.createExternalMedia({
+      externalHost: `${this.cfg.ari.externalHost}:${this.rtpPort}`,
+      format: 'ulaw',
+      direction: 'both',
+    });
+    this.mediaChannelId = media.id;
+
+    await this.ari.addChannelToBridge(bridge.id, this.channel.id);
+    await this.ari.addChannelToBridge(bridge.id, media.id);
+    log.info(`Poziv ${this.id}: bridge ${bridge.id}, external media ${media.id} -> UDP ${this.rtpPort}`);
+
+    // 4) Gemini (ili echo)
+    if (this.mode === 'gemini') {
+      await this.startGemini();
+    } else {
+      this.setPhase('listening');
+      log.info(`Poziv ${this.id}: echo režim (bez Gemini ključa) — vraćam audio nazad.`);
+    }
+
+    // 5) Tempirani izlaz audio prema Asterisku (20 ms), sa tišinom kad nema podataka
+    const tickMs = this.cfg.audio.chunkMs;
+    const frameBytes = Math.round((this.cfg.audio.sipRate * tickMs) / 1000);
+    this.paceTimer = setInterval(() => {
+      if (!this.rtp || this.ended) return;
+      let frame: Buffer;
+      if (this.outQueue.length >= frameBytes) {
+        frame = this.outQueue.subarray(0, frameBytes);
+        this.outQueue = this.outQueue.subarray(frameBytes);
+        this.flushIdleTicks = 0;
+      } else if (this.outQueue.length > 0) {
+        frame = Buffer.concat([this.outQueue, Buffer.alloc(frameBytes - this.outQueue.length)]);
+        this.outQueue = Buffer.alloc(0);
+      } else {
+        frame = this.silenceFrame;
+        this.flushIdleTicks++;
+        if (this.flushIdleTicks > 1 && this.phase === 'speaking') this.setPhase('listening');
+      }
+      this.rtp.send(frame);
+      this.lastOutboundAt = Date.now();
+    }, tickMs);
+
+    this.emit('update', this.snapshot());
+  }
+
+  private async startGemini(): Promise<void> {
+    const settings = this.settings;
+    this.gemini = await GeminiLiveSession.connect({
+      apiKey: this.cfg.gemini.apiKey,
+      model: settings.model || this.cfg.gemini.model,
+      voice: settings.voice || this.cfg.gemini.voice,
+      languageCode: this.cfg.gemini.languageCode || undefined,
+      temperature: this.cfg.gemini.temperature,
+      systemPrompt: this.buildSystemPrompt(),
+      inputTranscription: this.cfg.gemini.inputTranscription,
+      outputTranscription: this.cfg.gemini.outputTranscription,
+      tools: [{ functionDeclarations: TOOL_DECLARATIONS }],
+      outputSampleRate: this.cfg.audio.geminiOutRate,
+      callbacks: {
+        onAudio: (pcm) => this.onGeminiAudio(pcm),
+        onInterrupted: () => this.handleInterruption(),
+        onInputTranscript: (text, finished) => this.onTranscript('user', text, finished),
+        onOutputTranscript: (text, finished) => this.onTranscript('assistant', text, finished),
+        onTurnComplete: () => {
+          this.turns = this.gemini?.turns ?? this.turns;
+          this.flushTranscript();
+          this.emit('update', this.snapshot());
+        },
+        onToolCall: (calls) => void this.handleToolCalls(calls),
+        onError: (err) => this.fail(`Gemini: ${err.message}`),
+        onClose: (reason) => {
+          if (!this.ended && reason !== 'normal') log.warn(`Poziv ${this.id}: Gemini sesija zatvorena (${reason}).`);
+        },
+      },
+    });
+
+    this.setPhase('greeting');
+    // Live API ne pozdravlja sam — damo modelu znak da započne razgovor.
+    this.gemini.sendText(
+      `[SISTEM] Pozivaoc je upravo uspostavio telefonski poziv sa Giga.ba. ` +
+        `Započni razgovor pozdravom: "${this.settings.openingMessage}" i kratko pitaj kako možeš pomoći. ` +
+        `Ne dodavaj ništa drugo u prvoj rečenici.`,
+    );
+  }
+
+  private buildSystemPrompt(): string {
+    const base = this.settings.systemPrompt;
+    const extra = [
+      '',
+      'KONTEKST OVOG POZIVA',
+      `- Kompanija: ${this.settings.companyName}.`,
+      `- Današnji datum: ${new Date().toLocaleDateString('bs-BA')}.`,
+      '- Razgovor je telefonski: kratki odgovori, bez nabrajanja i bez ponavljanja cijena više puta.',
+      '- Ako te kupac prekine dok govoriš, odmah stani i saslušaj.',
+      '- Ako alat vrati "pronadeno: 0", reci da nemaš potvrđenu informaciju u ponudi i ponudi zaposlenika.',
+      '- Cijene uvijek izgovaraj onako kako ih alat vrati (u KM).',
+    ].join('\n');
+    return `${base}\n${extra}`;
+  }
+
+  // ------------------------------------------------------------- audio in ---
+  private onRtpAudio(payload: Buffer): void {
+    if (this.ended) return;
+    this.lastInboundAt = Date.now();
+
+    // ulaw -> PCM16 8 kHz (za mjerenje nivoa i za Gemini)
+    const pcm8k = ulawBufferToPcm(payload);
+    const level = rmsDbfs(pcm8k);
+    if (level > -70) this.emit('inboundLevel', level);
+
+    if (this.mode === 'echo') {
+      this.outQueue = Buffer.concat([this.outQueue, payload]);
+      this.trimQueue();
+      return;
+    }
+    if (!this.gemini) return;
+
+    const up = this.inResampler.process(pcm8k);
+    if (up.length) this.gemini.sendAudio(up);
+    if (level > -45 && this.phase === 'listening') {
+      // govor korisnika — ne mijenjamo fazu agresivno, samo javljamo UI-u
+      this.emit('userSpeaking', level);
+    }
+  }
+
+  // ------------------------------------------------------------ audio out ---
+  private onGeminiAudio(pcm: Buffer): void {
+    if (this.ended) return;
+    if (this.phase !== 'speaking') this.setPhase('speaking');
+    const down = this.outResampler.process(pcm); // 24k -> 8k PCM16
+    if (down.length) {
+      this.outQueue = Buffer.concat([this.outQueue, pcmBufferToUlaw(down)]);
+      this.trimQueue();
+    }
+    this.lastOutboundAt = Date.now();
+  }
+
+  /** Ograniči backlog: ako model "ubrzava", ne dozvoljavamo više od 3 s u redu. */
+  private trimQueue(): void {
+    const maxBytes = (this.cfg.audio.sipRate * 3) | 0; // ulaw: 1 B po uzorku
+    if (this.outQueue.length > maxBytes) {
+      this.outQueue = this.outQueue.subarray(this.outQueue.length - maxBytes);
+      log.warn(`Poziv ${this.id}: odbačen audio backlog (queue > 3 s).`);
+    }
+  }
+
+  /** Barge-in: model je prekinut — odmah prekini reprodukciju. */
+  private handleInterruption(): void {
+    if (this.outQueue.length > 0) log.info(`Poziv ${this.id}: prekid — brišem ${this.outQueue.length} B odlaznog audija.`);
+    this.outQueue = Buffer.alloc(0);
+    this.flushTranscript();
+    this.setPhase('listening');
+    this.emit('interrupted');
+  }
+
+  // -------------------------------------------------------- tool handling ---
+  private async handleToolCalls(calls: GeminiToolCall[]): Promise<void> {
+    if (!this.gemini) return;
+    const responses: Array<{ id: string; name: string; response: Record<string, unknown> }> = [];
+
+    for (const call of calls) {
+      let response: Record<string, unknown>;
+      try {
+        response = await executeTool(call.name, call.args, {
+          store: this.store,
+          callId: this.id,
+          onTransferRequested: (reason) => {
+            this.transferRequested = true;
+            this.emit('transfer', reason);
+          },
+          countToolCall: () => {
+            this.toolCallCount++;
+            this.store.updateCall(this.id, { tool_calls: this.toolCallCount });
+          },
+        });
+      } catch (err) {
+        response = { greska: `Alat nije uspio: ${(err as Error).message}` };
+        log.error(`Alat ${call.name}: ${(err as Error).message}`);
+      }
+      this.store.addMessage(this.id, 'tool', JSON.stringify(response).slice(0, 4000), call.name);
+      responses.push({ id: call.id, name: call.name, response });
+      this.emit('tool', { name: call.name, args: call.args });
+    }
+
+    this.gemini.sendToolResponse(responses);
+    this.emit('update', this.snapshot());
+  }
+
+  // ---------------------------------------------------------- transkripti ---
+  private onTranscript(role: 'user' | 'assistant', text: string, finished: boolean): void {
+    if (role === 'user') this.liveInTranscript += text;
+    else this.liveOutTranscript += text;
+
+    this.emit('transcript', {
+      callId: this.id,
+      role,
+      text: role === 'user' ? this.liveInTranscript : this.liveOutTranscript,
+      finished,
+    });
+
+    if (finished) this.flushTranscript();
+    else if (!this.transcriptTimer) {
+      this.transcriptTimer = setTimeout(() => this.flushTranscript(), 2500);
+    }
+    if (role === 'user' && this.phase === 'speaking' && !this.outQueue.length) this.setPhase('listening');
+  }
+
+  private flushTranscript(): void {
+    if (this.transcriptTimer) {
+      clearTimeout(this.transcriptTimer);
+      this.transcriptTimer = undefined;
+    }
+    if (this.liveInTranscript.trim()) {
+      this.store.addMessage(this.id, 'user', this.liveInTranscript.trim());
+      this.liveInTranscript = '';
+    }
+    if (this.liveOutTranscript.trim()) {
+      this.store.addMessage(this.id, 'assistant', this.liveOutTranscript.trim());
+      this.liveOutTranscript = '';
+    }
+  }
+
+  private setPhase(phase: CallPhase): void {
+    if (this.phase === phase) return;
+    this.phase = phase;
+    this.emit('update', this.snapshot());
+  }
+
+  // ------------------------------------------------------------- kraj ------
+  private fail(message: string): void {
+    this.errorMessage = message;
+    log.error(`Poziv ${this.id}: ${message}`);
+    this.setPhase('error');
+  }
+
+  /** Prekini poziv iz gateway-a (npr. admin "završi poziv"). */
+  async hangup(): Promise<void> {
+    try {
+      if (this.channel?.id) await this.ari.hangup(this.channel.id, 'normal');
+    } catch (err) {
+      log.debug(`hangup: ${(err as Error).message}`);
+    }
+  }
+
+  async stop(reason = 'normal'): Promise<void> {
+    if (this.ended) return;
+    this.ended = true;
+    this.setPhase('ended');
+    if (this.paceTimer) clearInterval(this.paceTimer);
+    this.flushTranscript();
+    this.gemini?.close();
+    this.rtp?.close();
+
+    const endedAt = new Date();
+    const durationMs = endedAt.getTime() - this.startedAt.getTime();
+
+    if (this.bridgeId) {
+      try {
+        await this.ari.deleteBridge(this.bridgeId);
+      } catch (err) {
+        log.debug(`brisanje bridge-a: ${(err as Error).message}`);
+      }
+    }
+
+    this.store.updateCall(this.id, {
+      ended_at: endedAt.toISOString(),
+      duration_ms: durationMs,
+      status: this.errorMessage ? 'error' : 'completed',
+      error: this.errorMessage,
+      tool_calls: this.toolCallCount,
+    });
+
+    log.info(`Poziv ${this.id} završen: ${(durationMs / 1000).toFixed(1)} s, ${this.turns} izmjena, ${this.toolCallCount} alata.`);
+    this.emit('ended', { reason, durationMs });
+    this.removeAllListeners();
+  }
+}

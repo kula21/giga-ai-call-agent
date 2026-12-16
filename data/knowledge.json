@@ -1,0 +1,42 @@
+{
+  "_comment": "Provjereni javni podaci sa giga.ba. Svaka činjenica ima izvor i datum preuzimanja. AI smije koristiti ISKLJUČIVO ovo i katalog; ništa se ne izmišlja.",
+  "version": 1,
+  "fetched_at": "2026-12-16",
+  "topics": {
+    "dostava": {
+      "title": "Dostava",
+      "source_url": "https://giga.ba/pages/dostava",
+      "fetched_at": "2026-12-16",
+      "facts": [
+        "Dostava robe je moguća isključivo na teritoriji Bosne i Hercegovine.",
+        "Dostava se vrši na kućnu adresu kupca, putem kurirske službe X EXPRESS, u roku do 7 radnih dana.",
+        "Vikendom i praznicima se ne šalje roba, a rok dostave se produžava.",
+        "Trošak dostave zavisi od težine pošiljke: do 10 kg iznosi 10 KM, do 20 kg 12 KM, do 30 kg 15 KM, do 40 kg 25 KM, do 50 kg 30 KM.",
+        "Trošak dostave snosi kupac.",
+        "Ako kupac nije na dostavnoj adresi u vrijeme dostave, dostavljač ga kontaktira radi dogovora o novom terminu, bez dodatnih troškova, u roku od 2 dana.",
+        "U postupku naručivanja se prikazuju način slanja, troškovi dostave i procijenjeni datum isporuke."
+      ]
+    },
+    "reklamacije": {
+      "title": "Reklamacije i vraćanje robe",
+      "source_url": "https://giga.ba/pages/reklamacije",
+      "fetched_at": "2026-12-16",
+      "facts": [
+        "Kupac ima pravo na reklamaciju zbog materijalnih nedostataka na robi, njene nesaobraznosti i drugih razloga predviđenih Općim uvjetima poslovanja i Zakonom o zaštiti potrošača.",
+        "Preporučuje se pregled primljene robe u prisustvu kurira; oštećenja u transportu treba odmah prijaviti kuriru.",
+        "Kupac treba pregledati robu čim je to moguće, a najkasnije u roku od 8 dana od dana prijema robe.",
+        "Ako je plaćeno karticom, povrat sredstava se vrši isključivo preko iste kartice (VISA, EC/MC ili Maestro) preko banke.",
+        "Reklamacija se prijavljuje putem obrasca za reklamacije na web stranici; nepotpuni zahtjevi bez potrebnih informacija ili fotografija ne mogu biti uzeti u razmatranje."
+      ]
+    },
+    "kontakt": {
+      "title": "Kontakt podrške kupcima",
+      "source_url": "https://giga.ba/pages/reklamacije",
+      "fetched_at": "2026-12-16",
+      "facts": [
+        "Podrška kupcima je dostupna na telefon +387 33 870 666.",
+        "E-mail adresa podrške je prodaja@giga.ba."
+      ]
+    }
+  }
+}

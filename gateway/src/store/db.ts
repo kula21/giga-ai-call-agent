@@ -1,0 +1,497 @@
+/**
+ * Lokalna baza (SQLite preko ugrađenog node:sqlite — bez native modula).
+ *
+ * Zašto SQLite, a ne Firebase u Fazi 1:
+ *  - sve je lokalno, nema kredencijala ni mreže, ne dira Giga sisteme
+ *  - potreban nam je perzistentan zapis poziva, transkripata, kataloga i postavki
+ * Prelazak na Firebase/Firestore kasnije = samo zamjena ovog modula
+ * (svi pozivaoci koriste repozitorij API ispod).
+ */
+import { DatabaseSync } from 'node:sqlite';
+import { mkdirSync } from 'node:fs';
+import { dirname } from 'node:path';
+import { logger } from '../util/logger.ts';
+
+const log = logger('db');
+
+export interface ProductRow {
+  id?: number;
+  external_id: string;
+  handle: string;
+  title: string;
+  vendor: string | null;
+  product_type: string | null;
+  tags: string | null;
+  description: string | null;
+  price: number | null;
+  currency: string | null;
+  available: number;
+  sku: string | null;
+  image_url: string | null;
+  product_url: string;
+  source_url: string;
+  source_updated_at: string | null;
+  fetched_at: string;
+}
+
+export interface ProductSearchParams {
+  query?: string;
+  category?: string;
+  maxPrice?: number;
+  availableOnly?: boolean;
+  limit?: number;
+}
+
+export interface CallRecord {
+  id: string;
+  started_at: string;
+  ended_at: string | null;
+  duration_ms: number | null;
+  caller_number: string | null;
+  caller_name: string | null;
+  status: string;
+  mode: string;
+  channel_id: string | null;
+  bridge_id: string | null;
+  tool_calls: number;
+  error: string | null;
+}
+
+export interface MessageRecord {
+  id: number;
+  call_id: string;
+  ts: string;
+  role: string;
+  text: string | null;
+  tool_name: string | null;
+}
+
+const SCHEMA = `
+PRAGMA journal_mode = WAL;
+PRAGMA foreign_keys = ON;
+
+CREATE TABLE IF NOT EXISTS settings (
+  key        TEXT PRIMARY KEY,
+  value      TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS products (
+  id                INTEGER PRIMARY KEY AUTOINCREMENT,
+  external_id       TEXT NOT NULL UNIQUE,
+  handle            TEXT NOT NULL,
+  title             TEXT NOT NULL,
+  vendor            TEXT,
+  product_type      TEXT,
+  tags              TEXT,
+  description       TEXT,
+  price             REAL,
+  currency          TEXT,
+  available         INTEGER NOT NULL DEFAULT 0,
+  sku               TEXT,
+  image_url         TEXT,
+  product_url       TEXT NOT NULL,
+  source_url        TEXT NOT NULL,
+  source_updated_at TEXT,
+  fetched_at        TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_products_handle ON products(handle);
+CREATE INDEX IF NOT EXISTS idx_products_type ON products(product_type);
+CREATE INDEX IF NOT EXISTS idx_products_price ON products(price);
+
+CREATE VIRTUAL TABLE IF NOT EXISTS products_fts USING fts5(
+  title, description, vendor, product_type, tags,
+  tokenize = 'unicode61 remove_diacritics 2'
+);
+
+CREATE TABLE IF NOT EXISTS catalog_sync (
+  id             INTEGER PRIMARY KEY AUTOINCREMENT,
+  started_at     TEXT NOT NULL,
+  finished_at    TEXT,
+  status         TEXT NOT NULL,
+  products_count INTEGER DEFAULT 0,
+  error          TEXT
+);
+
+CREATE TABLE IF NOT EXISTS calls (
+  id             TEXT PRIMARY KEY,
+  started_at     TEXT NOT NULL,
+  ended_at       TEXT,
+  duration_ms    INTEGER,
+  caller_number  TEXT,
+  caller_name    TEXT,
+  status         TEXT NOT NULL,
+  mode           TEXT NOT NULL,
+  channel_id     TEXT,
+  bridge_id      TEXT,
+  tool_calls     INTEGER NOT NULL DEFAULT 0,
+  error          TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_calls_started ON calls(started_at DESC);
+
+CREATE TABLE IF NOT EXISTS call_messages (
+  id        INTEGER PRIMARY KEY AUTOINCREMENT,
+  call_id   TEXT NOT NULL REFERENCES calls(id) ON DELETE CASCADE,
+  ts        TEXT NOT NULL,
+  role      TEXT NOT NULL,
+  text      TEXT,
+  tool_name TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_messages_call ON call_messages(call_id, id);
+`;
+
+export class Store {
+  private db: DatabaseSync;
+
+  constructor(dbPath: string) {
+    mkdirSync(dirname(dbPath), { recursive: true });
+    this.db = new DatabaseSync(dbPath);
+    this.db.exec(SCHEMA);
+    log.info(`Baza spremna: ${dbPath}`);
+  }
+
+  close(): void {
+    try {
+      this.db.close();
+    } catch {
+      /* ignore */
+    }
+  }
+
+  // --------------------------------------------------------- settings ------
+  getSettings(): Record<string, string> {
+    const rows = this.db.prepare('SELECT key, value FROM settings').all() as Array<{ key: string; value: string }>;
+    const out: Record<string, string> = {};
+    for (const r of rows) out[r.key] = r.value;
+    return out;
+  }
+
+  setSettings(patch: Record<string, string>): void {
+    const now = new Date().toISOString();
+    const stmt = this.db.prepare(
+      'INSERT INTO settings(key, value, updated_at) VALUES(?, ?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at',
+    );
+    for (const [k, v] of Object.entries(patch)) stmt.run(k, String(v), now);
+  }
+
+  // --------------------------------------------------------- catalog ------
+  clearProducts(): void {
+    this.db.exec('DELETE FROM products_fts');
+    this.db.exec('DELETE FROM products');
+  }
+
+  upsertProducts(rows: ProductRow[]): number {
+    const now = new Date().toISOString();
+    const upsert = this.db.prepare(`
+      INSERT INTO products (external_id, handle, title, vendor, product_type, tags, description,
+                            price, currency, available, sku, image_url, product_url, source_url,
+                            source_updated_at, fetched_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      ON CONFLICT(external_id) DO UPDATE SET
+        handle = excluded.handle, title = excluded.title, vendor = excluded.vendor,
+        product_type = excluded.product_type, tags = excluded.tags, description = excluded.description,
+        price = excluded.price, currency = excluded.currency, available = excluded.available,
+        sku = excluded.sku, image_url = excluded.image_url, product_url = excluded.product_url,
+        source_url = excluded.source_url, source_updated_at = excluded.source_updated_at,
+        fetched_at = excluded.fetched_at
+    `);
+    const getId = this.db.prepare('SELECT id FROM products WHERE external_id = ?');
+    const ftsDelete = this.db.prepare('DELETE FROM products_fts WHERE rowid = ?');
+    const ftsInsert = this.db.prepare(
+      'INSERT INTO products_fts(rowid, title, description, vendor, product_type, tags) VALUES (?, ?, ?, ?, ?, ?)',
+    );
+
+    let count = 0;
+    this.db.exec('BEGIN');
+    try {
+      for (const r of rows) {
+        upsert.run(
+          r.external_id,
+          r.handle,
+          r.title,
+          r.vendor,
+          r.product_type,
+          r.tags,
+          r.description,
+          r.price,
+          r.currency,
+          r.available ? 1 : 0,
+          r.sku,
+          r.image_url,
+          r.product_url,
+          r.source_url,
+          r.source_updated_at,
+          r.fetched_at || now,
+        );
+        const row = getId.get(r.external_id) as { id: number } | undefined;
+        if (row) {
+          ftsDelete.run(row.id);
+          ftsInsert.run(row.id, r.title, r.description ?? '', r.vendor ?? '', r.product_type ?? '', r.tags ?? '');
+        }
+        count++;
+      }
+      this.db.exec('COMMIT');
+    } catch (err) {
+      this.db.exec('ROLLBACK');
+      throw err;
+    }
+    return count;
+  }
+
+  recordSync(status: string, productsCount: number, error?: string | null): void {
+    const now = new Date().toISOString();
+    this.db
+      .prepare(
+        'INSERT INTO catalog_sync(started_at, finished_at, status, products_count, error) VALUES(?, ?, ?, ?, ?)',
+      )
+      .run(now, now, status, productsCount, error ?? null);
+  }
+
+  catalogStats(): { products: number; lastSync: Record<string, unknown> | null; categories: number } {
+    const total = this.db.prepare('SELECT COUNT(*) AS c FROM products').get() as { c: number };
+    const cats = this.db.prepare('SELECT COUNT(DISTINCT product_type) AS c FROM products').get() as { c: number };
+    const last = this.db.prepare('SELECT * FROM catalog_sync ORDER BY id DESC LIMIT 1').get() as
+      | Record<string, unknown>
+      | undefined;
+    return { products: total?.c ?? 0, categories: cats?.c ?? 0, lastSync: last ?? null };
+  }
+
+  /**
+   * Pretraga kataloga.
+   * Primarno FTS5 (diakritika neutralizovana: č/ć/š/ž/đ), sa LIKE fallback-om
+   * za slučajeve kad korisnik traži npr. "55 inca" ili dio riječi.
+   */
+  searchProducts(params: ProductSearchParams): ProductRow[] {
+    const limit = Math.min(Math.max(params.limit ?? 8, 1), 40);
+    const where: string[] = [];
+    const args: Array<string | number> = [];
+
+    if (params.maxPrice !== undefined && Number.isFinite(params.maxPrice)) {
+      where.push('p.price <= ?');
+      args.push(params.maxPrice);
+    }
+    if (params.availableOnly) where.push('p.available = 1');
+    if (params.category) {
+      where.push('(lower(p.product_type) LIKE ? OR lower(p.tags) LIKE ?)');
+      const c = `%${stripDiacritics(params.category.toLowerCase())}%`;
+      args.push(c, c);
+    }
+
+    const query = (params.query ?? '').trim();
+    if (query) {
+      const ftsQuery = buildFtsQuery(query);
+      if (ftsQuery) {
+        try {
+          const sql = `
+            SELECT p.* FROM products_fts f
+            JOIN products p ON p.id = f.rowid
+            WHERE products_fts MATCH ? ${where.length ? 'AND ' + where.join(' AND ') : ''}
+            ORDER BY bm25(products_fts) ASC
+            LIMIT ?
+          `;
+          return this.db.prepare(sql).all(ftsQuery, ...args, limit) as unknown as ProductRow[];
+        } catch (err) {
+          log.warn(`FTS pretraga nije uspjela (${(err as Error).message}); koristim LIKE.`);
+        }
+      }
+      // LIKE fallback — bez diakritike, po svim bitnim poljima
+      const tokens = tokenize(query);
+      const likes: string[] = [];
+      for (const t of tokens) {
+        likes.push('(lower(p.title) LIKE ? OR lower(p.description) LIKE ? OR lower(p.product_type) LIKE ? OR lower(p.tags) LIKE ? OR lower(p.vendor) LIKE ?)');
+        const l = `%${stripDiacritics(t)}%`;
+        args.push(l, l, l, l, l);
+      }
+      const sql = `
+        SELECT p.* FROM products p
+        WHERE ${likes.join(' AND ')} ${where.length ? 'AND ' + where.join(' AND ') : ''}
+        ORDER BY p.available DESC, p.price ASC
+        LIMIT ?
+      `;
+      return this.db.prepare(sql).all(...args, limit) as unknown as ProductRow[];
+    }
+
+    const sql = `SELECT p.* FROM products p
+      ${where.length ? 'WHERE ' + where.join(' AND ') : ''}
+      ORDER BY p.available DESC, p.price ASC LIMIT ?`;
+    return this.db.prepare(sql).all(...args, limit) as unknown as ProductRow[];
+  }
+
+  getProduct(opts: { handle?: string; sku?: string; id?: number; title?: string }): ProductRow | null {
+    if (opts.id !== undefined) {
+      return (this.db.prepare('SELECT * FROM products WHERE id = ?').get(opts.id) as ProductRow) ?? null;
+    }
+    if (opts.handle) {
+      const row = this.db
+        .prepare('SELECT * FROM products WHERE handle = ? OR external_id = ?')
+        .get(opts.handle, opts.handle) as ProductRow | undefined;
+      if (row) return row;
+    }
+    if (opts.sku) {
+      const row = this.db.prepare('SELECT * FROM products WHERE sku = ?').get(opts.sku) as ProductRow | undefined;
+      if (row) return row;
+    }
+    if (opts.title) {
+      const found = this.searchProducts({ query: opts.title, limit: 1 });
+      return found[0] ?? null;
+    }
+    return null;
+  }
+
+  listProducts(limit = 50, offset = 0): ProductRow[] {
+    return this.db
+      .prepare('SELECT * FROM products ORDER BY fetched_at DESC, title ASC LIMIT ? OFFSET ?')
+      .all(limit, offset) as unknown as ProductRow[];
+  }
+
+  categories(): Array<{ product_type: string; count: number }> {
+    return this.db
+      .prepare(
+        "SELECT product_type, COUNT(*) AS count FROM products WHERE product_type IS NOT NULL AND product_type != '' GROUP BY product_type ORDER BY count DESC LIMIT 60",
+      )
+      .all() as unknown as Array<{ product_type: string; count: number }>;
+  }
+
+  // ----------------------------------------------------------- calls ------
+  createCall(call: CallRecord): void {
+    this.db
+      .prepare(
+        `INSERT INTO calls (id, started_at, ended_at, duration_ms, caller_number, caller_name, status, mode, channel_id, bridge_id, tool_calls, error)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      )
+      .run(
+        call.id,
+        call.started_at,
+        call.ended_at,
+        call.duration_ms,
+        call.caller_number,
+        call.caller_name,
+        call.status,
+        call.mode,
+        call.channel_id,
+        call.bridge_id,
+        call.tool_calls,
+        call.error,
+      );
+  }
+
+  updateCall(id: string, patch: Partial<CallRecord>): void {
+    const keys = Object.keys(patch).filter((k) => k !== 'id');
+    if (keys.length === 0) return;
+    const setSql = keys.map((k) => `${k} = ?`).join(', ');
+    const values = keys.map((k) => (patch as Record<string, unknown>)[k] as string | number | null);
+    this.db.prepare(`UPDATE calls SET ${setSql} WHERE id = ?`).run(...values, id);
+  }
+
+  addMessage(callId: string, role: string, text: string | null, toolName?: string | null): void {
+    this.db
+      .prepare('INSERT INTO call_messages(call_id, ts, role, text, tool_name) VALUES(?, ?, ?, ?, ?)')
+      .run(callId, new Date().toISOString(), role, text, toolName ?? null);
+  }
+
+  listCalls(limit = 50, offset = 0): CallRecord[] {
+    return this.db
+      .prepare('SELECT * FROM calls ORDER BY started_at DESC LIMIT ? OFFSET ?')
+      .all(limit, offset) as unknown as CallRecord[];
+  }
+
+  getCall(id: string): { call: CallRecord; messages: MessageRecord[] } | null {
+    const call = this.db.prepare('SELECT * FROM calls WHERE id = ?').get(id) as CallRecord | undefined;
+    if (!call) return null;
+    const messages = this.db
+      .prepare('SELECT * FROM call_messages WHERE call_id = ? ORDER BY id ASC')
+      .all(id) as unknown as MessageRecord[];
+    return { call, messages };
+  }
+
+  callStats(): { total: number; today: number; avgDurationMs: number } {
+    const total = this.db.prepare('SELECT COUNT(*) AS c FROM calls').get() as { c: number };
+    const today = this.db
+      .prepare("SELECT COUNT(*) AS c FROM calls WHERE date(started_at) = date('now')")
+      .get() as { c: number };
+    const avg = this.db
+      .prepare('SELECT AVG(duration_ms) AS a FROM calls WHERE duration_ms IS NOT NULL')
+      .get() as { a: number | null };
+    return { total: total?.c ?? 0, today: today?.c ?? 0, avgDurationMs: Math.round(avg?.a ?? 0) };
+  }
+
+  pruneOldCalls(days: number): number {
+    if (days <= 0) return 0;
+    const res = this.db
+      .prepare("DELETE FROM calls WHERE started_at < datetime('now', ?)")
+      .run(`-${Math.floor(days)} days`);
+    return Number(res.changes ?? 0);
+  }
+
+  /** Pozivi koji su ostali "active" nakon pada gateway-a. */
+  closeStaleCalls(): void {
+    this.db
+      .prepare(
+        "UPDATE calls SET status = 'interrupted', ended_at = ?, error = COALESCE(error, 'Gateway restartovan tokom poziva') WHERE status = 'active'",
+      )
+      .run(new Date().toISOString());
+  }
+}
+
+// ---------------------------------------------------------------- helpers ---
+
+export function stripDiacritics(s: string): string {
+  return s
+    .replace(/č/g, 'c')
+    .replace(/ć/g, 'c')
+    .replace(/š/g, 's')
+    .replace(/ž/g, 'z')
+    .replace(/đ/g, 'd')
+    .replace(/Č/g, 'C')
+    .replace(/Ć/g, 'C')
+    .replace(/Š/g, 'S')
+    .replace(/Ž/g, 'Z')
+    .replace(/Đ/g, 'D');
+}
+
+const STOPWORDS = new Set([
+  'i', 'u', 'na', 'sa', 'za', 'od', 'do', 'je', 'su', 'li', 'se', 'da', 'ne', 'mi', 'vi', 'ja',
+  'koji', 'koja', 'koje', 'koje', 'ili', 'ali', 'pa', 'te', 'iz', 'po', 'pri', 'kod', 'bi', 'bih',
+  'imate', 'imam', 'trazim', 'trazite', 'zelim', 'zelite', 'treba', 'trebam', 'interesuje',
+  'molim', 'vas', 'vase', 'vasa', 'mogu', 'mozete', 'li', 'sto', 'šta', 'sta', 'kako', 'koliko',
+  'the', 'a', 'an', 'of', 'for', 'with', 'and',
+]);
+
+/**
+ * Bosanski sinonimi / varijante koje se često čuju na telefonu.
+ * Ključ je ono što kupac kaže, vrijednost je oblik koji postoji u katalogu
+ * (FTS prefiks-pretraga pokriva ostale nastavke).
+ */
+const SYNONYMS: Record<string, string> = {
+  bela: 'bijel', bele: 'bijel', beli: 'bijel', bijelo: 'bijel', bijeli: 'bijel', bijele: 'bijel',
+  crna: 'crn', crne: 'crn', crni: 'crn',
+  siva: 'siv', sive: 'siv', sivi: 'siv',
+  plava: 'plav', plave: 'plav', plavi: 'plav',
+  zelena: 'zelen', zelene: 'zelen', zeleni: 'zelen',
+  braon: 'smed', braonja: 'smed', smedja: 'smed', smedje: 'smed', smedji: 'smed',
+  televizor: 'tv', televizora: 'tv', televizori: 'tv', televizore: 'tv',
+  kauc: 'sofa', kauce: 'sofa', fotelja: 'fotelj', fotelje: 'fotelj',
+  ormara: 'ormar', ormari: 'ormar', ormaric: 'ormaric',
+  frizider: 'frizider', frizidera: 'frizider',
+  vesmasina: 'masina', 'ves mašina': 'masina',
+  grejalica: 'grijalica', grejalice: 'grijalica', grijalice: 'grijalica',
+  stolica: 'stolic', stolice: 'stolic', stolicu: 'stolic', stolicama: 'stolic',
+  stolova: 'sto', stolove: 'sto', stolom: 'sto',
+  komode: 'komod', komodu: 'komod', komoda: 'komod',
+  garnitura: 'garnitur', garniture: 'garnitur', garnituru: 'garnitur',
+  klima: 'klima', kilim: 'klima', tepih: 'tepih',
+};
+
+export function tokenize(text: string): string[] {
+  return stripDiacritics(text.toLowerCase())
+    .split(/[^a-z0-9]+/)
+    .filter((t) => t.length > 1 && !STOPWORDS.has(t))
+    .map((t) => SYNONYMS[t] ?? t);
+}
+
+export function buildFtsQuery(text: string): string | null {
+  const tokens = tokenize(text).slice(0, 8);
+  if (tokens.length === 0) return null;
+  // prefiks-pretraga po tokenu (npr. "komod*" nalazi "komoda")
+  return tokens.map((t) => `${t.replace(/"/g, '')}*`).join(' ');
+}

@@ -1,0 +1,321 @@
+/**
+ * REST + WebSocket API za dashboard.
+ * Nikad ne vraća tajne (API ključeve, lozinke) — samo "configured: true/false".
+ */
+import express from 'express';
+import type { Request, Response } from 'express';
+import { createServer, type Server } from 'node:http';
+import { WebSocketServer, WebSocket } from 'ws';
+import type { GatewayConfig } from '../config/index.ts';
+import { publicView } from '../config/index.ts';
+import { DEFAULT_ASSISTANT, type AssistantSettings } from '../config/defaults.ts';
+import type { Store } from '../store/db.ts';
+import type { AriClient } from '../ari/client.ts';
+import type { CallManager } from '../calls/CallManager.ts';
+import { syncCatalog } from '../products/gigaCatalog.ts';
+import { GeminiLiveSession } from '../gemini/live.ts';
+import { logger } from '../util/logger.ts';
+
+const log = logger('http');
+
+export interface HttpContext {
+  cfg: GatewayConfig;
+  store: Store;
+  ari: AriClient;
+  calls: CallManager;
+  getSettings: () => AssistantSettings;
+  startedAt: number;
+}
+
+const SETTING_KEYS: Array<keyof AssistantSettings> = [
+  'name',
+  'companyName',
+  'openingMessage',
+  'language',
+  'voice',
+  'model',
+  'systemPrompt',
+];
+
+export async function startHttpServer(ctx: HttpContext): Promise<{ server: Server; close: () => Promise<void> }> {
+  const { cfg, store, ari, calls } = ctx;
+  const app = express();
+  app.use(express.json({ limit: '256kb' }));
+  app.use((req, res, next) => {
+    res.setHeader('Access-Control-Allow-Origin', '*');
+    res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
+    res.setHeader('Access-Control-Allow-Methods', 'GET,POST,PUT,DELETE,OPTIONS');
+    if (req.method === 'OPTIONS') return res.sendStatus(204);
+    next();
+  });
+
+  // ------------------------------------------------------------- health ----
+  app.get('/api/health', (_req: Request, res: Response) => {
+    res.json({
+      ok: true,
+      service: 'giga-ai-voice-gateway',
+      uptimeMs: Date.now() - ctx.startedAt,
+      echoMode: cfg.echoMode || !cfg.gemini.apiKey,
+    });
+  });
+
+  // ------------------------------------------------------------- status ----
+  app.get('/api/status', async (_req: Request, res: Response) => {
+    const ping = await ari.ping();
+    let endpoints: Array<{ technology: string; resource: string; state: string }> = [];
+    if (ping.ok) {
+      try {
+        endpoints = (await ari.listEndpoints()).map((e) => ({
+          technology: e.technology,
+          resource: e.resource,
+          state: e.state,
+        }));
+      } catch {
+        endpoints = [];
+      }
+    }
+    const catalog = store.catalogStats();
+    const callStats = store.callStats();
+    const active = calls.activeSnapshots();
+
+    res.json({
+      gateway: {
+        ok: true,
+        uptimeMs: Date.now() - ctx.startedAt,
+        version: '0.1.0',
+        echoMode: cfg.echoMode || !cfg.gemini.apiKey,
+        activeCalls: active.length,
+        httpPort: cfg.http.port,
+      },
+      asterisk: {
+        ariConnected: ari.state === 'connected',
+        ariState: ari.state,
+        ariUrl: cfg.ari.url,
+        app: cfg.ari.app,
+        version: ping.version ?? null,
+        startupTime: ping.startup_time ?? null,
+        error: ping.ok ? null : (ping.error ?? 'ARI nije dostupan'),
+        endpoints,
+        sipPort: Number(process.env.ASTERISK_SIP_PORT ?? 5160),
+      },
+      gemini: {
+        ...publicView(cfg).gemini,
+        state: cfg.gemini.apiKey ? 'configured' : 'missing-key',
+        note: cfg.gemini.apiKey
+          ? 'Ključ je postavljen. Status konekcije provjeri dugmetom "Test Gemini".'
+          : 'GEMINI_API_KEY nije postavljen — pozivi rade u echo režimu.',
+      },
+      catalog: {
+        products: catalog.products,
+        categories: catalog.categories,
+        lastSync: catalog.lastSync,
+      },
+      calls: { active, ...callStats },
+      database: { ok: true },
+      firebase: {
+        enabled: cfg.firebase.enabled,
+        required: false,
+        note: 'Faza 1 koristi lokalni SQLite; Firebase nije potreban.',
+      },
+      privacy: cfg.privacy,
+    });
+  });
+
+  // ------------------------------------------------------------- config ----
+  app.get('/api/config', (_req: Request, res: Response) => {
+    const settings = ctx.getSettings();
+    res.json({
+      settings,
+      defaults: DEFAULT_ASSISTANT,
+      runtime: publicView(cfg),
+      availableVoices: [
+        'Aoede', 'Puck', 'Charon', 'Kore', 'Fenrir', 'Leda', 'Orus', 'Zephyr',
+        'Autonoe', 'Enceladus', 'Iapetus', 'Umbriel', 'Algieba', 'Despina', 'Erinome',
+        'Algenib', 'Rasalgethi', 'Laomedeia', 'Achernar', 'Alnilam', 'Schedar', 'Gacrux',
+        'Pulcherrima', 'Achird', 'Zubenelgenubi', 'Vindemiatrix', 'Sadachbia', 'Sadaltager', 'Sulafat',
+      ],
+    });
+  });
+
+  app.put('/api/config', (req: Request, res: Response) => {
+    const body = (req.body ?? {}) as Record<string, unknown>;
+    const patch: Record<string, string> = {};
+    for (const key of SETTING_KEYS) {
+      if (body[key] !== undefined) {
+        const value = String(body[key]);
+        if (value.length > 20000) {
+          return res.status(400).json({ error: `Polje ${key} je predugo.` });
+        }
+        patch[key] = value;
+      }
+    }
+    if (Object.keys(patch).length === 0) return res.status(400).json({ error: 'Nema polja za izmjenu.' });
+    store.setSettings(patch);
+    log.info(`Postavke asistentice izmijenjene: ${Object.keys(patch).join(', ')}`);
+    res.json({ ok: true, settings: ctx.getSettings() });
+  });
+
+  app.post('/api/config/reset', (_req: Request, res: Response) => {
+    const patch: Record<string, string> = {};
+    for (const key of SETTING_KEYS) patch[key] = String(DEFAULT_ASSISTANT[key]);
+    store.setSettings(patch);
+    res.json({ ok: true, settings: ctx.getSettings() });
+  });
+
+  // -------------------------------------------------------------- calls ----
+  app.get('/api/calls', (req: Request, res: Response) => {
+    const limit = Math.min(Number(req.query.limit ?? 50) || 50, 200);
+    const offset = Number(req.query.offset ?? 0) || 0;
+    res.json({ calls: store.listCalls(limit, offset), stats: store.callStats() });
+  });
+
+  app.get('/api/calls/active', (_req: Request, res: Response) => {
+    res.json({ calls: calls.activeSnapshots() });
+  });
+
+  app.get('/api/calls/:id', (req: Request, res: Response) => {
+    const found = store.getCall(req.params.id);
+    if (!found) return res.status(404).json({ error: 'Poziv nije pronađen.' });
+    res.json(found);
+  });
+
+  app.post('/api/calls/:id/hangup', async (req: Request, res: Response) => {
+    const ok = await calls.hangup(req.params.id);
+    if (!ok) return res.status(404).json({ error: 'Aktivan poziv nije pronađen.' });
+    res.json({ ok: true });
+  });
+
+  /** Testni izlazni poziv: Asterisk zove softphone i spaja ga na AI. */
+  app.post('/api/calls/originate', async (req: Request, res: Response) => {
+    const extension = String((req.body ?? {}).extension ?? '').trim();
+    if (!/^[0-9]{3,6}$/.test(extension)) {
+      return res.status(400).json({ error: 'Ekstenzija mora biti broj (npr. 1001).' });
+    }
+    try {
+      const channelId = await calls.originate(`PJSIP/${extension}`);
+      res.json({ ok: true, channelId });
+    } catch (err) {
+      res.status(500).json({ error: (err as Error).message });
+    }
+  });
+
+  // ----------------------------------------------------------- products ----
+  app.get('/api/products', (req: Request, res: Response) => {
+    const q = (req.query.q as string | undefined)?.trim();
+    const limit = Math.min(Number(req.query.limit ?? 30) || 30, 200);
+    const offset = Number(req.query.offset ?? 0) || 0;
+    const rows = q
+      ? store.searchProducts({ query: q, limit })
+      : store.listProducts(limit, offset);
+    res.json({ products: rows, stats: store.catalogStats() });
+  });
+
+  app.get('/api/products/categories', (_req: Request, res: Response) => {
+    res.json({ categories: store.categories() });
+  });
+
+  app.get('/api/products/:id', (req: Request, res: Response) => {
+    const row = store.getProduct({ id: Number(req.params.id) }) ?? store.getProduct({ handle: req.params.id });
+    if (!row) return res.status(404).json({ error: 'Proizvod nije pronađen.' });
+    res.json({ product: row });
+  });
+
+  let syncInProgress = false;
+  app.post('/api/products/sync', async (_req: Request, res: Response) => {
+    if (syncInProgress) return res.status(409).json({ error: 'Sinhronizacija je već u toku.' });
+    syncInProgress = true;
+    try {
+      const result = await syncCatalog(store, cfg.catalog);
+      res.status(result.ok ? 200 : 502).json(result);
+    } finally {
+      syncInProgress = false;
+    }
+  });
+
+  // -------------------------------------------------------- knowledge ------
+  app.get('/api/knowledge', async (_req: Request, res: Response) => {
+    try {
+      const { readFile } = await import('node:fs/promises');
+      const { join } = await import('node:path');
+      const raw = await readFile(join(cfg.projectRoot, 'data', 'knowledge.json'), 'utf8');
+      res.json(JSON.parse(raw));
+    } catch (err) {
+      res.status(500).json({ error: (err as Error).message });
+    }
+  });
+
+  // ----------------------------------------------------- gemini test -------
+  app.post('/api/gemini/test', async (_req: Request, res: Response) => {
+    if (!cfg.gemini.apiKey) {
+      return res.status(400).json({ ok: false, error: 'GEMINI_API_KEY nije postavljen u .env' });
+    }
+    const settings = ctx.getSettings();
+    const started = Date.now();
+    try {
+      const session = await GeminiLiveSession.connect({
+        apiKey: cfg.gemini.apiKey,
+        model: settings.model || cfg.gemini.model,
+        voice: settings.voice || cfg.gemini.voice,
+        temperature: cfg.gemini.temperature,
+        systemPrompt: 'Test konekcije. Odgovori jednom riječju.',
+        inputTranscription: false,
+        outputTranscription: false,
+        tools: [],
+        outputSampleRate: cfg.audio.geminiOutRate,
+        callbacks: { onAudio: () => {} },
+      });
+      const state = session.state;
+      session.close();
+      res.json({ ok: state === 'open' || state === 'closed', state, model: settings.model, latencyMs: Date.now() - started });
+    } catch (err) {
+      res.status(502).json({
+        ok: false,
+        error: (err as Error).message,
+        hint: 'Provjeri GEMINI_API_KEY i GEMINI_LIVE_MODEL u .env (model mora podržavati Live API).',
+      });
+    }
+  });
+
+  // --------------------------------------------------------------- 404 -----
+  app.use((_req: Request, res: Response) => res.status(404).json({ error: 'Nepoznata ruta.' }));
+
+  // ------------------------------------------------------------- WS live ---
+  const server = createServer(app);
+  const wss = new WebSocketServer({ server, path: '/api/live' });
+  const clients = new Set<WebSocket>();
+
+  const broadcast = (type: string, payload: unknown): void => {
+    const data = JSON.stringify({ type, payload, at: new Date().toISOString() });
+    for (const client of clients) {
+      if (client.readyState === WebSocket.OPEN) client.send(data);
+    }
+  };
+
+  wss.on('connection', (socket: WebSocket) => {
+    clients.add(socket);
+    socket.send(JSON.stringify({ type: 'hello', payload: { activeCalls: calls.activeSnapshots() } }));
+    socket.on('close', () => clients.delete(socket));
+    socket.on('error', () => clients.delete(socket));
+  });
+
+  calls.on('started', (snap) => broadcast('call.started', snap));
+  calls.on('update', (snap) => broadcast('call.update', snap));
+  calls.on('ended', (info) => broadcast('call.ended', info));
+  calls.on('transcript', (msg) => broadcast('call.transcript', msg));
+  calls.on('tool', (msg) => broadcast('call.tool', msg));
+  calls.on('interrupted', (msg) => broadcast('call.interrupted', msg));
+  calls.on('transfer', (msg) => broadcast('call.transfer', msg));
+  calls.on('level', (msg) => broadcast('call.level', msg));
+
+  await new Promise<void>((resolve) => server.listen(cfg.http.port, cfg.http.bind, () => resolve()));
+  log.info(`Dashboard API: http://${cfg.http.bind}:${cfg.http.port}/api/status (WS /api/live)`);
+
+  return {
+    server,
+    close: async () => {
+      for (const client of clients) client.close();
+      wss.close();
+      await new Promise<void>((resolve) => server.close(() => resolve()));
+    },
+  };
+}

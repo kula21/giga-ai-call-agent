@@ -1,0 +1,158 @@
+/**
+ * Konfiguracija gateway-a — čita .env, validira i izlaže tipiziran objekat.
+ * NIKAD ne izlaže tajne prema frontendu (vidi publicView()).
+ */
+import { dirname, isAbsolute, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const HERE = dirname(fileURLToPath(import.meta.url));
+/** E:\giga-ai-voice  (gateway/src/config -> gateway -> root) */
+export const PROJECT_ROOT = resolve(HERE, '..', '..', '..');
+
+function str(name: string, fallback = ''): string {
+  const v = process.env[name];
+  return v === undefined || v === '' ? fallback : v;
+}
+
+function num(name: string, fallback: number): number {
+  const v = process.env[name];
+  if (v === undefined || v === '') return fallback;
+  const n = Number(v);
+  return Number.isFinite(n) ? n : fallback;
+}
+
+function bool(name: string, fallback = false): boolean {
+  const v = (process.env[name] ?? '').trim().toLowerCase();
+  if (v === '') return fallback;
+  return ['1', 'true', 'yes', 'on', 'da'].includes(v);
+}
+
+function absPath(p: string): string {
+  return isAbsolute(p) ? p : resolve(PROJECT_ROOT, p);
+}
+
+export interface GatewayConfig {
+  projectRoot: string;
+  logLevel: string;
+  http: { port: number; bind: string };
+  ari: {
+    url: string;
+    username: string;
+    password: string;
+    app: string;
+    /** Adresa koju Asterisk koristi da pošalje RTP do gateway-a (externalMedia). */
+    externalHost: string;
+    /** Opseg lokalnih UDP portova za RTP gateway-a. */
+    rtpPortStart: number;
+    rtpPortEnd: number;
+  };
+  audio: {
+    sipRate: number;
+    geminiInRate: number;
+    geminiOutRate: number;
+    chunkMs: number;
+  };
+  gemini: {
+    apiKey: string;
+    model: string;
+    voice: string;
+    languageCode: string;
+    temperature: number;
+    inputTranscription: boolean;
+    outputTranscription: boolean;
+  };
+  echoMode: boolean;
+  catalog: {
+    baseUrl: string;
+    endpoint: string;
+    pageSize: number;
+    maxPages: number;
+    timeoutMs: number;
+    userAgent: string;
+    refreshMinutes: number;
+  };
+  dbPath: string;
+  privacy: { storeTranscripts: boolean; retentionDays: number };
+  firebase: { enabled: boolean };
+}
+
+export function loadConfig(): GatewayConfig {
+  const cfg: GatewayConfig = {
+    projectRoot: PROJECT_ROOT,
+    logLevel: str('LOG_LEVEL', 'info'),
+    http: {
+      port: num('GATEWAY_HTTP_PORT', 4001),
+      bind: str('GATEWAY_HTTP_BIND', '0.0.0.0'),
+    },
+    ari: {
+      url: str('ARI_URL', 'http://127.0.0.1:8090/ari').replace(/\/+$/, ''),
+      username: str('ARI_USERNAME', 'gigaai'),
+      password: str('ARI_PASSWORD', 'gigaai-local-dev-CHANGE-ME'),
+      app: str('ARI_APP', 'giga-voice'),
+      externalHost: str('ARI_EXTERNAL_HOST', '127.0.0.1'),
+      rtpPortStart: num('ARI_RTP_PORT_START', 40000),
+      rtpPortEnd: num('ARI_RTP_PORT_END', 40100),
+    },
+    audio: {
+      sipRate: num('AUDIO_SAMPLE_RATE_SIP', 8000),
+      geminiInRate: num('AUDIO_SAMPLE_RATE_GEMINI_IN', 16000),
+      geminiOutRate: num('AUDIO_SAMPLE_RATE_GEMINI_OUT', 24000),
+      chunkMs: num('AUDIO_CHUNK_MS', 20),
+    },
+    gemini: {
+      apiKey: str('GEMINI_API_KEY'),
+      model: str('GEMINI_LIVE_MODEL', 'gemini-live-2.5-flash-preview'),
+      voice: str('GEMINI_VOICE', 'Aoede'),
+      languageCode: str('GEMINI_LANGUAGE_CODE'),
+      temperature: num('GEMINI_TEMPERATURE', 0.7),
+      inputTranscription: bool('GEMINI_ENABLE_INPUT_TRANSCRIPTION', true),
+      outputTranscription: bool('GEMINI_ENABLE_OUTPUT_TRANSCRIPTION', true),
+    },
+    echoMode: bool('GATEWAY_ECHO_MODE', false),
+    catalog: {
+      baseUrl: str('GIGA_BASE_URL', 'https://giga.ba').replace(/\/+$/, ''),
+      endpoint: str('GIGA_CATALOG_ENDPOINT', '/products.json'),
+      pageSize: num('GIGA_CATALOG_PAGE_SIZE', 250),
+      maxPages: num('GIGA_CATALOG_MAX_PAGES', 20),
+      timeoutMs: num('GIGA_FETCH_TIMEOUT_MS', 20000),
+      userAgent: str('GIGA_USER_AGENT', 'GigaAIVoice/0.1 (interni test)'),
+      refreshMinutes: num('GIGA_CATALOG_REFRESH_MINUTES', 0),
+    },
+    dbPath: absPath(str('DB_PATH', './data/giga-voice.db')),
+    privacy: {
+      storeTranscripts: bool('STORE_TRANSCRIPTS', true),
+      retentionDays: num('CALL_RETENTION_DAYS', 30),
+    },
+    firebase: { enabled: bool('FIREBASE_ENABLED', false) },
+  };
+  return cfg;
+}
+
+/** Šta nedostaje da bi sve radilo — prikazuje se u dashboardu i logu. */
+export function missingConfig(cfg: GatewayConfig): string[] {
+  const missing: string[] = [];
+  if (!cfg.gemini.apiKey) missing.push('GEMINI_API_KEY');
+  return missing;
+}
+
+/** Siguran prikaz konfiguracije (bez tajni) za dashboard/health endpoint. */
+export function publicView(cfg: GatewayConfig) {
+  return {
+    gemini: {
+      configured: Boolean(cfg.gemini.apiKey),
+      model: cfg.gemini.model,
+      voice: cfg.gemini.voice,
+      languageCode: cfg.gemini.languageCode || null,
+      temperature: cfg.gemini.temperature,
+      inputTranscription: cfg.gemini.inputTranscription,
+      outputTranscription: cfg.gemini.outputTranscription,
+    },
+    echoMode: cfg.echoMode,
+    ari: { url: cfg.ari.url, app: cfg.ari.app, externalHost: cfg.ari.externalHost },
+    audio: cfg.audio,
+    catalog: { baseUrl: cfg.catalog.baseUrl, endpoint: cfg.catalog.endpoint, refreshMinutes: cfg.catalog.refreshMinutes },
+    privacy: cfg.privacy,
+    firebase: { enabled: cfg.firebase.enabled },
+    publicBaseUrl: str('GATEWAY_PUBLIC_BASE_URL', `http://127.0.0.1:${cfg.http.port}`),
+  };
+}
