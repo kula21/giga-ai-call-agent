@@ -63,6 +63,24 @@ for (const kol of [1, 2, 4, 5, 9, 10]) {
   );
 }
 
+// ── Slučaj iz stvarnog razgovora: 1× NOMAD stolica + 2× SPECTRA ormarić ──
+console.log('\n══ ALAT ZA OBRAČUN (mješovita korpa iz tvog poziva) ══');
+const kalk = (await executeTool(
+  'izracunaj_ukupno',
+  {
+    proizvodi: [
+      { naziv: 'NOMAD SKLOPIVA STOLICA ZA KAMPOVANJE', kolicina: 1 },
+      { naziv: 'SPECTRA NOCNI ORMARIC KOMODA TRI LADICE', kolicina: 2 },
+    ],
+  },
+  ctx as never,
+)) as Record<string, unknown>;
+console.log('  stavke   :', JSON.stringify(kalk.stavke, null, 0));
+console.log('  prije    :', kalk.ukupno_prije_popusta_km, 'KM');
+console.log('  popusti  :', JSON.stringify(kalk.popusti));
+console.log('  UKUPNO   :', kalk.ukupno_km, 'KM =', kalk.ukupno_izgovor);
+console.log('  dostava  :', (kalk.dostava as Record<string, unknown>)?.napomena);
+
 const zadnja = store.listOrders(1)[0];
 console.log('\nZadnja narudžba u bazi:', {
   ime: zadnja?.ime,

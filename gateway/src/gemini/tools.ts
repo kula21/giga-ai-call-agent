@@ -12,6 +12,7 @@ import type { Store } from '../store/db.ts';
 import { formatPrice } from '../products/gigaCatalog.ts';
 import { logger } from '../util/logger.ts';
 import { cijenaRijecima, dimenzijeRijecima } from '../util/brojevi.ts';
+import { obracunaj, type Stavka } from '../products/pricing.ts';
 
 interface VariantInfo {
   naziv: string;
@@ -184,6 +185,32 @@ export const TOOL_DECLARATIONS = [
     },
   },
   {
+    name: 'izracunaj_ukupno',
+    description:
+      'Izračuna UKUPNU cijenu za ono što kupac želi, sa količinskim popustom (2-4: 5%, 5-9: 7%, 10+: 10%) ' +
+      'i sa podsjetnikom na dostavu. OBAVEZNO koristi ovaj alat kad kupac pita "koliko ukupno", "ukupna cijena", ' +
+      '"koliko košta sve", "sa popustom" ili prije nego zapiišeš narudžbu. NIKAD ne računaj u glavi.',
+    parameters: {
+      type: 'OBJECT',
+      properties: {
+        proizvodi: {
+          type: 'ARRAY',
+          description: 'Stavke za obračun (naziv iz kataloga, količina, cijena po komadu iz kataloga).',
+          items: {
+            type: 'OBJECT',
+            properties: {
+              naziv: { type: 'STRING', description: 'Tačan naziv proizvoda iz kataloga.' },
+              kolicina: { type: 'NUMBER', description: 'Količina (default 1).' },
+              cijena: { type: 'NUMBER', description: 'Cijena po komadu u KM, kako je vratio katalog.' },
+            },
+            required: ['naziv'],
+          },
+        },
+      },
+      required: ['proizvodi'],
+    },
+  },
+  {
     name: 'pretrazi_proizvode',
     description:
       'Pretražuje javnu ponudu proizvoda sa giga.ba. Koristi OBAVEZNO kad kupac pita za proizvod, cijenu, kategoriju ili dostupnost. Vraća naziv, cijenu u KM, dostupnost i link.',
@@ -323,36 +350,20 @@ export async function executeTool(
         }
 
         // ── KOLIČINSKI POPUST ────────────────────────────────────────────
-        // 2–4 istog artikla = 5%, 5–9 = 7%, 10 i više = 10%. Ništa drugo.
-        const popustZaKolicinu = (k: number): number => (k >= 10 ? 10 : k >= 5 ? 7 : k >= 2 ? 5 : 0);
-        const grupe = new Map<string, { kolicina: number; vrijednost: number; naziv: string }>();
-        for (const p of proizvodi) {
-          const key = kljuc(p.naziv);
-          const g = grupe.get(key) ?? { kolicina: 0, vrijednost: 0, naziv: p.naziv };
-          g.kolicina += p.kolicina;
-          g.vrijednost += (p.cijena ?? 0) * p.kolicina;
-          grupe.set(key, g);
-        }
-
-        let ukupnoPrije = 0;
-        let popustUkupno = 0;
-        const popusti: Record<string, unknown>[] = [];
-        for (const g of grupe.values()) {
-          ukupnoPrije += g.vrijednost;
-          const pct = popustZaKolicinu(g.kolicina);
-          const iznos = Math.round(g.vrijednost * (pct / 100) * 100) / 100;
-          popustUkupno += iznos;
-          if (pct > 0) {
-            popusti.push({
-              artikal: g.naziv,
-              kolicina: g.kolicina,
-              popust_procenat: pct,
-              popust_km: iznos,
-              popust_izgovor: cijenaRijecima(iznos),
-            });
-          }
-        }
-        const ukupno = Math.round((ukupnoPrije - popustUkupno) * 100) / 100;
+        // Računa se u products/pricing.ts (2–4: 5%, 5–9: 7%, 10+: 10%). Ništa drugo.
+        const obracun = obracunaj(
+          proizvodi.map((p) => ({ naziv: p.naziv, kolicina: p.kolicina, cijena: p.cijena, kljuc: kljuc(p.naziv) })),
+        );
+        const ukupnoPrije = obracun.ukupno_prije_popusta_km;
+        const popustUkupno = obracun.popust_ukupno_km;
+        const popusti = obracun.popusti.map((g) => ({
+          artikal: g.artikal,
+          kolicina: g.kolicina,
+          popust_procenat: g.popust_procenat,
+          popust_km: g.popust_km,
+          popust_izgovor: cijenaRijecima(g.popust_km),
+        }));
+        const ukupno = obracun.ukupno_km;
 
         const order = ctx.store.createOrder({
           callId: ctx.callId,
@@ -396,6 +407,67 @@ export async function executeTool(
           `Narudžba #${order.id}: ${ime} ${prezime}, ${telefon}, ${adresa}, ${proizvodi.length} proizvoda, ` +
             `popust ${popustUkupno} KM, ukupno ${ukupno} KM.`,
         );
+      }
+      break;
+    }
+
+    case 'izracunaj_ukupno': {
+      const rawItems = Array.isArray(args.proizvodi) ? args.proizvodi : [];
+      const stavke: Stavka[] = [];
+      for (const p of rawItems) {
+        const item = p as Record<string, unknown>;
+        const naziv = String(item?.naziv ?? '').trim();
+        if (!naziv) continue;
+        const kolicina = Math.max(1, Math.floor(Number(item?.kolicina ?? 1)) || 1);
+        let cijena = item?.cijena !== undefined && item.cijena !== null ? Number(item.cijena) : null;
+        const found = ctx.store.searchProducts({ query: naziv, limit: 1 })[0];
+        if ((cijena === null || !Number.isFinite(cijena)) && found) cijena = found.price ?? null;
+        stavke.push({
+          naziv: found?.title ?? naziv,
+          kolicina,
+          cijena: cijena !== null && Number.isFinite(cijena) ? cijena : null,
+          kljuc: found?.handle ?? naziv,
+        });
+      }
+
+      if (!stavke.length) {
+        result = { ok: false, poruka: 'Nema stavki za obračun. Pitaj kupca šta tačno želi i koliko komada.' };
+      } else {
+        const o = obracunaj(stavke);
+        result = {
+          ok: true,
+          stavke: stavke.map((s) => ({
+            naziv: s.naziv,
+            kolicina: s.kolicina,
+            cijena_kom: s.cijena,
+            cijena_kom_izgovor: cijenaRijecima(s.cijena),
+          })),
+          ukupno_prije_popusta_km: o.ukupno_prije_popusta_km,
+          ukupno_prije_popusta_izgovor: cijenaRijecima(o.ukupno_prije_popusta_km),
+          popusti: o.popusti.map((g) => ({
+            artikal: g.artikal,
+            kolicina: g.kolicina,
+            popust_procenat: g.popust_procenat,
+            popust_km: g.popust_km,
+            popust_izgovor: cijenaRijecima(g.popust_km),
+          })),
+          popust_ukupno_km: o.popust_ukupno_km,
+          popust_ukupno_izgovor: o.ima_popusta ? cijenaRijecima(o.popust_ukupno_km) : null,
+          ukupno_km: o.ukupno_km,
+          ukupno_izgovor: cijenaRijecima(o.ukupno_km),
+          // Privremeno pravilo vlasnika: dostava min 10 KM i po težini; tačan iznos — operater.
+          dostava: {
+            minimum_km: 10,
+            obracun: 'po težini pošiljke',
+            napomena:
+              'Trošak dostave nije uračunat u ovaj iznos. Dostava je minimalno deset maraka i obračunava se po težini pošiljke. ' +
+              'Za tačan iznos dostave najbolje je pitati operatera — reci to kupcu ljubazno.',
+            dostava_izgovor: 'minimalno deset maraka, po težini pošiljke',
+          },
+          poruka:
+            'Ovo je izračun — prenesi kupcu ukupan iznos i popust ako postoji, i napomeni dostavu ' +
+            '(minimalno deset maraka, po težini; tačan iznos potvrđuje operater). Ne mijenjaj brojeve.',
+        };
       }
       break;
     }

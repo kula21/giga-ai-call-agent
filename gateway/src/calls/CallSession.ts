@@ -357,6 +357,13 @@ export class CallSession extends EventEmitter {
         'POŠTANSKI BROJ. Ako kupac ne zna poštanski broj, traži NAZIV GRADA. Nikad ne traži dva podatka u istoj rečenici.',
       '- POPUST NA KOLIČINU (isti artikal, ista boja, iste dimenzije): 2-4 komada 5%, 5-9 komada 7%, ' +
         '10 i više 10%. Veći popust ne postoji — ne obećavaj ga. Iznos i uštedu uzmi iz alata za narudžbu.',
+      // Obračun: model NIKAD ne računa u glavi (16.12.2026 — pogrešno je sabrao i izostavio popust).
+      '- NIKADA ne računaj u glavi. Kad kupac pita "koliko ukupno", "ukupna cijena", "koliko košta sve" ' +
+        'ili "sa popustom", OBAVEZNO pozovi alat izracunaj_ukupno i prenesi NJEGOVE brojeve (ukupno_km, popust_ukupno_km). ' +
+        'Nikad ne sabiraj sam, ni ne oduzimaj popust po svojoj procjeni.',
+      '- DOSTAVA (privremeno): uvijek reci da je dostava MINIMALNO deset maraka i da se obračunava po težini pošiljke, ' +
+        'te da je za tačan iznos najbolje pitati operatera. Nikad ne reci da je dostava besplatna ' +
+        'i ne dodaj dostavu u ukupan iznos svojom procjenom.',
       '- ZA SVAKI PROIZVOD UVIJEK NAVEDI DOSTUPNOST: "dostupno" ili "trenutno nema na stanju". ' +
         'Ako alat vrati polja "dostupnih_varijanti"/"nedostupne_varijante", reci koje boje/dimenzije ima, a koje nema.',
       '- Kada kupac pita detalje proizvoda, navedi: dimenzije, boju, materijal i dostupnost — ono što alat vrati. ' +

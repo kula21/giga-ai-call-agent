@@ -548,6 +548,36 @@ Mjereno: `bash scripts/test-transcript.sh` → **6/6 tačno** (sa č, ć, š, ž
 
 Napomena: `gemini-3.5-flash-lite` odbija `thinkingConfig` (400 INVALID_ARGUMENT) — ne slati ga.
 
+**5f. Alat za obračun — model više ne računa u glavi (16.12.2026)**
+
+Simptom iz stvarnog poziva: AI je rekla „popust od 5% je uračunat" i onda navela **pogrešan**
+ukupan iznos (124 KM pa 119 KM, tačno je 118,50 KM). Uzrok: model je sabirao sam.
+
+Popravke:
+
+* nova logika `products/pricing.ts` (`obracunaj`, `popustZaKolicinu`) — jedno mjesto za obračun,
+  koriste ga i `izracunaj_ukupno` i `zapisi_narudzbu`
+* novi alat **`izracunaj_ukupno`** sa parametrima `proizvodi[{naziv, kolicina, cijena}]`, vraća
+  `ukupno_prije_popusta_km`, `popusti[]`, `popust_ukupno_km`, `ukupno_km` + izgovorne verzije + `dostava`
+* pravilo u promptu (verzija 11): kada kupac pita ukupnu cijenu — obavezno alat, nikad računanje u glavi
+* pravilo u bazi #14 dopunjeno istim zahtjevom
+
+Mjereno (`bash scripts/test-total.sh`, stvarni model + alati):
+
+```
+[alat] izracunaj_ukupno -> ukupno 118.5 KM (popust 5.5)
+AI: Vaša ukupna cijena je sto osamnaest maraka i pedeset feninga, sa popustom od pet maraka i pedeset feninga.
+✓ PROŠLO | alat za obračun: da | tačan iznos: da | pogrešan iznos: ne
+```
+
+**5g. Dostava — privremeno pravilo (16.12.2026)**
+
+Pravilo #15 (globalno, lako se isključi u dashboardu): dostava je **minimalno 10 KM** i obračunava se
+**po težini pošiljke**; za tačan iznos najbolje je pitati operatera. Nikad se ne kaže da je dostava
+besplatna i ne dodaje se u ukupan iznos procjenom modela. Alat `izracunaj_ukupno` vraća polje `dostava`
+sa istim tekstom. (Stvarna tabela po težini ostaje u `data/knowledge.json`: do 10 kg 10 KM, do 20 kg 12 KM,
+do 30 kg 15 KM, do 40 kg 25 KM, do 50 kg 30 KM.)
+
 **6. Ulazni put 8 kHz → 16 kHz (razumijevanje naziva)**
 
 Linearna interpolacija je ostavljala „slike" spektra iznad 8 kHz — model ih čuje kao

@@ -89,9 +89,27 @@ const RULES: SeedRule[] = [
       '2 do 4 komada — 5 posto, 5 do 9 komada — 7 posto, 10 ili više komada — 10 posto. ' +
       'Ništa preko toga ne postoji i ne smiješ obećati veći popust. ' +
       'Kada kupac naručuje više komada istog artikla, sam ponudi popust i reci tačan procenat. ' +
-      'Ukupan iznos i uštedu uvijek uzmi iz alata za narudžbu (polja popusti, popust_ukupno_izgovor, ukupno_izgovor) ' +
-      'i izgovori ih riječima. Popust se ne sabira sa drugim popustima.',
+      'Kada kupac pita UKUPNU CIJENU, prvo pozovi alat izračunaj_ukupno i prenesi njegove brojeve — nikad ne računaj ' +
+      'u glavi i nikad sam ne oduzimaj popust. Ukupan iznos i uštedu za narudžbu uzmi iz alata zapisi_narudzbu ' +
+      '(polja popusti, popust_ukupno_izgovor, ukupno_izgovor) i izgovori ih riječima. ' +
+      'Popust se ne sabira sa drugim popustima.',
     priority: 40,
+  },
+  {
+    title: 'Dostava — minimalno 10 KM, obračun po težini (privremeno)',
+    global: true,
+    triggers: '',
+    answer:
+      'Kada kupac pita za dostavu, reci ljubazno i kratko: dostava je minimalno deset maraka, a konačan iznos ' +
+      'dostave zavisi od težine pošiljke — što je pošiljka lakša, dostava je bliža tom minimumu od deset maraka. ' +
+      'Dodaj da je za tačan iznos dostave najbolje da se javi naš operater, jer se trošak obračunava po težini ' +
+      'konkretne pošiljke. ' +
+      'Nikada ne reci da je dostava besplatna. Nikada ne tvrdi tačan iznos dostave po komadu, osim minimuma od deset maraka. ' +
+      'Ako kupac pita "koliko ukupno sa dostavom", izračunaj proizvode alatom, a za dostavu reci: minimum deset maraka, ' +
+      'konačan iznos potvrđuje operater. ' +
+      'Primjer: "Dostava je minimalno deset maraka, a tačan iznos zavisi od težine pošiljke — najbolje da Vas naš ' +
+      'operater kontaktira i potvrdi trošak dostave."',
+    priority: 25,
   },
   {
     title: 'Zahvala na lijepim riječima',
