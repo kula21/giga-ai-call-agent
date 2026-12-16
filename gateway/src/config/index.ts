@@ -52,6 +52,8 @@ export interface GatewayConfig {
     geminiOutRate: number;
     chunkMs: number;
     halfDuplex: boolean;
+    recordCalls: boolean;
+    recordDir: string;
   };
   gemini: {
     apiKey: string;
@@ -108,12 +110,15 @@ export function loadConfig(): GatewayConfig {
       chunkMs: num('AUDIO_CHUNK_MS', 20),
       // Ako zvuk iz zvučnika ulazi u mikrofon (AI sama sebe prekida) → postavi na 1.
       halfDuplex: bool('AUDIO_HALF_DUPLEX', false),
+      // AUDIO_RECORD_CALLS=1 snima odlazni zvuk svakog poziva u .runtime/recordings
+      recordCalls: bool('AUDIO_RECORD_CALLS', false),
+      recordDir: str('AUDIO_RECORD_DIR', './.runtime/recordings'),
     },
     gemini: {
       apiKey: str('GEMINI_API_KEY'),
-      // 16.12.2026: gemini-3.1-flash-live-preview odgovara ~3x brže od 2.5 native audio
-      // (mjereno: 572-724 ms do prvog glasa vs 2656 ms) i podržava alate.
-      model: str('GEMINI_LIVE_MODEL', 'gemini-3.1-flash-live-preview'),
+      // 16.12.2026: 3.1-flash-live je brži (0.9 s vs 2.0 s), ali NE vraća transkript i slabije
+      // razumije bosanski — zato je default 2.5 native audio (tačnost prije brzine).
+      model: str('GEMINI_LIVE_MODEL', 'gemini-2.5-flash-native-audio-latest'),
       voice: str('GEMINI_VOICE', 'Aoede'),
       languageCode: str('GEMINI_LANGUAGE_CODE'),
       temperature: num('GEMINI_TEMPERATURE', 0.7),

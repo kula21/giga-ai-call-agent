@@ -11,6 +11,9 @@
  * Echo režim (bez Gemini ključa): 2 -> 3 bez modela (vrati isti audio).
  */
 import { EventEmitter } from 'node:events';
+import { createWriteStream, mkdirSync, openSync, writeSync, closeSync } from 'node:fs';
+import { join } from 'node:path';
+import { ulawWavHeader } from '../audio/wav.ts';
 import type { AriClient, AriChannel } from '../ari/client.ts';
 import type { GatewayConfig } from '../config/index.ts';
 import type { AssistantSettings } from '../config/defaults.ts';
@@ -96,6 +99,14 @@ export class CallSession extends EventEmitter {
   private lastUserSpeechEndAt = 0;
   /** Brojač za jednokratni log prvog ulaznog paketa. */
   private rtpInLogged = 0;
+  /** Snimanje odlaznog audija (kad je AUDIO_RECORD_CALLS=1). */
+  private recordOut?: ReturnType<typeof createWriteStream>;
+  private recordPath?: string;
+  private recordedBytes = 0;
+  /** Statistika tempiranja odlaznog audija. */
+  private paceTicks = 0;
+  private paceLateTicks = 0;
+  private paceMaxLateMs = 0;
   /** Broj frame-ova sa visokim nivoom dok AI govori (dijagnostika eha). */
   private echoTicks = 0;
   private transferRequested = false;
@@ -156,6 +167,7 @@ export class CallSession extends EventEmitter {
 
   // ----------------------------------------------------------------- start ---
   async start(): Promise<void> {
+    this.startRecording();
     const callerNumber = this.channel.caller?.number ?? null;
     this.store.createCall({
       id: this.id,
@@ -228,6 +240,12 @@ export class CallSession extends EventEmitter {
 
     const pump = (): void => {
       if (this.ended || !this.rtp) return;
+
+      // statistika tempiranja: kasni li slanje? (mreža/CPU mogu praviti "rupe")
+      const lateness = Date.now() - nextTick;
+      if (lateness > this.paceMaxLateMs) this.paceMaxLateMs = lateness;
+      if (lateness > tickMs) this.paceLateTicks++;
+      this.paceTicks++;
 
       // Ako smo zakasnili, pošalji onoliko frame-ova koliko treba (najviše 3), pa nastavi.
       let sent = 0;
@@ -372,10 +390,51 @@ export class CallSession extends EventEmitter {
     if (this.phase !== 'speaking') this.setPhase('speaking');
     const down = this.outResampler.process(pcm); // 24k -> 8k PCM16
     if (down.length) {
-      this.outQueue = Buffer.concat([this.outQueue, pcmBufferToUlaw(down)]);
+      const ulaw = pcmBufferToUlaw(down);
+      this.outQueue = Buffer.concat([this.outQueue, ulaw]);
+      if (this.recordOut) {
+        this.recordOut.write(ulaw);
+        this.recordedBytes += ulaw.length;
+      }
       this.trimQueue();
     }
     this.lastOutboundAt = Date.now();
+  }
+
+  /** Snimi odlazni audio (µ-law 8 kHz) u WAV — za mjerenje kvaliteta. */
+  private startRecording(): void {
+    if (!this.cfg.audio.recordCalls) return;
+    try {
+      const dir = this.cfg.audio.recordDir;
+      mkdirSync(dir, { recursive: true });
+      const path = join(dir, `${this.id}-out.wav`);
+      const stream = createWriteStream(path);
+      stream.write(Buffer.alloc(44));
+      this.recordPath = path;
+      this.recordOut = stream;
+      this.recordedBytes = 0;
+      log.info(`Poziv ${this.id}: snimam odlazni audio -> ${path}`);
+    } catch (e) {
+      log.warn(`Snimanje nije pocelo: ${(e as Error).message}`);
+    }
+  }
+
+  private finishRecording(): void {
+    const stream = this.recordOut;
+    if (!stream) return;
+    this.recordOut = undefined;
+    const total = this.recordedBytes;
+    stream.end(() => {
+      try {
+        const header = ulawWavHeader(total, this.cfg.audio.sipRate);
+        const fd = openSync(this.recordPath as string, 'r+');
+        writeSync(fd, header, 0, header.length, 0);
+        closeSync(fd);
+        log.info(`Poziv ${this.id}: snimka gotova (${(total / this.cfg.audio.sipRate).toFixed(1)} s) -> ${this.recordPath}`);
+      } catch {
+        /* ignore */
+      }
+    });
   }
 
   /**
@@ -512,6 +571,7 @@ export class CallSession extends EventEmitter {
   async stop(reason = 'normal'): Promise<void> {
     if (this.ended) return;
     this.ended = true;
+    this.finishRecording();
     this.setPhase('ended');
     if (this.paceTimer) clearInterval(this.paceTimer);
     this.flushTranscript();
@@ -558,6 +618,11 @@ export class CallSession extends EventEmitter {
 
     const rIn = this.rtp?.stats.packetsIn ?? 0;
     const rOut = this.rtp?.stats.packetsOut ?? 0;
+    const latePct = this.paceTicks ? Math.round((this.paceLateTicks / this.paceTicks) * 100) : 0;
+    log.info(
+      `Poziv ${this.id}: tempiranje izlaza — ${this.paceTicks} tikova, kasnih ${this.paceLateTicks} (${latePct}%), ` +
+        `najveće kašnjenje ${this.paceMaxLateMs} ms.`,
+    );
     log.info(
       `Poziv ${this.id} završen: ${(durationMs / 1000).toFixed(1)} s, ${this.turns} izmjena, ${this.toolCallCount} alata, ` +
         `RTP ulaz ${rIn} paketa (${((rIn * this.cfg.audio.chunkMs) / 1000).toFixed(1)} s), izlaz ${rOut} paketa.`,
