@@ -82,17 +82,13 @@ export function Sidebar() {
   return (
     <aside className="relative z-[3] hidden h-full w-[272px] shrink-0 flex-col border-r lg:flex border-line/[0.07] bg-ink-950/40 backdrop-blur-xl">
       {/* brend — centrirano u traci */}
-      <div className="flex flex-col items-center border-b border-line/[0.08] px-5 py-6 text-center">
+      <div className="flex flex-col items-center border-b border-line/[0.08] px-4 py-2.5 text-center">
         <BrandLogo className="h-[76px] w-auto max-w-[232px]" />
-        <div className="mt-4 flex w-full items-center gap-3">
-          <span className="h-px flex-1 bg-line/[0.12]" />
-          <GigaMark className="h-9 w-auto shrink-0 opacity-90" />
-          <span className="h-px flex-1 bg-line/[0.12]" />
-        </div>
+        <GigaMark className="mt-1 h-6 w-auto opacity-90" />
       </div>
 
       {/* navigacija */}
-      <nav className="mt-4 flex-1 space-y-0.5 px-2">
+      <nav className="mt-2 flex-1 space-y-0.5 px-2">
         {NAV.map((item, i) => {
           const active = item.href === '/' ? pathname === '/' : pathname.startsWith(item.href);
           return (
