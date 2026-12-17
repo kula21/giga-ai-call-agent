@@ -600,8 +600,9 @@ Za oštriji prikaz treba dati veći PNG (npr. 400–600 px širine) ili SVG.
 * **Mobilni layout**: sidebar (248 px) se prikazivao i na telefonu, pa je sadržaj ostajao na
   142 px širine. Sidebar je sada `hidden lg:flex`, a nova komponenta `MobileBar` daje logo +
   vodoravnu navigaciju na malim ekranima (< 1024 px). Sadržaj: `px-4 py-5` na telefonu.
-* **Logo**: `BrandLogo` (AI CALL AGENT) 78×52 px u sidebaru (prije 66×44), `GigaMark` (GIGA.ba)
-  36×24 px ispod njega. Sidebar 232 → 248 px.
+* **Logo** (konačno, izmjereno u browseru): `BrandLogo` (AI CALL AGENT) **114×76 px** u sidebaru
+  (put: 66×44 → 78×52 → 114×76), `GigaMark` (GIGA.ba) **54×36 px** ispod njega. Sidebar 232 → 272 px.
+  Na prijavi: logo 84×56 (naslovni 420×280), GIGA.ba znak 60×40. Mobilna traka: logo 72×48, znak 48×32.
 * Provjereno mjerenjem u pravom browseru (Chrome, `agent-browser`) na **390×844, 768×1024,
   1440×900 i 1920×1080**, na svih 7 ruta: nema vodoravnog prelivanja, nema praznih grid kolona,
   nema odsječenog sadržaja. Snimke: `.runtime/shots/`.

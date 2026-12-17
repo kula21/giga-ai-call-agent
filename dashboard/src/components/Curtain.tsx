@@ -93,7 +93,7 @@ export function Curtain() {
           >
             <div className="flex flex-col items-center gap-5">
               <BrandLogo className="h-12 w-auto max-w-[300px] drop-shadow-[0_0_40px_rgba(233,36,46,0.45)]" />
-              <GigaMark className="h-4 w-auto opacity-70" />
+              <GigaMark className="h-8 w-auto opacity-85" />
               <div className="h-[2px] w-40 overflow-hidden rounded-full bg-white/10">
                 <motion.div
                   className="h-full bg-brand-600"

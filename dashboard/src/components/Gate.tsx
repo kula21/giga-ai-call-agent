@@ -136,9 +136,9 @@ export function Gate({ children }: { children: React.ReactNode }) {
           {/* LIJEVA STRANA — brend */}
           <div className="relative hidden flex-col justify-between border-r border-line/10 p-12 lg:flex">
             <div className="relative flex items-center gap-3">
-              <BrandLogo className="h-8 w-auto max-w-[150px]" />
-              <span className="h-6 w-px bg-line/20" />
-              <GigaMark className="h-5 w-auto" />
+              <BrandLogo className="h-14 w-auto max-w-[240px]" />
+              <span className="h-11 w-px bg-line/20" />
+              <GigaMark className="h-10 w-auto" />
             </div>
 
             <div className="relative">
@@ -180,9 +180,9 @@ export function Gate({ children }: { children: React.ReactNode }) {
               className="mx-auto w-full max-w-[360px]"
             >
               <div className="mb-10 flex items-center gap-2.5 lg:hidden">
-                <BrandLogo className="h-8 w-auto max-w-[160px]" />
-                <span className="h-5 w-px bg-line/20" />
-                <GigaMark className="h-4 w-auto" />
+                <BrandLogo className="h-12 w-auto max-w-[215px]" />
+                <span className="h-8 w-px bg-line/20" />
+                <GigaMark className="h-8 w-auto" />
               </div>
 
               <div className="meta mb-3">pristup sistemu</div>
