@@ -592,6 +592,20 @@ Zvanični znak GIGA.ba zamijenio je prethodni „AI CALL AGENT" logo u dashboard
 Napomena: izvor je male rezolucije (130 px širine), pa se na velikim ekranima vidi blago mekše.
 Za oštriji prikaz treba dati veći PNG (npr. 400–600 px širine) ili SVG.
 
+**5i. Popravke dizajna 17.12.2026 (grid, mobilni, logo)**
+
+* **Pokvaren grid na Pregledu**: `xl:grid-cols-[1.55fr_0.95fr_0.9fr]` je tražio 3 kolone,
+  a stranica je imala 2 bloka → treća kolona (288 px) bila prazna, sadržaj stisnut u 496+304 px.
+  Sada `xl:grid-cols-[minmax(0,1.7fr)_minmax(0,1fr)]` → 700+404 px, bez prazne kolone.
+* **Mobilni layout**: sidebar (248 px) se prikazivao i na telefonu, pa je sadržaj ostajao na
+  142 px širine. Sidebar je sada `hidden lg:flex`, a nova komponenta `MobileBar` daje logo +
+  vodoravnu navigaciju na malim ekranima (< 1024 px). Sadržaj: `px-4 py-5` na telefonu.
+* **Logo**: `BrandLogo` (AI CALL AGENT) 78×52 px u sidebaru (prije 66×44), `GigaMark` (GIGA.ba)
+  36×24 px ispod njega. Sidebar 232 → 248 px.
+* Provjereno mjerenjem u pravom browseru (Chrome, `agent-browser`) na **390×844, 768×1024,
+  1440×900 i 1920×1080**, na svih 7 ruta: nema vodoravnog prelivanja, nema praznih grid kolona,
+  nema odsječenog sadržaja. Snimke: `.runtime/shots/`.
+
 **6. Ulazni put 8 kHz → 16 kHz (razumijevanje naziva)**
 
 Linearna interpolacija je ostavljala „slike" spektra iznad 8 kHz — model ih čuje kao

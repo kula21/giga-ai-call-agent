@@ -101,7 +101,7 @@ export default function LivePage() {
         />
       </div>
 
-      <div className="grid gap-5 xl:grid-cols-[1.55fr_0.95fr_0.9fr]">
+      <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,1.7fr)_minmax(0,1fr)]">
         <div className="space-y-5">
           <LivePanel initialCalls={status?.calls.active ?? []} />
 

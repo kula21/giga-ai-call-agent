@@ -2,6 +2,7 @@ import type { Metadata } from 'next';
 import { Inter, Instrument_Serif, JetBrains_Mono } from 'next/font/google';
 import './globals.css';
 import { Sidebar } from '@/components/Sidebar';
+import { MobileBar } from '@/components/MobileBar';
 import { ThemeProvider, themeInitScript } from '@/components/ThemeProvider';
 import { Curtain } from '@/components/Curtain';
 import { PageTransition } from '@/components/PageTransition';
@@ -40,7 +41,8 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
             <div className="relative z-[2] flex h-screen overflow-hidden">
               <Sidebar />
               <main id="scroll-area" className="scroll-thin relative flex-1 overflow-y-auto">
-                <div className="mx-auto max-w-[1560px] px-6 py-7 lg:px-10">
+                <MobileBar />
+                <div className="mx-auto max-w-[1560px] px-4 py-5 sm:px-6 lg:px-10 lg:py-7">
                   <PageTransition>{children}</PageTransition>
                 </div>
               </main>
