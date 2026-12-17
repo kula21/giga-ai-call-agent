@@ -139,10 +139,8 @@ export function Gate({ children }: { children: React.ReactNode }) {
               <div className="absolute -left-24 top-1/4 h-[520px] w-[520px] rounded-full bg-brand-600/20 blur-[120px]" />
             </div>
 
-            <div className="relative flex items-center gap-3">
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src="/giga-logo.jpg" alt="GIGA.ba" className="h-10 w-10 rounded-[3px] bg-white object-contain p-1" />
-              <div className="mono text-[10px] uppercase tracking-[0.3em] text-fg-faint">giga.ba</div>
+            <div className="relative flex items-center">
+              <BrandLogo className="h-9 w-auto" />
             </div>
 
             <div className="relative">
@@ -151,7 +149,7 @@ export function Gate({ children }: { children: React.ReactNode }) {
                 animate={{ opacity: 1, y: 0 }}
                 transition={{ duration: 0.7, ease: [0.22, 1, 0.36, 1] }}
               >
-                <BrandLogo className="h-auto w-[clamp(260px,32vw,420px)]" />
+                <BrandLogo className="h-auto w-[clamp(190px,22vw,300px)]" />
               </motion.div>
               <motion.p
                 initial={{ opacity: 0, y: 16 }}
@@ -184,8 +182,7 @@ export function Gate({ children }: { children: React.ReactNode }) {
               className="mx-auto w-full max-w-[360px]"
             >
               <div className="mb-10 lg:hidden">
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img src="/giga-logo.jpg" alt="GIGA.ba" className="h-10 w-auto rounded-[3px] bg-white p-1" />
+                <BrandLogo className="h-8 w-auto" />
               </div>
 
               <div className="meta mb-3">pristup sistemu</div>

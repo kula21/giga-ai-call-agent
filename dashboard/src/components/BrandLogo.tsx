@@ -1,22 +1,22 @@
 'use client';
 
 /**
- * Logo „AI CALL AGENT" — dvije verzije:
- *   tamna pozadina  -> /ai-call-agent-dark.png
- *   svijetla pozadina -> /ai-call-agent-light.png
+ * LOGO GIGA.ba — zvanični znak (crveno-crni), dvije verzije:
+ *   tamna pozadina    -> /brand/giga-logo-dark.png  (crna slova prebojena u bijelo)
+ *   svijetla pozadina -> /brand/giga-logo.png
  */
 
 import { useTheme } from './ThemeProvider';
 
 export function BrandLogo({
   className = 'h-10 w-auto',
-  alt = 'AI Call Agent',
+  alt = 'GIGA.ba',
 }: {
   className?: string;
   alt?: string;
 }) {
   const { theme } = useTheme();
-  const src = theme === 'light' ? '/ai-call-agent-light.png' : '/ai-call-agent-dark.png';
+  const src = theme === 'light' ? '/brand/giga-logo.png' : '/brand/giga-logo-dark.png';
 
   return (
     // eslint-disable-next-line @next/next/no-img-element

@@ -21,7 +21,7 @@ const mono = JetBrains_Mono({ subsets: ['latin', 'latin-ext'], variable: '--font
 export const metadata: Metadata = {
   title: 'AI Call Agent — GIGA.ba',
   description: 'Telefonska AI korisnička služba za Giga.ba — SIP, Gemini Live, katalog i narudžbe.',
-  icons: { icon: '/giga-logo.jpg' },
+  icons: { icon: '/brand/giga-logo.png' },
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {

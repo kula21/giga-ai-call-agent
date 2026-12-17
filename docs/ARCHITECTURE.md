@@ -578,6 +578,20 @@ besplatna i ne dodaje se u ukupan iznos procjenom modela. Alat `izracunaj_ukupno
 sa istim tekstom. (Stvarna tabela po težini ostaje u `data/knowledge.json`: do 10 kg 10 KM, do 20 kg 12 KM,
 do 30 kg 15 KM, do 40 kg 25 KM, do 50 kg 30 KM.)
 
+**5h. Logo GIGA.ba (17.12.2026)**
+
+Zvanični znak GIGA.ba zamijenio je prethodni „AI CALL AGENT" logo u dashboardu.
+
+* izvor: `Pasted-20261217-002300_preview_rev_1.png` (130×87, prozirna pozadina, crvena + crna)
+* `dashboard/public/brand/giga-logo.png` — za svijetlu temu (original)
+* `dashboard/public/brand/giga-logo-dark.png` — za tamnu temu (crni pikseli prebojeni u bijelo,
+  crvena ostaje; napravljeno skriptom, ne ručno)
+* `BrandLogo.tsx` bira verziju po temi; koristi se u `Sidebar`, `Gate` i `Curtain`
+* favicon: `/brand/giga-logo.png`
+
+Napomena: izvor je male rezolucije (130 px širine), pa se na velikim ekranima vidi blago mekše.
+Za oštriji prikaz treba dati veći PNG (npr. 400–600 px širine) ili SVG.
+
 **6. Ulazni put 8 kHz → 16 kHz (razumijevanje naziva)**
 
 Linearna interpolacija je ostavljala „slike" spektra iznad 8 kHz — model ih čuje kao

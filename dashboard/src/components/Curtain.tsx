@@ -1,5 +1,7 @@
 'use client';
 
+import { BrandLogo } from './BrandLogo';
+
 /**
  * ZAVJESA — dvije crne ploče koje se otvaraju VERTIKALNO (gornja gore, donja dolje).
  *
@@ -90,12 +92,7 @@ export function Curtain() {
             transition={{ duration: 0.5, ease: 'easeOut' }}
           >
             <div className="flex flex-col items-center gap-5">
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img
-                src="/giga-logo.jpg"
-                alt="GIGA.ba"
-                className="h-14 w-auto rounded-lg bg-white px-3 py-2 shadow-[0_0_60px_-10px_rgba(233,36,46,0.6)]"
-              />
+              <BrandLogo className="h-10 w-auto drop-shadow-[0_0_40px_rgba(233,36,46,0.45)]" />
               <div className="h-[2px] w-40 overflow-hidden rounded-full bg-white/10">
                 <motion.div
                   className="h-full bg-brand-600"

@@ -85,8 +85,6 @@ export function Sidebar() {
       <div className="border-b border-line/[0.08] px-5 py-4">
         <BrandLogo className="h-9 w-auto max-w-[170px]" />
         <div className="mt-2 flex items-center gap-1.5">
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src="/giga-logo.jpg" alt="GIGA.ba" className="h-4 w-4 rounded-[2px] bg-white object-contain" />
           <span className="mono text-[9px] uppercase tracking-[0.2em] text-fg-faint">giga.ba · podrška</span>
         </div>
       </div>
