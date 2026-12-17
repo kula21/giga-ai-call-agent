@@ -89,7 +89,7 @@ export function Sidebar() {
           <GigaMark className="h-9 w-auto shrink-0 opacity-90" />
           <span className="h-px flex-1 bg-line/[0.12]" />
         </div>
-        <span className="mono mt-2 text-[9px] uppercase tracking-[0.24em] text-fg-faint">korisnička podrška</span>
+        <span className="mono mt-2 text-[9px] uppercase tracking-[0.24em] text-fg-faint">AI sistem</span>
       </div>
 
       {/* navigacija */}
