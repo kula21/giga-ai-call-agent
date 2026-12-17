@@ -31,18 +31,21 @@ GitHub koristi samo kao skladište koda i rezervnu kopiju.
 
 ---
 
-## 1. Šta moraš ponijeti sa starog računara
+## 1. Šta putuje sa repoom, a šta ne
 
-Ove stvari **nisu u gitu** (namjerno, zbog sigurnosti), pa ih prenesi ručno (USB, Agent Drive,
-privatni cloud):
+**`.env` je od 17.12.2026. u privatnom repou** (`.gitignore` ima `!.env`), pa ga novi PC dobija
+sa `git clone` — nema USB-a ni šifrovanja.
 
-| Fajl / folder | Zašto je bitan |
-|---|---|
-| `.env` | Gemini ključ, ARI lozinka, Firebase, šifra dashboarda. **Bez njega sistem ne radi.** |
-| `data/giga-voice.db` | sve narudžbe, pozivi, transkripti i **tvoja pravila** |
-| `data/knowledge.json` | provjereni tekstovi o dostavi, reklamacijama, kontaktu |
-| `firebase-service-account.json` | samo ako je Firebase uključen (`FIREBASE_ENABLED=1`) |
-| `.runtime/recordings/` | snimke poziva, ako ih želiš zadržati |
+| Fajl | U gitu? | Napomena |
+|---|---|---|
+| `.env` | **da** | Gemini ključ, ARI lozinka, šifra dashboarda |
+| `data/knowledge.json` | da | tekstovi o dostavi, reklamacijama, kontaktu |
+| `data/giga-voice.db` | **ne** | baza: narudžbe, pozivi, pravila. Pravi se na novom PC-u (§5.4) ili prekopira ako želiš staru istoriju |
+| `firebase-service-account.json` | ne | samo ako je Firebase uključen (`FIREBASE_ENABLED=1`) |
+| `.runtime/recordings/` | ne | snimke poziva, ako ih želiš zadržati |
+
+> Zbog `.env` u repou: drži repo **privatan**, uključi **2FA** na GitHub nalogu, i povremeno
+> rotiraj Gemini ključ (novi se pravi u Google AI Studio za minut).
 
 > Napomena: katalog od 3706 proizvoda se ne prenosi — povlači se sa giga.ba jednom komandom
 > (`bash scripts/sync-catalog.sh`).
