@@ -1,16 +1,27 @@
 # =============================================================================
-# GIGA AI VOICE - pali sve (Asterisk + gateway) i otvara dashboard.
+# AI CALL AGENT - pali sve (Asterisk + gateway) i otvara dashboard.
 #   powershell -ExecutionPolicy Bypass -File scripts\start.ps1
+# Radi bez obzira gdje je projekat (C:, D:, E: ...) - putanje se racunaju same.
 # Fajl je namjerno cist ASCII (PowerShell 5.1).
 # =============================================================================
 
 $ErrorActionPreference = 'Continue'
 $root = Split-Path -Parent $PSScriptRoot
 Write-Host ""
-Write-Host "=== GIGA AI VOICE - pokretanje ===" -ForegroundColor Cyan
+Write-Host "=== AI CALL AGENT - pokretanje ===" -ForegroundColor Cyan
+
+# Windows putanja -> WSL putanja (E:\giga-ai-voice -> /mnt/e/giga-ai-voice)
+$wslRoot = ($root -replace '\\', '/')
+if ($wslRoot -match '^([A-Za-z]):/(.*)$') {
+    $wslRoot = "/mnt/" + $matches[1].ToLower() + "/" + $matches[2]
+} else {
+    Write-Host "GRESKA: ne mogu prepoznati putanju projekta: $root" -ForegroundColor Red
+    exit 1
+}
+Write-Host "      Projekat: $root  ->  $wslRoot" -ForegroundColor Gray
 
 Write-Host "[1/3] Asterisk + gateway (u WSL-u)..." -ForegroundColor Gray
-& wsl bash -lc "cd /mnt/e/giga-ai-voice && bash scripts/dev.sh" | Select-Object -Last 12
+& wsl bash -lc "cd '$wslRoot' && bash scripts/dev.sh" | Select-Object -Last 12
 
 Write-Host ""
 Write-Host "[2/3] Provjera gateway-a..." -ForegroundColor Gray
@@ -22,7 +33,7 @@ for ($i = 0; $i -lt 20; $i++) {
     } catch { Start-Sleep -Milliseconds 500 }
 }
 if ($ok) { Write-Host "      Gateway RADI (http://127.0.0.1:4001)" -ForegroundColor Green }
-else { Write-Host "      Gateway NE RADI - provjeri: wsl bash -lc 'tail -20 /mnt/e/giga-ai-voice/.runtime/gateway.log'" -ForegroundColor Red }
+else { Write-Host "      Gateway NE RADI - provjeri: wsl bash -lc 'tail -20 $wslRoot/.runtime/gateway.log'" -ForegroundColor Red }
 
 Write-Host ""
 Write-Host "[3/3] Dashboard..." -ForegroundColor Gray
@@ -37,17 +48,11 @@ if ($dash) {
     Start-Process "http://127.0.0.1:3007"
 } else {
     Write-Host "      Dashboard ne radi - pokrecem ga (produkcijski rezim)..." -ForegroundColor Yellow
-    Start-Process -FilePath "cmd.exe" -ArgumentList '/c cd /d E:\giga-ai-voice\dashboard && npm run serve > E:\giga-ai-voice\.runtime\dashboard.log 2>&1' -WindowStyle Hidden
+    $cmd = "cd /d `"$root\dashboard`" && npm run serve > `"$root\.runtime\dashboard.log`" 2>&1"
+    Start-Process -FilePath "cmd.exe" -ArgumentList "/c $cmd" -WindowStyle Hidden
     Start-Sleep -Seconds 8
     Start-Process "http://127.0.0.1:3007"
 }
 
 Write-Host ""
-Write-Host "=== Telefon (u browseru) ===" -ForegroundColor Cyan
-Write-Host "  Otvori Live test -> panel 'Telefon' -> upisi 600 -> Pozovi" -ForegroundColor Gray
-Write-Host "  Transport  : SIP preko WebSocketa (ws://127.0.0.1:8090/ws)"
-Write-Host ""
-Write-Host "  Test telefonije : 601" -ForegroundColor Gray
-Write-Host "  AI asistentica  : 600" -ForegroundColor Gray
-Write-Host "  Snimak          : 602" -ForegroundColor Gray
-Write-Host ""
+Write-Host "Gotovo. Sifra za panel: ona iz .env (DASHBOARD_PASSWORD), default 8730." -ForegroundColor Cyan

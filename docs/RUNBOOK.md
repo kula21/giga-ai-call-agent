@@ -1,12 +1,14 @@
 # GIGA AI VOICE — Runbook (Faza 1)
 
-Sve komande se izvršavaju u **WSL2 Ubuntu** terminalu, iz foldera projekta:
+Sve komande se izvršavaju u **WSL2 Ubuntu** terminalu, iz foldera projekta.
+
+Putanja zavisi od toga gdje je projekat: `E:\giga-ai-voice` -> `/mnt/e/giga-ai-voice`,
+`C:\giga-ai-voice` -> `/mnt/c/giga-ai-voice`.
 
 ```bash
-cd /mnt/e/giga-ai-voice
+cd /mnt/e/giga-ai-voice     # prilagodi slovu diska
+bash scripts/status.sh      # provjeri da si na pravom mjestu
 ```
-
-(Windows putanja: `E:\giga-ai-voice`)
 
 ---
 

@@ -9,7 +9,8 @@ $port = $listener.Client.LocalEndPoint.Port
 $listener.Client.ReceiveTimeout = 6000
 Write-Host "Windows slusa na UDP 127.0.0.1:$port" -ForegroundColor Cyan
 
-$pyScript = "/mnt/e/giga-ai-voice/.runtime/udp-send.py"
+$wslRoot = (& wsl wslpath -u (Split-Path -Parent $PSScriptRoot)).Trim()
+$pyScript = "$wslRoot/.runtime/udp-send.py"
 Start-Process -FilePath "wsl" -ArgumentList @("python3", $pyScript, "$port") -NoNewWindow -Wait
 
 $remote = New-Object System.Net.IPEndPoint([System.Net.IPAddress]::Any, 0)
