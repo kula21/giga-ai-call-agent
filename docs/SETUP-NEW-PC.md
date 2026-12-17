@@ -50,6 +50,43 @@ privatni cloud):
 **Nikad ne stavljaj `.env` ni `firebase-service-account.json` na GitHub.** `.gitignore` ih već
 izbacuje; provjeri prije prvog push-a.
 
+### 1.3 Prenos bez USB-a — tri načina (preporuka: B)
+
+**A) `.env` direktno u privatni repo** — radi, ali nije preporuka.
+Privatni repo nije sef: svako kome daš pristup vidi ključeve, a ako repo ikad postane javan
+(greška, promjena plana, hakovan nalog) ključ je javan. Git pamti sve zauvijek — čak i ako
+obrišeš fajl, ostaje u istoriji. Baza je još osjetljivija: sadrži imena, telefone i adrese kupaca.
+
+**B) Šifrovan paket u privatnom repou** — *preporučeno*.
+Jedan fajl, jedna lozinka, bez USB-a:
+
+```bash
+bash scripts/secrets-pack.sh
+# -> secrets/backup-2026-12-17-1200.tar.gz.enc   (~5,6 MB)
+git add secrets/*.enc
+git commit -m "Sifrovana kopija podesavanja"
+git push
+```
+
+Paket sadrži `.env` + `data/giga-voice.db` + `data/knowledge.json`, šifrovano **AES-256**
+(PBKDF2, 200 000 iteracija). Bez lozinke je beskoristan — provjereno: pogrešna lozinka se odbija.
+
+Na novom PC-u:
+
+```bash
+git clone <repo> giga-ai-voice && cd giga-ai-voice
+bash scripts/secrets-unpack.sh secrets/backup-2026-12-17-1200.tar.gz.enc
+```
+
+Postojeći fajlovi se ne prepisuju — pravi se kopija `.pre-vracanja-<datum>`.
+
+**C) Menadžer lozinki** (Bitwarden/1Password/KeePass) — sadržaj `.env` kao sigurnu bilješku,
+bazu posebno. Bez dodatnih alata, ali ručno kopiranje.
+
+> **Ako ipak staviš `.env` u repo:** uključi 2FA na GitHub nalogu, drži repo privatnim,
+> ne dodavaj saradnike, i **rotiraj Gemini ključ** povremeno (novi ključ u Google AI Studio
+> se pravi za 1 minutu). Rotacija je jedina prava zaštita ako nešto procuri.
+
 ---
 
 ## 2. Priprema novog Windows računara (30 minuta)
