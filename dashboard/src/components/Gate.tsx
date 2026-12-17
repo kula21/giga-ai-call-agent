@@ -11,7 +11,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import { GATEWAY_URL } from '@/lib/api';
 import { CURTAIN_SEEN_KEY } from './Curtain';
-import { BrandLogo } from './BrandLogo';
+import { BrandLogo, GigaMark } from './BrandLogo';
 
 const TOKEN_KEY = 'giga-auth-token';
 
@@ -135,12 +135,10 @@ export function Gate({ children }: { children: React.ReactNode }) {
         >
           {/* LIJEVA STRANA — brend */}
           <div className="relative hidden flex-col justify-between border-r border-line/10 p-12 lg:flex">
-            <div className="pointer-events-none absolute inset-0 opacity-[0.5]">
-              <div className="absolute -left-24 top-1/4 h-[520px] w-[520px] rounded-full bg-brand-600/20 blur-[120px]" />
-            </div>
-
-            <div className="relative flex items-center">
-              <BrandLogo className="h-9 w-auto" />
+            <div className="relative flex items-center gap-3">
+              <BrandLogo className="h-8 w-auto max-w-[150px]" />
+              <span className="h-6 w-px bg-line/20" />
+              <GigaMark className="h-5 w-auto" />
             </div>
 
             <div className="relative">
@@ -149,7 +147,7 @@ export function Gate({ children }: { children: React.ReactNode }) {
                 animate={{ opacity: 1, y: 0 }}
                 transition={{ duration: 0.7, ease: [0.22, 1, 0.36, 1] }}
               >
-                <BrandLogo className="h-auto w-[clamp(190px,22vw,300px)]" />
+                <BrandLogo className="h-auto w-[clamp(260px,32vw,420px)]" />
               </motion.div>
               <motion.p
                 initial={{ opacity: 0, y: 16 }}
@@ -181,8 +179,10 @@ export function Gate({ children }: { children: React.ReactNode }) {
               transition={{ duration: 0.42 }}
               className="mx-auto w-full max-w-[360px]"
             >
-              <div className="mb-10 lg:hidden">
-                <BrandLogo className="h-8 w-auto" />
+              <div className="mb-10 flex items-center gap-2.5 lg:hidden">
+                <BrandLogo className="h-8 w-auto max-w-[160px]" />
+                <span className="h-5 w-px bg-line/20" />
+                <GigaMark className="h-4 w-auto" />
               </div>
 
               <div className="meta mb-3">pristup sistemu</div>

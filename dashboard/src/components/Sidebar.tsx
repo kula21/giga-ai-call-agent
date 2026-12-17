@@ -7,7 +7,7 @@ import { useEffect, useState } from 'react';
 import { useTheme } from './ThemeProvider';
 import { playCurtain } from './Curtain';
 import { api } from '@/lib/api';
-import { BrandLogo } from './BrandLogo';
+import { BrandLogo, GigaMark } from './BrandLogo';
 
 const NAV = [
   { href: '/', label: 'Live test', icon: 'M12 18.25a6.25 6.25 0 0 0 6.25-6.25V5.5a6.25 6.25 0 1 0-12.5 0V12A6.25 6.25 0 0 0 12 18.25Zm0 0V21m-4.5 0h9' },
@@ -85,7 +85,8 @@ export function Sidebar() {
       <div className="border-b border-line/[0.08] px-5 py-4">
         <BrandLogo className="h-9 w-auto max-w-[170px]" />
         <div className="mt-2 flex items-center gap-1.5">
-          <span className="mono text-[9px] uppercase tracking-[0.2em] text-fg-faint">giga.ba · podrška</span>
+          <GigaMark className="h-3.5 w-auto opacity-80" />
+          <span className="mono text-[9px] uppercase tracking-[0.2em] text-fg-faint">podrška</span>
         </div>
       </div>
 

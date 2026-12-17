@@ -190,15 +190,6 @@ body {
 }
 
 /* svjetla traka koja prati kursor */
-.spotlight {
-  position: fixed;
-  inset: 0;
-  z-index: 0;
-  pointer-events: none;
-  background: radial-gradient(560px circle at var(--mx, 50%) var(--my, 0%), var(--spot), transparent 70%);
-  transition: background 0.15s linear;
-}
-
 /* vertikalni "ticker" tekst u sidebaru */
 .ticker text {
   font-family: var(--font-mono), monospace;

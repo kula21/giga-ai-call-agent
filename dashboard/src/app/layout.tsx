@@ -6,7 +6,6 @@ import { ThemeProvider, themeInitScript } from '@/components/ThemeProvider';
 import { Curtain } from '@/components/Curtain';
 import { PageTransition } from '@/components/PageTransition';
 import { Gate } from '@/components/Gate';
-import { SmoothScroll, Spotlight } from '@/components/Chrome';
 
 const inter = Inter({ subsets: ['latin', 'latin-ext'], variable: '--font-sans', display: 'swap' });
 const display = Instrument_Serif({
@@ -38,7 +37,6 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         <ThemeProvider>
           <Gate>
             <Curtain />
-            <Spotlight />
             <div className="relative z-[2] flex h-screen overflow-hidden">
               <Sidebar />
               <main id="scroll-area" className="scroll-thin relative flex-1 overflow-y-auto">
@@ -47,7 +45,6 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
                 </div>
               </main>
             </div>
-            <SmoothScroll targetId="scroll-area" />
           </Gate>
         </ThemeProvider>
       </body>
