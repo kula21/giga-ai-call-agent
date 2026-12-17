@@ -95,7 +95,7 @@ export default function ConfigPage() {
     <div className="space-y-5">
       <header className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <PageHeader tag="06 · sistem" title="AI konfiguracija" />
+          <PageHeader tag="sistem" title="AI konfiguracija" />
           <p className="mt-1 text-sm text-slate-500">Identitet, pozdrav, jezik, glas i system prompt asistentice.</p>
         </div>
         <div className="flex items-center gap-2">

@@ -48,7 +48,7 @@ export default function CallsPage() {
   return (
     <div className="space-y-5">
       <header>
-        <PageHeader tag="02 · arhiva" title="Historija poziva" />
+        <PageHeader tag="arhiva" title="Historija poziva" />
         <p className="mt-1 text-sm text-slate-500">Testni pozivi, trajanje i transkripti (lokalna baza).</p>
       </header>
 

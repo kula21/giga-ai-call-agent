@@ -610,6 +610,23 @@ Za oštriji prikaz treba dati veći PNG (npr. 400–600 px širine) ili SVG.
   1440×900 i 1920×1080**, na svih 7 ruta: nema vodoravnog prelivanja, nema praznih grid kolona,
   nema odsječenog sadržaja. Snimke: `.runtime/shots/`.
 
+**5j. Sređivanje tabova, zaglavlja i mreža (17.12.2026)**
+
+* **Dupli padding**: `/orders` i `/rules` su imali `space-y-6 p-8` povrh layoutovih `px-10 py-7`
+  → sadržaj je bio uvučen ~32 px u odnosu na ostale strane. Sada svi koriste `space-y-5`.
+* **Tabovi**: prije su stajali sami iznad naslova, kao „pilula koja lebdi" (rounded-xl + backdrop-blur
+  + obojeni badge). Sada su **segmentni prekidač u redu sa naslovom** (desno): `rounded-lg`,
+  jedina aktivna površina, broj umjesto badge-a (`mono tabular-nums`), klizni indikator 180 ms,
+  `role="tablist"`. Footer/`backdrop-blur` uklonjen.
+* **Zaglavlje strane**: uklonjeni numerički prefiksi („03 · prodaja" → „prodaja"); `items-end` →
+  `items-start` da se tabovi poravnaju sa naslovom, ne sa dnom bloka.
+* **Dugme „Osvježi sa giga.ba"** premješteno iz posebnog reda (bilo je samo desno poravnato, sa
+  prazninom lijevo) u zaglavlje, uz tabove.
+* **Brend u sidebaru**: umjesto dva logotipa jedan pod drugim — **jedan red**:
+  AI CALL AGENT (44 px) | tanka linija | GIGA.ba znak (24 px).
+* Provjereno mjerenjem na 1440×900 i 390×844, svih 6 ruta: nema praznih grid kolona, nema
+  prelivanja, tabovi poravnati sa naslovom.
+
 **6. Ulazni put 8 kHz → 16 kHz (razumijevanje naziva)**
 
 Linearna interpolacija je ostavljala „slike" spektra iznad 8 kHz — model ih čuje kao

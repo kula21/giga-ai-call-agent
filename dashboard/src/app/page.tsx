@@ -52,7 +52,7 @@ export default function LivePage() {
     <div className="space-y-5">
       <header className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <PageHeader tag="01 · live" title="Live voice test" />
+          <PageHeader tag="live" title="Live voice test" />
           <p className="mt-1 text-sm text-slate-500">
             Lokalni SIP poziv na ekstenziju <span className="font-mono text-accent">600</span> — Asterisk 22 u WSL2,
             Gemini Live za glas.

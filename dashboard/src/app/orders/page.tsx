@@ -53,18 +53,19 @@ export default function OrdersPage() {
   };
 
   return (
-    <div className="space-y-6 p-8">
-      <TabBar
-        tabs={[
-          { href: '/products', label: 'Baza proizvoda' },
-          { href: '/orders', label: 'Narudžbe', badge: stats?.novo },
-        ]}
-      />
-
+    <div className="space-y-5">
       <PageHeader
-        tag="03 · prodaja"
+        tag="prodaja"
         title="Narudžbe telefonom"
-        subtitle="Sve što kupac naruči u pozivu — ime, prezime, telefon i proizvodi — zapisuje se ovdje automatski."
+        subtitle="Sve što kupac naruči u pozivu zapisuje se ovdje automatski."
+        right={
+          <TabBar
+            tabs={[
+              { href: '/products', label: 'Katalog' },
+              { href: '/orders', label: 'Narudžbe', badge: stats?.novo },
+            ]}
+          />
+        }
       />
 
       {stats && (

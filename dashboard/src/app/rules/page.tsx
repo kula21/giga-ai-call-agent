@@ -95,9 +95,9 @@ export default function RulesPage() {
   };
 
   return (
-    <div className="space-y-6 p-8">
+    <div className="space-y-5">
       <div>
-        <PageHeader tag="04 · ponašanje" title="Pravila za AI" />
+        <PageHeader tag="ponašanje" title="Pravila za AI" />
         <p className="mt-1 text-[13px] text-slate-400">
           Napišite kako se asistentica ponaša u određenim situacijama. Pravila imaju prednost nad njenim opštim
           uputstvima i važe za svaki novi poziv.

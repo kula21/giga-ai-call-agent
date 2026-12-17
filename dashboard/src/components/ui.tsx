@@ -141,10 +141,10 @@ export function PageHeader({
   right?: ReactNode;
 }) {
   return (
-    <header className="flex flex-wrap items-end justify-between gap-4">
+    <header className="flex flex-wrap items-start justify-between gap-4">
       <div>
         <div className="flex items-baseline gap-3">
-          {tag && <span className="meta">{tag}</span>}
+          {tag && <span className="mono text-[10px] uppercase tracking-[0.22em] text-fg-faint">{tag}</span>}
           <motion.h1
             initial={{ opacity: 0, y: 12 }}
             animate={{ opacity: 1, y: 0 }}

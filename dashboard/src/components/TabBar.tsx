@@ -1,7 +1,13 @@
 'use client';
 
 /**
- * TABOVI — aktivni tab ima crveni "pilul" koji klizne na novo mjesto (layoutId).
+ * TABOVI — segmentni prekidač, ne "pilula koja lebdi".
+ *
+ * Pravila (vidi docs/FRONTEND-2026.md):
+ *   • sjedi u redu sa naslovom strane (desno), da ne visi sam iznad sadržaja
+ *   • bez blur-a, bez sjena — samo tanka linija i jedna aktivna površina
+ *   • broj je tih: mono, mala veličina, bez obojenog "badge" balona
+ *   • aktivni indikator klizne (jedina animacija, 180 ms)
  */
 
 import Link from 'next/link';
@@ -18,32 +24,33 @@ export function TabBar({ tabs }: { tabs: TabDef[] }) {
   const pathname = usePathname();
 
   return (
-    <div className="inline-flex items-center gap-1 rounded-xl border border-line/10 bg-ink-900/40 p-1 backdrop-blur">
+    <div
+      role="tablist"
+      className="inline-flex items-center gap-0.5 rounded-lg border border-line/[0.10] bg-ink-900/60 p-1"
+    >
       {tabs.map((tab) => {
         const active = pathname === tab.href || pathname.startsWith(`${tab.href}/`);
         return (
           <Link
             key={tab.href}
             href={tab.href}
-            className={`relative rounded-xl px-4 py-2 text-[13px] font-medium transition-colors duration-200 ${
+            role="tab"
+            aria-selected={active}
+            className={`relative rounded-[5px] px-3 py-1.5 text-[12.5px] font-medium transition-colors duration-150 ${
               active ? 'text-fg' : 'text-fg-muted hover:text-fg'
             }`}
           >
             {active && (
               <motion.span
-                layoutId="tab-pill"
-                className="absolute inset-0 rounded-lg bg-ink-800 ring-1 ring-inset ring-line/10"
-                transition={{ type: 'spring', stiffness: 380, damping: 32 }}
+                layoutId="tab-active"
+                className="absolute inset-0 rounded-[5px] bg-ink-800 ring-1 ring-inset ring-line/[0.12]"
+                transition={{ duration: 0.18, ease: [0.22, 1, 0.36, 1] }}
               />
             )}
-            <span className="relative z-10 flex items-center gap-2">
+            <span className="relative z-10 flex items-baseline gap-1.5">
               {tab.label}
               {typeof tab.badge === 'number' && tab.badge > 0 && (
-                <span
-                  className={`rounded-full px-1.5 py-0.5 text-[10px] font-semibold ${
-                    active ? 'bg-brand-600/15 text-brand-500' : 'bg-line/10 text-fg-faint'
-                  }`}
-                >
+                <span className={`mono text-[10.5px] tabular-nums ${active ? 'text-brand-500' : 'text-fg-faint'}`}>
                   {tab.badge}
                 </span>
               )}

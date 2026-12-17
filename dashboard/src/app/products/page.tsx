@@ -68,16 +68,24 @@ export default function ProductsPage() {
   return (
     <div className="space-y-5">
       <PageHeader
-        tag="05 · katalog"
+        tag="katalog"
         title="Baza proizvoda"
-        subtitle="Isključivo javna ponuda sa giga.ba/products.json. AI odgovara samo iz ovih podataka."
+        subtitle="Isključivo javna ponuda sa giga.ba. AI odgovara samo iz ovih podataka."
+        right={
+          <div className="flex flex-wrap items-center gap-2">
+            <TabBar
+              tabs={[
+                { href: '/products', label: 'Katalog' },
+                { href: '/orders', label: 'Narudžbe' },
+              ]}
+            />
+            <button className="btn-primary" onClick={sync} disabled={syncing}>
+              {syncing ? <Spinner /> : null}
+              Osvježi sa giga.ba
+            </button>
+          </div>
+        }
       />
-      <div className="flex justify-end">
-        <button className="btn-primary" onClick={sync} disabled={syncing}>
-          {syncing ? <Spinner /> : null}
-          Osvježi sa giga.ba
-        </button>
-      </div>
 
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <Stat label="Proizvoda u bazi" value={stats?.products ?? 0} />
