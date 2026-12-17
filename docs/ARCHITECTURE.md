@@ -603,6 +603,9 @@ Za oštriji prikaz treba dati veći PNG (npr. 400–600 px širine) ili SVG.
 * **Logo** (konačno, izmjereno u browseru): `BrandLogo` (AI CALL AGENT) **114×76 px** u sidebaru
   (put: 66×44 → 78×52 → 114×76), `GigaMark` (GIGA.ba) **54×36 px** ispod njega. Sidebar 232 → 272 px.
   Na prijavi: logo 84×56 (naslovni 420×280), GIGA.ba znak 60×40. Mobilna traka: logo 72×48, znak 48×32.
+  Brend blok je **centriran**: oba logotipa su na sredini trake (izmjereno odstupanje 0,5 px od centra),
+  između njih tanka linija, ispod natpis `korisnička podrška`. Mobilna traka centrira par logo + znak
+  kao cjelinu (grupa centrirana na sredinu ekrana).
 * Provjereno mjerenjem u pravom browseru (Chrome, `agent-browser`) na **390×844, 768×1024,
   1440×900 i 1920×1080**, na svih 7 ruta: nema vodoravnog prelivanja, nema praznih grid kolona,
   nema odsječenog sadržaja. Snimke: `.runtime/shots/`.

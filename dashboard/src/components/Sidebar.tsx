@@ -81,13 +81,15 @@ export function Sidebar() {
 
   return (
     <aside className="relative z-[3] hidden h-full w-[272px] shrink-0 flex-col border-r lg:flex border-line/[0.07] bg-ink-950/40 backdrop-blur-xl">
-      {/* brend */}
-      <div className="border-b border-line/[0.08] px-5 py-5">
+      {/* brend — centrirano u traci */}
+      <div className="flex flex-col items-center border-b border-line/[0.08] px-5 py-6 text-center">
         <BrandLogo className="h-[76px] w-auto max-w-[232px]" />
-        <div className="mt-2 flex items-center gap-1.5">
-          <GigaMark className="h-9 w-auto opacity-90" />
-          <span className="mono text-[9px] uppercase tracking-[0.2em] text-fg-faint">podrška</span>
+        <div className="mt-3 flex w-full items-center gap-3">
+          <span className="h-px flex-1 bg-line/[0.12]" />
+          <GigaMark className="h-9 w-auto shrink-0 opacity-90" />
+          <span className="h-px flex-1 bg-line/[0.12]" />
         </div>
+        <span className="mono mt-2 text-[9px] uppercase tracking-[0.24em] text-fg-faint">korisnička podrška</span>
       </div>
 
       {/* navigacija */}

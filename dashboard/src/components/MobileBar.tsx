@@ -24,8 +24,9 @@ export function MobileBar() {
 
   return (
     <div className="lg:hidden">
-      <div className="flex items-center justify-between border-b border-line/[0.08] px-4 pb-2.5 pt-3">
+      <div className="flex items-center justify-center gap-3 border-b border-line/[0.08] px-4 pb-2.5 pt-3">
         <BrandLogo className="h-12 w-auto max-w-[210px]" />
+        <span className="h-8 w-px bg-line/[0.14]" />
         <GigaMark className="h-8 w-auto opacity-90" />
       </div>
       <nav className="scroll-thin flex gap-1 overflow-x-auto px-3 py-2">
