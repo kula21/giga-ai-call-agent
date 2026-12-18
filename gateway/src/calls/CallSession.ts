@@ -646,6 +646,14 @@ export class CallSession extends EventEmitter {
       this.emit('tool', { name: call.name, args: call.args });
     }
 
+    // Audio koji je model pripremio PRIJE rezultata alata više nije tačan
+    // (npr. pitao je podatak koji je kupac već dao). Odbacujemo ga da se ne
+    // čuje odgovor „jedan korak iza" — čest simptom „zaboravila je gdje smo stali".
+    if (this.outQueue.length > 0) {
+      log.info(`Poziv ${this.id}: brišem ${this.outQueue.length} B zastarjelog audija prije odgovora alata.`);
+      this.outQueue = Buffer.alloc(0);
+      this.suppressOutUntil = Date.now() + 150;
+    }
     this.gemini.sendToolResponse(responses);
     this.emit('update', this.snapshot());
   }

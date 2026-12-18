@@ -13,7 +13,7 @@ import { formatPrice } from '../products/gigaCatalog.ts';
 import { logger } from '../util/logger.ts';
 import { cijenaRijecima, dimenzijeRijecima } from '../util/brojevi.ts';
 import { obracunaj, type Stavka } from '../products/pricing.ts';
-import { filtriraj, istaPorodica, ocjena } from '../products/relevance.ts';
+import { filtriraj, istaPorodica, normalizuj, ocjena } from '../products/relevance.ts';
 
 interface VariantInfo {
   naziv: string;
@@ -110,6 +110,103 @@ function nadjiBoje(...tekstovi: (string | null | undefined)[]): string[] {
 }
 
 const log = logger('tools');
+
+/** Brojevi kako se izgovaraju u razgovoru. */
+const KOLICINE: Record<string, number> = {
+  jedan: 1, jednu: 1, jedna: 1, jedno: 1, 1: 1,
+  dva: 2, dvije: 2, dve: 2, dvaju: 2, 2: 2,
+  tri: 3, troje: 3, 3: 3,
+  cetiri: 4, cetri: 4, 4: 4,
+  pet: 5, 5: 5,
+  sest: 6, 6: 6,
+  sedam: 7, 7: 7,
+  osam: 8, 8: 8,
+  devet: 9, 9: 9,
+  deset: 10, 10: 10,
+};
+
+/**
+ * OBRAČUN IZ KUPČEVE REČENICE — server pronalazi „dvije SPECTRA" i slično.
+ *
+ * Zašto: model je znao preskočiti alat za obračun kad kupac u istoj rečenici
+ * traži i artikle i ukupno. Tada je ili ćutao ili pogrešno sabirao. Ovako tačan
+ * iznos postoji i prije nego što model odluči šta će pozvati.
+ */
+function obracunajIzRecenice(
+  recenica: string,
+  rows: Array<{ title: string; price: number | null; handle: string }>,
+): { ukupno_km: number; popust_ukupno_km: number; stavke: string[] } | null {
+  if (!recenica.trim() || rows.length === 0) return null;
+  const rijeci = recenica
+    .toLowerCase()
+    .replace(/[^a-z0-9čćžšđ\s]/g, ' ')
+    .split(/\s+/)
+    .filter(Boolean);
+
+  const stavke: Stavka[] = [];
+  for (let i = 0; i < rijeci.length; i++) {
+    const kol = KOLICINE[rijeci[i]!];
+    if (kol === undefined) continue;
+    // Uzmi samo prve 2 riječi poslije broja: tako „dvije SPECTRA" pogađa ormarić,
+    // a „tri ladice" (detalj, ne količina) ne uhvati pogrešan artikal.
+    const opis = rijeci.slice(i + 1, i + 3).join(' ');
+    if (!opis) continue;
+    let najbolji: { r: (typeof rows)[number]; score: number } | null = null;
+    // Prvo 2 riječi (tačnije), pa 3 ako ništa ne prođe („nocne" vs „nocni").
+    for (const sirina of [3, 4]) {
+      const opis2 = rijeci.slice(i + 1, i + sirina).join(' ');
+      for (const r of rows) {
+        const o = ocjena(opis2, r.title, null);
+        if (o.matched.length > 0 && (!najbolji || o.score > najbolji.score)) {
+          najbolji = { r, score: o.score };
+        }
+      }
+      if (najbolji) break;
+    }
+    if (!najbolji || (najbolji.r.price ?? null) === null) continue;
+    if (stavke.some((s) => s.kljuc === najbolji!.r.handle)) continue;
+    stavke.push({
+      naziv: najbolji.r.title,
+      kolicina: Math.max(1, kol),
+      cijena: najbolji.r.price,
+      kljuc: najbolji.r.handle,
+    });
+  }
+  if (stavke.length === 0) return null;
+  const o = obracunaj(stavke);
+  return {
+    ukupno_km: o.ukupno_km,
+    popust_ukupno_km: o.popust_ukupno_km,
+    stavke: stavke.map((s) => `${s.kolicina} x ${s.naziv}`),
+  };
+}
+
+/**
+ * IZVUCI SPECIFIKACIJE iz opisa proizvoda.
+ *
+ * Zašto: kupac pita „koje su dimenzije, dubina, širina, visina" i „koji materijal",
+ * a odgovor je često samo u tekstu opisa („Dimenzije: 32x48 cm, Materijal: MDF").
+ * Ovako model dobije strukturirane podatke umjesto da ih traži u rečenici.
+ */
+function izvuciSpecifikacije(opis: string, naslov: string): Record<string, string> {
+  const tekst = `${naslov}\n${opis}`;
+  const out: Record<string, string> = {};
+  const uzorci: Array<{ kljuc: string; re: RegExp }> = [
+    { kljuc: 'dimenzije', re: /dimenzij[ea]\s*[:\-–]?\s*([0-9.,x×*\s]{3,30}(?:cm|mm|m)?)/i },
+    { kljuc: 'sirina', re: /(?:širina|sirina)\s*[:\-–]?\s*([0-9.,]+\s*(?:cm|mm|m)?)/i },
+    { kljuc: 'visina', re: /visina\s*[:\-–]?\s*([0-9.,]+\s*(?:cm|mm|m)?)/i },
+    { kljuc: 'dubina', re: /dubin[ae]\s*[:\-–]?\s*([0-9.,]+\s*(?:cm|mm|m)?)/i },
+    { kljuc: 'materijal', re: /materijal\s*[:\-–]?\s*([A-Za-zČĆŽŠĐčćžšđ0-9 \-]{2,28})/i },
+    { kljuc: 'tezina', re: /(?:težina|tezina|masa)\s*[:\-–]?\s*([0-9.,]+\s*(?:kg|g)?)/i },
+    { kljuc: 'boja', re: /boja\s*[:\-–]?\s*([A-Za-zČĆŽŠĐčćžšđ ]{5,22})/i },
+    { kljuc: 'nosivost', re: /nosivost\s*[:\-–]?\s*([0-9.,]+\s*(?:kg)?)/i },
+  ];
+  for (const { kljuc, re } of uzorci) {
+    const m = tekst.match(re);
+    if (m?.[1]) out[kljuc] = m[1].trim().replace(/\s+/g, ' ').slice(0, 60);
+  }
+  return out;
+}
 
 export interface ToolContext {
   store: Store;
@@ -571,6 +668,14 @@ export async function executeTool(
        * opisno govori („neki sto, dva okrugla, za dnevni boravak"). Zato se ovdje
        * skupljaju kandidati po pojedinim riječima, a rangira ih provjera relevantnosti.
        */
+      /** Riječi upita bez kratkih riječi — za prijavu nepotvrđenih detalja. */
+      const tokeniUpita = (q: string): string[] =>
+        q
+          .toLowerCase()
+          .replace(/[^a-z0-9čćžšđ\s]/g, ' ')
+          .split(/\s+/)
+          .filter((t) => t.length >= 3);
+
       /** Prepoznaj namjeru „koliko ukupno" iz kupčeve rečenice. */
       const zelisUkupno = (): boolean =>
         /\b(ukupno|sve skupa|sve ukupno|ukupna cijena|ukupnu cijenu|sa popustom|s popustom|koliko (me |mi )?(sve )?(ko|koš|kos)ta sve|koliko sve)\b/i.test(
@@ -578,12 +683,15 @@ export async function executeTool(
         );
 
       const poRijeci = (): typeof rows => {
-        const rijeci = query
+        const sirove = query
           .toLowerCase()
           .replace(/[^a-z0-9čćžšđ\s]/g, ' ')
           .split(/\s+/)
           .filter((t) => t.length >= 3)
           .slice(0, 6);
+        // Traži i po izvornoj i po normalizovanoj riječi: „fioke" -> „ladica",
+        // „tri" -> „3". Bez toga se promaši tačan artikal (AURA LADIČAR 3 LADICE).
+        const rijeci = [...new Set([...sirove, ...sirove.map(normalizuj)])];
         const mapa = new Map<string, (typeof rows)[number]>();
         for (const r of rijeci) {
           for (const row of ctx.store.searchProducts({ ...params, query: r, limit: 8 })) {
@@ -593,44 +701,50 @@ export async function executeTool(
         return [...mapa.values()];
       };
 
-      if (rows.length === 0 && query) {
-        rows = poRijeci();
-        opusteno = rows.length > 0;
-        if (opusteno) log.info(`Pretraga "${query}": opušteno po riječima, ${rows.length} kandidata.`);
-      }
-
-      // Ako tačna pretraga ne nađe ništa, probaj fuzzy (govor se često pogrešno prepozna:
-      // "pulsar" -> "pull star").
-      if (rows.length === 0 && query) {
-        rows = ctx.store.fuzzySearch(query, params.limit);
-        fuzzyUsed = rows.length > 0;
-        if (fuzzyUsed) log.info(`Fuzzy pretraga za "${query}" našla ${rows.length} proizvoda.`);
-      }
-
       // --- TVRDA PROVJERA RELEVANTNOSTI --------------------------------
       // Red koji ne odgovara upitu odbacuje se PRIJE nego ga model vidi, pa model
-      // ne može progovoriti o pogrešnom artiklu („traka za trčanje Pulsar ormarić",
-      // stvarni kvar 18.12.2026).
+      // ne može progovoriti o pogrešnom artiklu („traka za trčanje Pulsar ormarić").
       let odbaceno = 0;
       let sigurnost: 'visoka' | 'srednja' | 'niska' = 'visoka';
       let nedostaje: string[] = [];
-      if (rows.length > 0 && query) {
-        // Kod fuzzy pretrage dozvoljavamo približno poklapanje (pogrešno prepoznat govor).
+
+      const primijeniFilter = (): void => {
+        if (rows.length === 0 || !query) return;
         const f = filtriraj(query, rows, { priblizno: fuzzyUsed });
         rows = f.rows;
-        odbaceno = f.odbaceno;
+        odbaceno += f.odbaceno;
         sigurnost = f.sigurnost;
         nedostaje = f.nedostaje;
-        // Druga brana: pogrešna VRSTA artikla (traka ≠ ormarić).
         const por = istaPorodica(query, rows);
         rows = por.rows;
         odbaceno += por.odbaceno;
         if (por.odbaceno > 0) {
           log.info(`Pretraga "${query}": odbačeno ${por.odbaceno} iz pogrešne vrste artikla (${por.trazena}).`);
         }
-        if (odbaceno > 0) {
-          log.info(`Pretraga "${query}": ukupno odbačeno ${odbaceno} rezultata koji ne odgovaraju upitu.`);
-        }
+      };
+
+      primijeniFilter();
+
+      // Pretraga nije dala ništa upotrebljivo (FTS je vratio šum ili ništa) —
+      // probaj po svakoj riječi ponaosob, pa ponovo filtriraj.
+      if (rows.length === 0 && query) {
+        rows = poRijeci();
+        opusteno = rows.length > 0;
+        odbaceno = 0;
+        if (opusteno) log.info(`Pretraga "${query}": opušteno po riječima, ${rows.length} kandidata.`);
+        primijeniFilter();
+      }
+
+      // I dalje ništa — probaj približno (pogrešno prepoznat govor: "pulsar" -> "pull star").
+      if (rows.length === 0 && query) {
+        rows = ctx.store.fuzzySearch(query, params.limit);
+        fuzzyUsed = rows.length > 0;
+        if (fuzzyUsed) log.info(`Fuzzy pretraga za "${query}" našla ${rows.length} proizvoda.`);
+        primijeniFilter();
+      }
+
+      if (odbaceno > 0) {
+        log.info(`Pretraga "${query}": ukupno odbačeno ${odbaceno} rezultata koji ne odgovaraju upitu.`);
       }
 
       // --- TREĆI STEPEN: predloži slično umjesto „nemamo" ------------------
@@ -654,6 +768,16 @@ export async function executeTool(
           sigurnost = 'niska';
           log.info(`Pretraga "${query}": nema tačnog, predlažem ${kandidati.length} sličnih.`);
           predlogSlicnog = true;
+          // Preračunaj šta od upita nije potvrđeno — u ovom koraku su redovi novi.
+          const potvrdjeno = new Set<string>();
+          for (const r of rows) {
+            for (const m of ocjena(query, r.title, r.product_type).matched) {
+              potvrdjeno.add(normalizuj(m));
+            }
+          }
+          nedostaje = [...new Set(tokeniUpita(query).map(normalizuj))].filter(
+            (x) => !potvrdjeno.has(x),
+          );
         }
       }
 
@@ -679,8 +803,18 @@ export async function executeTool(
           upit: query,
           izvor: 'javna ponuda giga.ba',
           sigurnost,
-          ...(nedostaje.length
-            ? { rijeci_bez_poklapanja: nedostaje }
+          ...(nedostaje.length && !predlogSlicnog
+            ? {
+                rijeci_bez_poklapanja: nedostaje,
+                // Artikli JESU te vrste, samo ne možemo potvrditi detalj (broj ladica,
+                // boja, dimenzija). Tada se NE smije reći „nemamo taj proizvod".
+                nije_potvrdjeno: nedostaje,
+                uputa_imenovanje:
+                  'Ovi artikli SU vrsta koju kupac traži, ali nijedan naziv ne potvrđuje: ' +
+                  nedostaje.join(', ') +
+                  '. NIKADA ne reci nemamo taj proizvod. Reci da ih imamo, navedi dva-tri najbliža ' +
+                  'i pitaj na koji tačno misli (npr. Imamo noćne ormariće, samo ne znam na koji tačno mislite).',
+              }
             : {}),
           ...(rows.length > 1
             ? {
@@ -695,13 +829,27 @@ export async function executeTool(
                   'Poklapanje je slabo. Pitaj kupca da ponovi ili precizira naziv prije nego navedeš cijenu.',
               }
             : {}),
-          ...(zelisUkupno()
-            ? {
-                obavezno_sljedece: 'izracunaj_ukupno',
-                uputa: 'Kupac je pitao UKUPNU cijenu. Odmah pozovi alat izracunaj_ukupno sa artiklima iz ovog ' +
-                  'rezultata i količinama koje je kupac rekao, pa izgovori dobijeni iznos. Ne pitaj kupca da li da obračunaš.',
-              }
-            : {}),
+          ...(() => {
+            if (!zelisUkupno()) return {};
+            // Server sam obračuna UKUPNO iz kupčeve rečenice — model ne mora ni da
+            // pozove alat, a i ako ga pozove, ovdje već ima tačan broj.
+            const obracun = obracunajIzRecenice(String(ctx.lastUserText ?? ''), rows);
+            return {
+              obavezno_sljedece: 'izracunaj_ukupno',
+              uputa:
+                'Kupac je pitao UKUPNU cijenu. Ako je polje ukupno_km popunjeno — izgovori TO (ukupno_izgovor). ' +
+                'Ako nije, pozovi alat izracunaj_ukupno pa izgovori njegov iznos. Ne pitaj kupca da li da obračunaš.',
+              ...(obracun
+                ? {
+                    ukupno_km: obracun.ukupno_km,
+                    ukupno_izgovor: cijenaRijecima(obracun.ukupno_km),
+                    popust_ukupno_km: obracun.popust_ukupno_km,
+                    popust_ukupno_izgovor: cijenaRijecima(obracun.popust_ukupno_km),
+                    stavke_obracuna: obracun.stavke,
+                  }
+                : {}),
+            };
+          })(),
           ...(predlogSlicnog
             ? {
                 slicno: true,
@@ -793,6 +941,14 @@ export async function executeTool(
           ]),
         ];
         const materijal = nadjiMaterijal(row.title, row.description);
+        // Specifikacije iz opisa — često tu pišu dimenzije kojih nema u strukturiranim podacima.
+        const spec = izvuciSpecifikacije(row.description ?? '', row.title);
+        const dimsIzOpisa = [
+          spec.dimenzije ||
+            [spec.sirina, spec.dubina, spec.visina].filter(Boolean).join(' x ') ||
+            '',
+        ].filter(Boolean);
+        const dimsKonacno = dimsList.length ? dimsList : dimsIzOpisa;
 
         result = {
           pronadeno: true,
@@ -813,8 +969,9 @@ export async function executeTool(
                 : 'nema na stanju',
 
           // SPECIFIKACIJE
-          dimenzije: dimsList.length ? dimsList.join(', ') : 'nisu navedene u javnoj ponudi',
-          dimenzije_izgovor: dimsList.length ? dimenzijeRijecima(dimsList.join(', ')) : null,
+          dimenzije: dimsKonacno.length ? dimsKonacno.join(', ') : 'nisu navedene u javnoj ponudi',
+          dimenzije_izgovor: dimsKonacno.length ? dimenzijeRijecima(dimsKonacno.join(', ')) : null,
+          izvor_dimenzija: dimsList.length ? 'strukturirani podaci' : dimsIzOpisa.length ? 'opis proizvoda' : null,
           boje: boje.length ? boje : 'nije navedeno',
           materijal: materijal.length ? materijal.join(', ') : 'nije navedeno',
 
@@ -829,6 +986,15 @@ export async function executeTool(
             dostupno: v.dostupno === 1 ? 'da' : 'ne',
           })),
 
+          // Specifikacije iz opisa (npr. „Materijal: MDF", „Dimenzije: 32x48 cm")
+          specifikacije: spec,
+          ...(Object.keys(spec).length === 0 && !dimsKonacno.length
+            ? {
+                napomena_o_podacima:
+                  'Na izvoru (giga.ba) za ovaj proizvod nisu navedene dimenzije ni tehničke specifikacije. ' +
+                  'Reci kupcu da tih podataka nema u ponudi — ne izmišljaj ih.',
+              }
+            : {}),
           opis: trim(row.description, 1200),
           link: row.product_url,
           azurirano_na_izvoru: row.source_updated_at,

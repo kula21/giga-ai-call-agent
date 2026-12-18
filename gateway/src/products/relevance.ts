@@ -36,9 +36,11 @@ export function fold(s: string): string {
 
 /** Riječi upita koje nešto znače (bez stop-riječi, bez jednoslova). */
 export function tokeni(upit: string): string[] {
-  return fold(upit)
+  const sirovi = fold(upit)
     .split(' ')
-    .filter((t) => t.length >= 3 && !STOP.has(t));
+    .flatMap((t) => (/\d/.test(t) && /[x×*]/.test(t) ? tokeniDimenzija(t) : [t]))
+    .filter((t) => t.length >= 2 && !STOP.has(t));
+  return sirovi;
 }
 
 function rijeciTeksta(tekst: string): string[] {
@@ -50,10 +52,84 @@ function rijeciTeksta(tekst: string): string[] {
  * Dozvoljen je prefiks od 5 znakova, jer se nastavci mijenjaju:
  * „ormaric" ↔ „ormarici", „komod" ↔ „komoda", „trcanje" ↔ „trcanja".
  */
+/**
+ * SINONIMI I BROJEVI — kupac i katalog ne govore iste riječi.
+ *
+ * Stvarni kvar (18.12.2026): kupac traži „ormarić sa tri ladice", a katalog
+ * kaže „KOMODA TRI LADICE"; kupac kaže „fioka", katalog „ladica"; kupac kaže
+ * „3", katalog „TRI" (ili obrnuto). Bez ovoga alat kaže „nemamo", iako imamo.
+ */
+const SINONIMI: Record<string, string> = {
+  fioka: 'ladica',
+  fioke: 'ladica',
+  fioku: 'ladica',
+  fiokica: 'ladica',
+  fiokice: 'ladica',
+  ladice: 'ladica',
+  ladici: 'ladica',
+  ladica: 'ladica',
+  ladies: 'ladica',
+  ormarici: 'ormaric',
+  ormarica: 'ormaric',
+  ormaricu: 'ormaric',
+  ormar: 'ormaric',
+  ormara: 'ormaric',
+  komode: 'komoda',
+  komodu: 'komoda',
+  komoda: 'komoda',
+  stolice: 'stolica',
+  stolicu: 'stolica',
+  stolica: 'stolica',
+  stolova: 'sto',
+  stol: 'sto',
+  stola: 'sto',
+  tus: 'tus',
+  tusu: 'tus',
+  tusem: 'tus',
+};
+
+const BROJEVI: Record<string, string> = {
+  jedan: '1',
+  jedna: '1',
+  jedno: '1',
+  dva: '2',
+  dvije: '2',
+  dve: '2',
+  dvaju: '2',
+  tri: '3',
+  troje: '3',
+  cetiri: '4',
+  cetri: '4',
+  pet: '5',
+  sest: '6',
+  sedam: '7',
+  osam: '8',
+  devet: '9',
+  deset: '10',
+};
+
+/** Dovedi riječ u oblik u kojem se poredi (brojevi u cifre, sinonimi u jedan oblik). */
+export function normalizuj(t: string): string {
+  const b = BROJEVI[t] ?? t;
+  return SINONIMI[b] ?? b;
+}
+
+/**
+ * Razdvoji dimenzije na brojeve: „153x40" -> ["153", "40"].
+ *
+ * Kupac i katalog pišu isto drugačije: „153x40" prema „153 X 40". Bez ovoga
+ * alat javi da dimenzija „nije potvrđena", iako je tačan model u ponudi.
+ */
+export function tokeniDimenzija(t: string): string[] {
+  return t.split(/[x×*]/i).filter((d) => d.length >= 1);
+}
+
 function poklapa(t: string, rijec: string): boolean {
   if (t === rijec) return true;
   if (t.length >= 5 && rijec.startsWith(t)) return true;
   if (rijec.length >= 5 && t.startsWith(rijec)) return true;
+  // Isti korijen sa različitim nastavkom: „bijela" ↔ „bijeli", „ladice" ↔ „ladica".
+  if (t.length >= 5 && rijec.length >= 5 && t.slice(0, 5) === rijec.slice(0, 5)) return true;
   return false;
 }
 
@@ -90,10 +166,11 @@ export function ocjena(
 ): Ocjena {
   const t = tokeni(upit);
   if (t.length === 0) return { score: 1, matched: [], missing: [] };
-  const rijeci = [...rijeciTeksta(naziv), ...rijeciTeksta(tip ?? '')];
+  const rijeci = [...rijeciTeksta(naziv), ...rijeciTeksta(tip ?? '')].map(normalizuj);
   const matched: string[] = [];
   const missing: string[] = [];
-  for (const tok of t) {
+  for (const tokRaw of t) {
+    const tok = normalizuj(tokRaw);
     const hit = rijeci.some((r) => poklapa(tok, r) || (priblizno && dice(tok, r) >= 0.7));
     if (hit) matched.push(tok);
     else missing.push(tok);
@@ -142,8 +219,10 @@ export function filtriraj<T extends { title: string; product_type?: string | nul
   const best = keep[0]?.o.score ?? 0;
   const sigurnost: Sigurnost = best >= 0.85 ? 'visoka' : best >= 0.6 ? 'srednja' : 'niska';
 
-  const matchedAll = new Set(keep.flatMap(({ o }) => o.matched));
-  const nedostaje = t.filter((x) => !matchedAll.has(x));
+  // Poredi normalizovane oblike („tri" = 3, „fioke" = ladica), inače se riječ
+  // koja JE nađena prijavljuje kao da nije (lažni „bez poklapanja").
+  const matchedAll = new Set(keep.flatMap(({ o }) => o.matched).map(normalizuj));
+  const nedostaje = [...new Set(t.map(normalizuj))].filter((x) => !matchedAll.has(x));
 
   return { rows: keep.map((k) => k.r), odbaceno: rows.length - keep.length, sigurnost, nedostaje };
 }
