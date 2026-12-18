@@ -291,6 +291,23 @@ export class GeminiLiveSession {
     log.warn('Nijedan poznati oblik sendRealtimeInput nije prihvaćen — audio se ne šalje.');
   }
 
+  /**
+   * Javi modelu da je kupac počeo govoriti — time prekida tekući odgovor.
+   *
+   * Zašto: Gemini nekad ne pošalje `interrupted` dok čita duži spisak proizvoda,
+   * pa asistentica nastavi pričati preko kupca. Ovo je aktivan prekid, ne čeka
+   * da server sam shvati da je kupac preuzeo riječ.
+   */
+  interrupt(): void {
+    if (this._state !== 'open' || !this.session) return;
+    try {
+      this.session.sendRealtimeInput({ activityStart: {} });
+      log.info('Gemini: poslan prekid (activityStart) — model prekida odgovor.');
+    } catch (err) {
+      log.debug(`interrupt(): ${(err as Error).message}`);
+    }
+  }
+
   close(): void {
     if (this._state === 'closed') return;
     this._state = 'closed';

@@ -112,6 +112,12 @@ export class CallSession extends EventEmitter {
   private paceMaxQueueSec = 0;
   /** Broj frame-ova sa visokim nivoom dok AI govori (dijagnostika eha). */
   private echoTicks = 0;
+  /** Kada je kupac počeo govoriti dok asistentica govori (0 = ne govori). */
+  private bargeInStart = 0;
+  /** Do kada odbacujemo pristigli audio (rep prekinute rečenice). */
+  private suppressOutUntil = 0;
+  /** Koliko je puta kupac prekinuo asistenticu u ovom pozivu. */
+  private prekida = 0;
   private transferRequested = false;
   private errorMessage: string | null = null;
   private ended = false;
@@ -389,6 +395,12 @@ export class CallSession extends EventEmitter {
     const level = rmsDbfs(pcm8k);
     if (level > -70) this.emit('inboundLevel', level);
 
+    // --- LOKALNO PREKIDANJE -----------------------------------------
+    // Provjerava se prije svega ostalog i ne zavisi od Gemini-ja: ako kupac
+    // govori dok asistentica govori, ona ućuti odmah. Rješava „neće da prestane
+    // da priča kad je prekinem" (posebno dok čita spisak proizvoda).
+    this.provjeriPrekid(level);
+
     if (this.mode === 'echo') {
       this.outQueue = Buffer.concat([this.outQueue, payload]);
       this.trimQueue();
@@ -419,9 +431,44 @@ export class CallSession extends EventEmitter {
     if (this.phase === 'speaking' && level > -30) this.echoTicks++;
   }
 
+  private provjeriPrekid(level: number): void {
+    if (!this.cfg.audio.bargeIn) return;
+    const govoriAsistentica = this.outQueue.length > 0 || this.phase === 'speaking';
+    if (!govoriAsistentica) {
+      this.bargeInStart = 0;
+      return;
+    }
+    // Prag je viši od eha sopstvenog glasa, pa se AI ne prekida sama od sebe.
+    if (level <= this.cfg.audio.bargeInDb) {
+      this.bargeInStart = 0;
+      return;
+    }
+    const sad = Date.now();
+    if (this.bargeInStart === 0) {
+      this.bargeInStart = sad;
+      return;
+    }
+    if (sad - this.bargeInStart < this.cfg.audio.bargeInMs) return;
+
+    // Kupac stvarno govori — prekidaj.
+    this.bargeInStart = 0;
+    this.prekida++;
+    const bilo = this.outQueue.length;
+    this.outQueue = Buffer.alloc(0);
+    this.suppressOutUntil = sad + 400; // odbaci rep prekinute rečenice
+    this.flushTranscript();
+    this.setPhase('listening');
+    log.info(`Poziv ${this.id}: kupac prekinuo — obrisano ${bilo} B odlaznog audija (${this.prekida}. prekid).`);
+    this.emit('interrupted');
+    // Javi modelu da je prekinut, da ne nastavi gdje je stao.
+    this.gemini?.interrupt?.();
+  }
+
   // ------------------------------------------------------------ audio out ---
   private onGeminiAudio(pcm: Buffer): void {
     if (this.ended) return;
+    // Poslije lokalnog prekida kratko odbacujemo audio — to je rep prekinute rečenice.
+    if (this.suppressOutUntil > Date.now()) return;
     // Mjeri stvarnu latenciju: koliko ms od kraja kupčeve rečenice do prvog glasa.
     if (this.lastUserSpeechEndAt > 0) {
       const ms = Date.now() - this.lastUserSpeechEndAt;

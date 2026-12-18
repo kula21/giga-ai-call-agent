@@ -81,6 +81,12 @@ export interface GatewayConfig {
     geminiOutRate: number;
     chunkMs: number;
     halfDuplex: boolean;
+    /** Lokalno prekidanje: kupac govori -> AI odmah ućuti (ne čeka Gemini). */
+    bargeIn: boolean;
+    /** Nivo govora (dBFS) iznad kojeg se smatra da kupac govori. */
+    bargeInDb: number;
+    /** Koliko ms govora mora trajati da bi se prekinulo (da kašalj ne prekida). */
+    bargeInMs: number;
     recordCalls: boolean;
     recordDir: string;
   };
@@ -141,6 +147,10 @@ export function loadConfig(): GatewayConfig {
       chunkMs: num('AUDIO_CHUNK_MS', 20),
       // Ako zvuk iz zvučnika ulazi u mikrofon (AI sama sebe prekida) → postavi na 1.
       halfDuplex: bool('AUDIO_HALF_DUPLEX', false),
+      // Prekidanje AI-ja dok govori: rješava „neće da prestane kad je prekinem".
+      bargeIn: bool('AUDIO_LOCAL_BARGE_IN', true),
+      bargeInDb: num('AUDIO_BARGE_IN_DB', -30),
+      bargeInMs: num('AUDIO_BARGE_IN_MS', 180),
       // AUDIO_RECORD_CALLS=1 snima odlazni zvuk svakog poziva u .runtime/recordings
       recordCalls: bool('AUDIO_RECORD_CALLS', false),
       recordDir: str('AUDIO_RECORD_DIR', './.runtime/recordings'),

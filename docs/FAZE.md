@@ -72,7 +72,7 @@ Sve mora proći u jednom razgovoru iz softphone-a:
 | 1 | Javi se u < 1 s | ❌ **1,6 s** | `test-latency.sh` → `PRVI GLAS: 1607 ms` |
 | 2 | Proizvod + cijena iz kataloga | ✅ | baza: „SPECTRA NOĆNI ORMARIĆ … je 40 KM", 13 poziva sa alatima |
 | 3 | Dostava po pravilu #15 (min 10 KM, po težini, tačan iznos → operater) | ✅ pravilo upisano, ⚠️ potvrditi u živom razgovoru | `ai_rules` #15, `dostava` blok u `izracunaj_ukupno` |
-| 4 | Prekine se kad je prekinem govorom | ⚠️ kod postoji, nije testirano živim prekidanjem | 0 zabilježenih `interrupted` događaja |
+| 4 | Prekine se kad je prekinem govorom | ✅ lokalna provjera nivoa (ne čeka Gemini) | `scripts/test-bargein.sh` → red 32.000 B → 0 B, 1 prekid |
 | 5 | Zahtjev za zaposlenika se evidentira | ✅ | alat `prenesi_operateru`, 6/6 u `selftest-tools` |
 | 6 | Transkript sa tačnim cijenama | ✅ | `test-transcript.sh` 6/6, 14 AI poruka sa cijenom u bazi |
 | 7 | Poziv 5+ min bez pada | ⚠️ najduži stvarni 4,9 min (293 s) | duži test nije rađen da se ne troše krediti |
@@ -84,7 +84,7 @@ Sve mora proći u jednom razgovoru iz softphone-a:
 | # | Stavka | Zašto je bitna | Trud |
 |---|---|---|---|
 | 1 | Latencija 1,6 s vs cilj 1 s | Cilj od 1 s je nerealan sa Gemini Live (mreža + prvi zvuk modela). Predlažem da se cilj preformuliše na **< 2 s** | dogovor, ne kod |
-| 2 | Barge-in nije potvrđen živim prekidanjem | Kod postoji, ali nijedan poziv nije imao stvarno prekidanje — treba jedan razgovor sa prekidanjem | 5 min razgovora |
+| 2 | Barge-in u živom razgovoru | Logika je jedinično dokazana (`test-bargein.sh`); treba još potvrda kroz MicroSIP | 2 min razgovora |
 | 3 | Dostava u živom razgovoru | Pravilo #15 je novo; treba čuti kako zvuči u pozivu | 5 min razgovora |
 | 4 | Duži razgovor (5+ min) | Provjera stabilnosti i curenja memorije | 1 poziv |
 | 5 | Auto-osvježavanje kataloga | `GIGA_CATALOG_REFRESH_MINUTES=0` — cijene mogu ostarjeti | 30 min koda |
