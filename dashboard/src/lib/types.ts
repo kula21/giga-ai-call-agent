@@ -20,6 +20,10 @@ export interface StatusResponse {
   };
   gemini: {
     configured: boolean;
+    /** Zadnja greška koju je Google vratio (nema kredita, ključ opozvan...). */
+    lastError?: string | null;
+    hint?: string | null;
+    errorAt?: number | null;
     model: string;
     voice: string;
     languageCode: string | null;

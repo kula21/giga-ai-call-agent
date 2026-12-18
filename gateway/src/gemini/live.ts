@@ -9,6 +9,7 @@
  *    (call session) da isprazni odlazni audio i prekine reprodukciju.
  */
 import { GoogleGenAI, Modality } from '@google/genai';
+import { clearGeminiError, setGeminiError } from './health.ts';
 import { logger } from '../util/logger.ts';
 
 const log = logger('gemini');
@@ -139,12 +140,14 @@ export class GeminiLiveSession {
           this._lastError = err.message;
           this._state = 'error';
           log.error(`Gemini Live greška: ${err.message}`);
+          setGeminiError(err.message);
           opts.callbacks.onError?.(err);
         },
         onclose: (e: any) => {
           const reason = e?.reason ? String(e.reason) : 'zatvoreno';
           this._state = 'closed';
           log.info(`Gemini Live sesija zatvorena: ${reason}`);
+          if (/not valid|credits|depleted|permission|quota|429|403|402/i.test(reason)) setGeminiError(reason);
           opts.callbacks.onClose?.(reason);
         },
       },
@@ -153,6 +156,8 @@ export class GeminiLiveSession {
 
   private handleMessage(msg: any): void {
     const cb = this.opts.callbacks;
+    // stigao stvarni audio -> veza i ključ rade, očisti zadnju grešku
+    if (msg?.serverContent?.modelTurn) clearGeminiError();
 
     if (msg.setupComplete) {
       this._state = 'open';

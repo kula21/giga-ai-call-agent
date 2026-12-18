@@ -67,6 +67,16 @@ export default function LivePage() {
         </div>
       </header>
 
+      {status?.gemini.lastError && (
+        <div className="rounded-xl border border-amber-500/30 bg-amber-500/10 px-4 py-3 text-sm text-amber-200">
+          <div className="font-medium">AI trenutno ne može govoriti</div>
+          <div className="mt-1 text-[12.5px] leading-relaxed text-amber-200/90">
+            {status.gemini.hint ?? status.gemini.lastError}
+          </div>
+          <div className="mono mt-1.5 text-[11px] text-amber-200/60">{status.gemini.lastError}</div>
+        </div>
+      )}
+
       {gatewayDown && (
         <div className="rounded-xl border border-red-500/25 bg-red-500/10 px-4 py-3 text-sm text-red-200">
           Gateway nije dostupan na <span className="font-mono">{'http://127.0.0.1:4001'}</span>. Pokreni ga sa{' '}

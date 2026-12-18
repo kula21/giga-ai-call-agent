@@ -71,8 +71,9 @@ fi
 # 6) Gemini
 echo
 echo "6) GEMINI (jedino što traži važeći ključ)"
-if grep -q "API key not valid" .runtime/gateway.log 2>/dev/null; then
-  bad "ključ je ODBAČEN — AI ne može govoriti (napravi novi na aistudio.google.com/apikey)"
+GERR=$(curl -s -m 4 http://127.0.0.1:4001/api/status 2>/dev/null | sed -n 's/.*"lastError":"\([^"]*\)".*//p' | head -1)
+if [ -n "${GERR:-}" ]; then
+  bad "AI ne može govoriti — Google vraća: $GERR"
 else
   KEY_LEN=$(grep -E '^GEMINI_API_KEY=' .env 2>/dev/null | cut -d= -f2- | tr -d '\r' | wc -c)
   if [ "$KEY_LEN" -gt 30 ]; then note "ključ upisan, ali valjanost se vidi tek na pozivu"; else bad "ključ nije upisan u .env"; fi

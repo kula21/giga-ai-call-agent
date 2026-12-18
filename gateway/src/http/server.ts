@@ -8,6 +8,7 @@ import { createServer, type Server } from 'node:http';
 import { randomBytes } from 'node:crypto';
 import { WebSocketServer, WebSocket } from 'ws';
 import type { GatewayConfig } from '../config/index.ts';
+import { getGeminiHealth } from '../gemini/health.ts';
 import { publicView } from '../config/index.ts';
 import { DEFAULT_ASSISTANT, type AssistantSettings } from '../config/defaults.ts';
 import type { Store } from '../store/db.ts';
@@ -153,6 +154,10 @@ export async function startHttpServer(ctx: HttpContext): Promise<{ server: Serve
         ...publicView(cfg).gemini,
         // prikaži model koji se STVARNO koristi (baza > .env)
         model: ctx.getSettings().model || cfg.gemini.model,
+        // zadnja greška koju je Google vratio (npr. nema kredita, ključ opozvan)
+        lastError: getGeminiHealth().lastError,
+        hint: getGeminiHealth().hint,
+        errorAt: getGeminiHealth().at,
         state: cfg.gemini.apiKey ? 'configured' : 'missing-key',
         note: cfg.gemini.apiKey
           ? 'Ključ je postavljen. Status konekcije provjeri dugmetom "Test Gemini".'
