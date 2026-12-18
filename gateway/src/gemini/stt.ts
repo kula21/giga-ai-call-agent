@@ -18,10 +18,31 @@ const log = logger('stt');
 const PROMPT =
   'Transkribuj TAČNO ono što osoba izgovara u snimci. ' +
   'Jezik je bosanski (razumiješ i hrvatski i srpski). ' +
-  'Piši pravilno, sa slovima č, ć, š, ž, đ. ' +
-  'Ne prevodi, ne dopunjuj, ne objašnjavaj, ne dodaj interpunkciju koje nema. ' +
-  'Ako je snimka tišina ili šum, vrati prazan string. ' +
+  'Piši ISKLJUČIVO latinicom, slovima č, ć, š, ž, đ. ' +
+  'NIKADA ne piši ćirilicom ni arapskim pismom, i nikada ne prevodi na drugi jezik. ' +
+  'Spoji cijelu rečenicu u jedan red, onako kako je izgovorena, bez dodavanja riječi. ' +
+  'Ako neku riječ ne razumiješ, preskoči je — ne izmišljaj sličnu. ' +
+  'Brojeve i cijene piši onako kako su izgovoreni. ' +
+  'Ako je snimka tišina, šum ili nerazumljiv govor, vrati prazan string. ' +
   'Vrati SAMO transkript, bez navodnika i bez opisa.';
+
+/**
+ * Ćirilica, arapsko pismo i sl. — ako model ipak odgovori na drugom pismu,
+ * takav transkript je gori od Live-ovog i odbacuje se.
+ */
+const NELATINICNO = /[\u0400-\u04FF\u0600-\u06FF\u0590-\u05FF\u4E00-\u9FFF]/;
+
+function ocistiTranskript(tekst: string): string | null {
+  const t = tekst.replace(/\s+/g, ' ').trim();
+  if (!t) return null;
+  const nelatinicnih = (t.match(new RegExp(NELATINICNO, 'g')) ?? []).length;
+  // Ako je više od petine znakova iz drugog pisma — odbaci (model je pogodio jezik).
+  if (nelatinicnih > Math.max(1, t.length * 0.2)) {
+    log.warn(`STT vratio drugo pismo (${nelatinicnih}/${t.length}): odbacujem.`);
+    return null;
+  }
+  return t;
+}
 
 const GEMINI_BASE = 'https://generativelanguage.googleapis.com/v1beta/models';
 
@@ -57,12 +78,24 @@ export async function transcribeAccurate(
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), timeoutMs);
   try {
-    const res = await fetch(`${GEMINI_BASE}/${model}:generateContent`, {
-      method: 'POST',
-      headers: { 'content-type': 'application/json', 'x-goog-api-key': apiKey },
-      body: JSON.stringify(body),
-      signal: ctrl.signal,
-    });
+    /**
+     * Jedan ponovni pokušaj na privremene greške (503 preopterećenje, 429 limit).
+     * Bez ovoga jedan „model overloaded" obriše transkript cijele rečenice.
+     */
+    const posalji = () =>
+      fetch(`${GEMINI_BASE}/${model}:generateContent`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', 'x-goog-api-key': apiKey },
+        body: JSON.stringify(body),
+        signal: ctrl.signal,
+      });
+
+    let res = await posalji();
+    if (!res.ok && [429, 500, 502, 503, 504].includes(res.status)) {
+      log.warn(`STT ${model} ${res.status} — pokušavam ponovo za 250 ms.`);
+      await new Promise((r) => setTimeout(r, 250));
+      res = await posalji();
+    }
     if (!res.ok) {
       const txt = await res.text().catch(() => '');
       log.warn(`STT ${model} ${res.status}: ${txt.slice(0, 200)}`);
@@ -78,8 +111,10 @@ export async function transcribeAccurate(
       .replace(/^["'„“]|["'“”]$/g, '')
       .trim();
     if (!text || text.length < 2) return null;
-    log.info(`STT tačan (${seconds.toFixed(1)} s govora): "${text.slice(0, 80)}"`);
-    return text;
+    const ociscen = ocistiTranskript(text);
+    if (!ociscen) return null;
+    log.info(`STT tačan (${seconds.toFixed(1)} s govora): "${ociscen.slice(0, 80)}"`);
+    return ociscen;
   } catch (err) {
     log.warn(`STT greška: ${(err as Error).message}`);
     return null;

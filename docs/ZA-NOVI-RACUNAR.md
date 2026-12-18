@@ -136,6 +136,9 @@ Telefon: MicroSIP → server `127.0.0.1`, port `5160`, korisnik `1001`, lozinka 
 | `402 prepayment credits are depleted` | na Google nalogu **nema kredita** | korisnik dodaje sredstva na aistudio.google.com/projects ili koristi drugi nalog |
 | `Gateway NE RADI` | ključ ili ARI lozinka | `wsl bash -lc "tail -30 /mnt/c/giga-ai-call-agent/.runtime/gateway.log"` |
 | MicroSIP se ne registruje | WSL mreža | `scripts/apply-wsl-config.ps1` + `wsl --shutdown`, ili IP iz `bash scripts/wsl-net.sh` |
+| AI utihne u sred razgovora | veza prema Gemini-ju | kod se sam ponovo spaja (do 3 puta); u logu: `ponovno spajam Gemini` |
+| AI „zaboravi" podatke u narudžbi | model pošalje samo novi podatak | kod spaja podatke na serveru (`order_drafts`) — restartuj gateway da se primijeni |
+| Rekla „nemamo" a artikal postoji | pretraga preuska | kod sad radi opuštenu pretragu i nudi slično; test: `bash scripts/test-relevance.sh` |
 | AI ne prestaje kad je prekinem | lokalni prag prekida | u `.env` provjeri `AUDIO_LOCAL_BARGE_IN=1`; ako se prekida sama od sebe → `AUDIO_BARGE_IN_DB=-25`; test: `bash scripts/test-bargein.sh` |
 | AI čita predugo (spisak proizvoda) | prompt v13 | prompt se sam osvježi pri restartu gateway-a; provjeri `promptVersion` = 13 |
 | Dashboard prazan | nije buildan | `cd dashboard && npm run build` |

@@ -13,7 +13,7 @@ import { formatPrice } from '../products/gigaCatalog.ts';
 import { logger } from '../util/logger.ts';
 import { cijenaRijecima, dimenzijeRijecima } from '../util/brojevi.ts';
 import { obracunaj, type Stavka } from '../products/pricing.ts';
-import { filtriraj, istaPorodica } from '../products/relevance.ts';
+import { filtriraj, istaPorodica, ocjena } from '../products/relevance.ts';
 
 interface VariantInfo {
   naziv: string;
@@ -114,6 +114,8 @@ const log = logger('tools');
 export interface ToolContext {
   store: Store;
   callId: string;
+  /** Zadnja rečenica kupca — da alat prepozna šta kupac traži (npr. „koliko ukupno"). */
+  lastUserText?: string;
   /** javlja dashboardu da je korisnik tražio razgovor sa zaposlenikom */
   onTransferRequested: (reason: string) => void;
   countToolCall: () => void;
@@ -190,7 +192,8 @@ export const TOOL_DECLARATIONS = [
     description:
       'Izračuna UKUPNU cijenu za ono što kupac želi, sa količinskim popustom (2-4: 5%, 5-9: 7%, 10+: 10%) ' +
       'i sa podsjetnikom na dostavu. OBAVEZNO koristi ovaj alat kad kupac pita "koliko ukupno", "ukupna cijena", ' +
-      '"koliko košta sve", "sa popustom" ili prije nego zapiišeš narudžbu. NIKAD ne računaj u glavi.',
+      '"koliko košta sve", "sa popustom" ili prije nego zapišeš narudžbu. NIKAD ne računaj u glavi. ' +
+      'Pozovi ga ODMAH kad kupac pita — ne pitaj kupca "želite li da obračunam", on je već pitao.',
     parameters: {
       type: 'OBJECT',
       properties: {
@@ -290,13 +293,29 @@ export async function executeTool(
 
   switch (name) {
     case 'zapisi_narudzbu': {
-      const ime = String(args.ime ?? '').trim();
-      const prezime = String(args.prezime ?? '').trim();
-      const telefonRaw = String(args.telefon ?? '').trim();
+      // --- SPAJANJE SA RADNOM VERZIJOM ---------------------------------
+      // Model u svakom koraku pošalje samo podatak koji je upravo dobio, pa se
+      // raniji gube. Zato svaki poziv dopunjuje radnu verziju vezanu za ovaj
+      // poziv: ništa se ne prepisuje praznim vrijednostima.
+      const radna = ctx.callId ? ctx.store.getOrderDraft(ctx.callId) : {};
+      const spoji = (novo: unknown, staro: unknown): unknown => {
+        if (novo === undefined || novo === null) return staro;
+        if (typeof novo === 'string' && novo.trim() === '') return staro;
+        if (Array.isArray(novo) && novo.length === 0) return staro;
+        return novo;
+      };
+      const podaci: Record<string, unknown> = { ...radna };
+      for (const k of ['ime', 'prezime', 'telefon', 'adresa', 'postanski_broj', 'grad', 'proizvodi']) {
+        podaci[k] = spoji(args[k], radna[k]);
+      }
+
+      const ime = String(podaci.ime ?? '').trim();
+      const prezime = String(podaci.prezime ?? '').trim();
+      const telefonRaw = String(podaci.telefon ?? '').trim();
       const telefon = telefonRaw.replace(/[^\d+]/g, '');
       const cifre = telefon.replace(/\D/g, '');
 
-      const rawItems = Array.isArray(args.proizvodi) ? args.proizvodi : [];
+      const rawItems = Array.isArray(podaci.proizvodi) ? (podaci.proizvodi as unknown[]) : [];
       const proizvodi = rawItems
         .map((p) => {
           const item = p as Record<string, unknown>;
@@ -313,10 +332,24 @@ export async function executeTool(
         .filter((x): x is { naziv: string; kolicina: number; cijena: number | null } => x !== null);
 
       // ADRESA + (POŠTANSKI BROJ ili GRAD) — pravilo za dostavu.
-      const adresa = String(args.adresa ?? '').trim();
-      const postanskiRaw = String(args.postanski_broj ?? '').trim();
+      const adresa = String(podaci.adresa ?? '').trim();
+      const postanskiRaw = String(podaci.postanski_broj ?? '').trim();
       const postanski = postanskiRaw.replace(/[^\d]/g, '');
-      const grad = String(args.grad ?? '').trim();
+      const grad = String(podaci.grad ?? '').trim();
+
+      // Sačuvaj radnu verziju (spojene podatke) prije provjere — da sljedeći
+      // poziv alata nastavi odavde, a ne ispočetka.
+      if (ctx.callId) {
+        ctx.store.saveOrderDraft(ctx.callId, {
+          ime,
+          prezime,
+          telefon,
+          adresa,
+          postanski_broj: postanskiRaw,
+          grad,
+          proizvodi,
+        });
+      }
 
       const manjkavosti: string[] = [];
       if (ime.length < 2) manjkavosti.push('ime');
@@ -327,13 +360,33 @@ export async function executeTool(
       if (proizvodi.length === 0) manjkavosti.push('bar jedan proizvod');
 
       if (manjkavosti.length > 0) {
+        // Tačno pitanje za prvi podatak koji fali — da model ne mora sam da
+        // zaključuje šta je sljedeće (tu je znao „zaboraviti" da nastavi).
+        const prvo = String(manjkavosti[0] ?? '');
+        const pitanje =
+          /ime/i.test(prvo) && !/prezime/i.test(prvo)
+            ? 'Kako se zovete?'
+            : /prezime/i.test(prvo)
+              ? 'Vaše prezime, molim?'
+              : /telefon/i.test(prvo)
+                ? 'Broj telefona, molim?'
+                : /adresa/i.test(prvo)
+                  ? 'Ulicu i broj, molim?'
+                  : /poštanski|postanski|grad/i.test(prvo)
+                    ? 'Poštanski broj, a ako ga ne znate, samo naziv grada?'
+                    : /proizvod/i.test(prvo)
+                      ? 'Koji artikal i koliko komada?'
+                      : 'Možete li mi ponoviti taj podatak?';
         result = {
           ok: false,
           nedostaje: manjkavosti,
+          sljedece_pitanje: pitanje,
           poruka:
-            'Narudžba NIJE zapisana. Nedostaje ili nije ispravno: ' +
+            'Narudžba JOS NIJE zapisana (to je normalno — podaci se skupljaju). Nedostaje: ' +
             manjkavosti.join(', ') +
-            '. Pitaj kupca ponovo, samo taj podatak, i po redu (prvo ime, zatim prezime, zatim broj telefona).',
+            '. Postavi kupcu SAMO ovo pitanje: "' +
+            pitanje +
+            '" i ništa više. Kad ti odgovori, odmah ponovo pozovi ovaj alat sa svim podacima koje imaš.',
         };
       } else {
         // Dopuni cijenu i stanje iz kataloga (model ne mora sve da prenese tačno).
@@ -377,6 +430,8 @@ export async function executeTool(
           proizvodi,
           napomena: args.napomena ? String(args.napomena) : null,
         });
+        // Narudžba je zapisana — radna verzija više ne treba.
+        if (ctx.callId) ctx.store.clearOrderDraft(ctx.callId);
         result = {
           ok: true,
           broj_narudzbe: order.id,
@@ -506,6 +561,43 @@ export async function executeTool(
       };
       let rows = ctx.store.searchProducts(params);
       let fuzzyUsed = false;
+      let opusteno = false;
+      let predlogSlicnog = false;
+
+      /**
+       * OPUŠTENA PRETRAGA — traži po svakoj riječi upita ponaosob.
+       *
+       * Zašto: FTS zahtijeva SVE riječi („klub sto dva okrugla" = 0), a kupac
+       * opisno govori („neki sto, dva okrugla, za dnevni boravak"). Zato se ovdje
+       * skupljaju kandidati po pojedinim riječima, a rangira ih provjera relevantnosti.
+       */
+      /** Prepoznaj namjeru „koliko ukupno" iz kupčeve rečenice. */
+      const zelisUkupno = (): boolean =>
+        /\b(ukupno|sve skupa|sve ukupno|ukupna cijena|ukupnu cijenu|sa popustom|s popustom|koliko (me |mi )?(sve )?(ko|koš|kos)ta sve|koliko sve)\b/i.test(
+          String(ctx.lastUserText ?? ''),
+        );
+
+      const poRijeci = (): typeof rows => {
+        const rijeci = query
+          .toLowerCase()
+          .replace(/[^a-z0-9čćžšđ\s]/g, ' ')
+          .split(/\s+/)
+          .filter((t) => t.length >= 3)
+          .slice(0, 6);
+        const mapa = new Map<string, (typeof rows)[number]>();
+        for (const r of rijeci) {
+          for (const row of ctx.store.searchProducts({ ...params, query: r, limit: 8 })) {
+            if (!mapa.has(row.handle)) mapa.set(row.handle, row);
+          }
+        }
+        return [...mapa.values()];
+      };
+
+      if (rows.length === 0 && query) {
+        rows = poRijeci();
+        opusteno = rows.length > 0;
+        if (opusteno) log.info(`Pretraga "${query}": opušteno po riječima, ${rows.length} kandidata.`);
+      }
 
       // Ako tačna pretraga ne nađe ništa, probaj fuzzy (govor se često pogrešno prepozna:
       // "pulsar" -> "pull star").
@@ -538,6 +630,30 @@ export async function executeTool(
         }
         if (odbaceno > 0) {
           log.info(`Pretraga "${query}": ukupno odbačeno ${odbaceno} rezultata koji ne odgovaraju upitu.`);
+        }
+      }
+
+      // --- TREĆI STEPEN: predloži slično umjesto „nemamo" ------------------
+      // Ako i poslije opuštanja nijedan red nije dovoljno dobar, uzimamo najbliže
+      // po djelimičnom poklapanju i vraćamo ih OZNAČENE kao slične. Kupcu je
+      // korisnije da čuje šta imamo nego golu riječ „nemamo".
+      if (rows.length === 0 && query) {
+        const pool = poRijeci();
+        // Predlažemo samo artikle iz ISTE VRSTE (ormar → ormar, sto → sto).
+        // Ako kupac traži veš mašinu, ne nudi mu ormarić za veš mašinu.
+        const ista = istaPorodica(query, pool).rows;
+        const kandidati = ista
+          .map((r) => ({ r, o: ocjena(query, r.title, r.product_type) }))
+          .filter((x) => x.o.matched.length > 0)
+          .sort((a, b) => b.o.score - a.o.score || b.o.matched.length - a.o.matched.length)
+          .slice(0, 3)
+          .map((x) => x.r);
+
+        if (kandidati.length > 0) {
+          rows = kandidati;
+          sigurnost = 'niska';
+          log.info(`Pretraga "${query}": nema tačnog, predlažem ${kandidati.length} sličnih.`);
+          predlogSlicnog = true;
         }
       }
 
@@ -577,6 +693,22 @@ export async function executeTool(
             ? {
                 upozorenje_sigurnost:
                   'Poklapanje je slabo. Pitaj kupca da ponovi ili precizira naziv prije nego navedeš cijenu.',
+              }
+            : {}),
+          ...(zelisUkupno()
+            ? {
+                obavezno_sljedece: 'izracunaj_ukupno',
+                uputa: 'Kupac je pitao UKUPNU cijenu. Odmah pozovi alat izracunaj_ukupno sa artiklima iz ovog ' +
+                  'rezultata i količinama koje je kupac rekao, pa izgovori dobijeni iznos. Ne pitaj kupca da li da obračunaš.',
+              }
+            : {}),
+          ...(predlogSlicnog
+            ? {
+                slicno: true,
+                napomena:
+                  'OVAJ ARTIKAL NIJE TAČNO ONO ŠTO KUPAC TRAŽI. To su najbliži artikli iz ponude. ' +
+                  'Ponudi ih jasno kao SLIČNO („nemamo baš to, ali imamo..."), nikada ne tvrdi da je to traženi artikal, ' +
+                  'i ne navodi cijenu kao da je njegova. Ako kupac ne prepoznaje nijedan, pitaj ga za vrstu, boju ili dimenziju.',
               }
             : {}),
           ...(fuzzyUsed

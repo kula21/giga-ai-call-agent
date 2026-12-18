@@ -114,6 +114,14 @@ export class CallSession extends EventEmitter {
   private echoTicks = 0;
   /** Kada je kupac počeo govoriti dok asistentica govori (0 = ne govori). */
   private bargeInStart = 0;
+  /** Koliko je puta Gemini sesija ponovo otvorena u ovom pozivu. */
+  private reconnects = 0;
+  private reconnectInFlight = false;
+  private pozdravljeno = false;
+  /** Zadnja rečenica kupca — alati je koriste da prepoznaju namjeru („koliko ukupno"). */
+  private lastUserText = '';
+  /** Nivo sopstvenog odlaznog govora (dBFS) — za razlikovanje eha od kupca. */
+  private outLevelDb = -60;
   /** Do kada odbacujemo pristigli audio (rep prekinute rečenice). */
   private suppressOutUntil = 0;
   /** Koliko je puta kupac prekinuo asistenticu u ovom pozivu. */
@@ -280,6 +288,8 @@ export class CallSession extends EventEmitter {
         }
         this.rtp.send(frame);
         this.lastOutboundAt = Date.now();
+        // Nivo sopstvenog glasa — služi da razlikujemo kupca od eha našeg glasa.
+        this.outLevelDb = this.outLevelDb * 0.8 + rmsDbfs(ulawBufferToPcm(frame)) * 0.2;
         nextTick += tickMs;
         sent++;
       }
@@ -324,11 +334,18 @@ export class CallSession extends EventEmitter {
         onToolCall: (calls) => void this.handleToolCalls(calls),
         onError: (err) => this.fail(`Gemini: ${err.message}`),
         onClose: (reason) => {
-          if (!this.ended && reason !== 'normal') log.warn(`Poziv ${this.id}: Gemini sesija zatvorena (${reason}).`);
+          if (this.ended) return;
+          if (reason !== 'normal') log.warn(`Poziv ${this.id}: Gemini sesija zatvorena (${reason}).`);
+          // AI je utihnula u sred razgovora (mreža, limit, sesija istekla) —
+          // tiho se ponovo spajamo da kupac ne ostane u tišini.
+          void this.ponovnoSpajanje(reason);
         },
       },
     });
 
+    // Pozdrav samo na prvom spajanju — poslije prekida veze ne pozdravljamo ponovo.
+    if (this.pozdravljeno) return;
+    this.pozdravljeno = true;
     this.setPhase('greeting');
     // Live API ne pozdravlja sam — damo modelu znak da započne razgovor.
     this.gemini.sendText(
@@ -336,6 +353,42 @@ export class CallSession extends EventEmitter {
         `Započni razgovor pozdravom: "${this.settings.openingMessage}" i kratko pitaj kako možeš pomoći. ` +
         `Ne dodavaj ništa drugo u prvoj rečenici.`,
     );
+  }
+
+  /**
+   * Ponovno spajanje kad Gemini sesija padne u sred razgovora.
+   *
+   * Zašto: dešavalo se da asistentica utihne na pola razgovora (sesija zatvorena
+   * zbog mreže ili limita) i kupac ostane sam na liniji. Sada se tiho spojimo
+   * ponovo i nastavimo, uz kratku rečenicu da kupac zna da smo tu.
+   */
+  private async ponovnoSpajanje(razlog: string): Promise<void> {
+    if (this.ended || this.reconnectInFlight) return;
+    if (this.reconnects >= 3) {
+      log.error(`Poziv ${this.id}: Gemini se ne vraća (${razlog}) — poziv se završava.`);
+      this.setPhase('ended');
+      await this.hangup('gemini_nedostupan').catch(() => {});
+      return;
+    }
+    this.reconnectInFlight = true;
+    this.reconnects++;
+    log.warn(`Poziv ${this.id}: ponovno spajam Gemini (${this.reconnects}. pokušaj, razlog: ${razlog}).`);
+    await new Promise((r) => setTimeout(r, 250));
+    try {
+      await this.startGemini();
+      this.gemini?.sendText(
+        '[SISTEM] Veza je na trenutak prekinuta i sada je ponovo uspostavljena. ' +
+          'Nastavi razgovor tamo gdje smo stali — kratko se izvini ("Izvinjavam se, tu sam") i nastavi.',
+      );
+      log.info(`Poziv ${this.id}: Gemini ponovo spojen.`);
+    } catch (err) {
+      log.error(`Poziv ${this.id}: ponovno spajanje nije uspjelo (${(err as Error).message}).`);
+      this.reconnectInFlight = false;
+      // probaj još jednom kasnije
+      setTimeout(() => void this.ponovnoSpajanje('pokušaj 2'), 800);
+      return;
+    }
+    this.reconnectInFlight = false;
   }
 
   private buildSystemPrompt(): string {
@@ -417,7 +470,10 @@ export class CallSession extends EventEmitter {
     if (up.length) {
       this.gemini.sendAudio(up);
       // Pamti govor kupca (max 30 s) — iz njega poslije pravimo TAČAN transkript.
-      if (level > -55 && this.userAudioBytes < 16000 * 2 * 30) {
+      // Snimamo SAMO dok asistentica ne govori — inače u snimak uđe njen glas
+      // iz zvučnika, pa transkript postane besmislica („sto" -> „100").
+      const asistenticaGovori = this.phase === 'speaking' || this.outQueue.length > 0;
+      if (!asistenticaGovori && level > -55 && this.userAudioBytes < 16000 * 2 * 30) {
         this.userAudio.push(Buffer.from(up));
         this.userAudioBytes += up.length;
       }
@@ -440,6 +496,12 @@ export class CallSession extends EventEmitter {
     }
     // Prag je viši od eha sopstvenog glasa, pa se AI ne prekida sama od sebe.
     if (level <= this.cfg.audio.bargeInDb) {
+      this.bargeInStart = 0;
+      return;
+    }
+    // Eho zaštita: ako je ulaz jedva glasniji od onoga što mi upravo emitujemo,
+    // to je naš glas iz zvučnika, a ne kupac — ne prekidaj.
+    if (this.outLevelDb > -45 && level < this.outLevelDb - 6) {
       this.bargeInStart = 0;
       return;
     }
@@ -565,6 +627,7 @@ export class CallSession extends EventEmitter {
         response = await executeTool(call.name, call.args, {
           store: this.store,
           callId: this.id,
+          lastUserText: this.lastUserText,
           onTransferRequested: (reason) => {
             this.transferRequested = true;
             this.emit('transfer', reason);
@@ -589,8 +652,10 @@ export class CallSession extends EventEmitter {
 
   // ---------------------------------------------------------- transkripti ---
   private onTranscript(role: 'user' | 'assistant', text: string, finished: boolean): void {
-    if (role === 'user') this.liveInTranscript += text;
-    else this.liveOutTranscript += text;
+    if (role === 'user') {
+      this.liveInTranscript += text;
+      this.lastUserText = this.liveInTranscript.trim();
+    } else this.liveOutTranscript += text;
 
     // Pravila administratora: kada kupac pomenu temu iz pravila, pošalji modelu
     // kratak podsjetnik (bez traženja odgovora) — najviše jednom po pravilu u pozivu.

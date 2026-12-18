@@ -75,7 +75,10 @@ Sve mora proći u jednom razgovoru iz softphone-a:
 | 4 | Prekine se kad je prekinem govorom | ✅ lokalna provjera nivoa (ne čeka Gemini) | `scripts/test-bargein.sh` → red 32.000 B → 0 B, 1 prekid |
 | 5 | Zahtjev za zaposlenika se evidentira | ✅ | alat `prenesi_operateru`, 6/6 u `selftest-tools` |
 | 6 | Transkript sa tačnim cijenama | ✅ | `test-transcript.sh` 6/6, 14 AI poruka sa cijenom u bazi |
-| 7 | Poziv 5+ min bez pada | ⚠️ najduži stvarni 4,9 min (293 s) | duži test nije rađen da se ne troše krediti |
+| 7 | Poziv 5+ min bez pada | ✅ najduži stvarni 6,0 min (358 s) | baza poziva, 18.12. |
+| 8 | Ponovno spajanje ako veza padne u sred razgovora | ✅ automatski, do 3 pokušaja | `ponovnoSpajanje()` u `CallSession` |
+| 9 | Narudžba se ne prekida u sredini | ✅ radna verzija narudžbe na serveru | `order_drafts` + polje `sljedece_pitanje` |
+| 10 | Opisno traženje proizvoda | ✅ opuštena pretraga + predlog sličnog | `test-relevance.sh` 12/12 |
 
 **Zaključak: Faza 1 je funkcionalno završena (6 od 7), sa tri otvorene stavke → vidi 1.7.**
 
@@ -86,7 +89,7 @@ Sve mora proći u jednom razgovoru iz softphone-a:
 | 1 | Latencija 1,6 s vs cilj 1 s | Cilj od 1 s je nerealan sa Gemini Live (mreža + prvi zvuk modela). Predlažem da se cilj preformuliše na **< 2 s** | dogovor, ne kod |
 | 2 | Barge-in u živom razgovoru | Logika je jedinično dokazana (`test-bargein.sh`); treba još potvrda kroz MicroSIP | 2 min razgovora |
 | 3 | Dostava u živom razgovoru | Pravilo #15 je novo; treba čuti kako zvuči u pozivu | 5 min razgovora |
-| 4 | Duži razgovor (5+ min) | Provjera stabilnosti i curenja memorije | 1 poziv |
+
 | 5 | Auto-osvježavanje kataloga | `GIGA_CATALOG_REFRESH_MINUTES=0` — cijene mogu ostarjeti | 30 min koda |
 | 6 | Brojač potrošnje Gemini-ja | Nema uvida u minute/trošak po pozivu | 1 h koda |
 | 7 | Snimanje poziva | `AUDIO_RECORD_CALLS=0` — nema dokaza za reklamacije | 15 min |

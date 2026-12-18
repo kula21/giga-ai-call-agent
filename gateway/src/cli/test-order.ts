@@ -99,6 +99,11 @@ async function main(): Promise<void> {
     'Hodžić',
     'Broj je nula šezdeset jedan, sto dvadeset tri, četiri pedeset šest.',
     'Da, tačno je.',
+    // Adresa i poštanski broj — dio gdje je asistentica znala „zaboraviti"
+    // da nastavi sa podacima. Test mora proći do kraja.
+    'Zmaja od Bosne dvanaest.',
+    'Sedamsto deset nula nula.',
+    'Da, u redu je.',
   ];
 
   for (const [i, user] of TURNS.entries()) {

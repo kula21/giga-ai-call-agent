@@ -170,7 +170,8 @@ const PORODICE: Record<string, string[]> = {
   spavanje: ['krevet', 'krevetac', 'madrac', 'jastuk', 'posteljina', 'jorgan', 'prekrivac'],
   tehnika: [
     'masina', 'masinu', 'masine', 'frizider', 'sporet', 'aspirator', 'bojler', 'klima',
-    'sudova', 'rerna', 'mikrotalas', 'susilica', 'zamrzivac',
+    'sudova', 'rerna', 'mikrotalas', 'susilica', 'zamrzivac', 'akumulator', 'baterij',
+    'punjac', 'tester', 'alat', 'busilica', 'brusilica',
   ],
   kupatilo: ['tus', 'kada', 'lavabo', 'ogledalo', 'baterija', 'slavina', 'wc', 'vodokotlic'],
   tepih: ['tepih', 'tepison', 'staza', 'podmeta'],

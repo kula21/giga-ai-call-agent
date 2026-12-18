@@ -15,6 +15,7 @@
  */
 import { Store } from '../store/db.ts';
 import { executeTool } from '../gemini/tools.ts';
+import { fold } from '../products/relevance.ts';
 import { PROJECT_ROOT } from '../config/index.ts';
 import { join } from 'node:path';
 
@@ -36,11 +37,16 @@ const slucajevi: Slucaj[] = [
   { upit: 'pulsar ormaric 102', mora: 'ormaric', neSmi: [] },
   { upit: 'traka za trcanje', mora: 'traka', neSmi: ['ormar'] },
   { upit: 'bijela komoda', mora: 'komoda', neSmi: [] },
-  { upit: 'ves masina', mora: null, neSmi: [] },
+  // Nema ves masine, ali kupac mora cuti PRIJEDLOG (nikad golo „nemamo").
+  { upit: 'ves masina', mora: 'masin', neSmi: [] },
   { upit: 'pulsar', mora: 'pulsar', neSmi: [] },
   { upit: 'stride traka', mora: 'stride', neSmi: ['ormar'] },
   { upit: 'ormaric 153', mora: '153', neSmi: [] },
-  { upit: 'zmijski akumulator 9000', mora: null, neSmi: [] },
+  { upit: 'zmijski akumulator 9000', mora: 'akumulator', neSmi: [] },
+  // Opisno trazenje: tacnog nema, ali AI mora dobiti PRIJEDLOG iste vrste
+  // (bolje predloziti nego reci „nemamo" i ne znati na sta je kupac mislio).
+  { upit: 'veliki ormar za spavacu sobu', mora: 'ormar', neSmi: [] },
+  { upit: 'klub sto dva okrugla', mora: 'sto', neSmi: [] },
   { upit: 'komoda', mora: 'komoda', neSmi: ['traka'] },
 ];
 
@@ -54,7 +60,7 @@ for (const s of slucajevi) {
     sigurnost?: string;
   };
   const n = r.pronadeno ?? 0;
-  const prvi = (r.proizvodi?.[0]?.naziv ?? '').toLowerCase();
+  const prvi = fold(r.proizvodi?.[0]?.naziv ?? '');
   const greske: string[] = [];
 
   if (s.mora === null) {

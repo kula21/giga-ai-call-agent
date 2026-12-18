@@ -223,6 +223,16 @@ CREATE TABLE IF NOT EXISTS orders (
 );
 CREATE INDEX IF NOT EXISTS idx_orders_created ON orders(created_at DESC);
 
+-- RADNA VERZIJA NARUDŽBE po pozivu.
+-- Zašto: model u svakom koraku pošalje samo novi podatak i izgubi prethodne
+-- („zaboravio je da nastavi sa uzimanjem podataka"). Zato podatke spajamo na
+-- serveru: svaki poziv alata dopunjuje radnu verziju, a ne počinje ispočetka.
+CREATE TABLE IF NOT EXISTS order_drafts (
+  call_id    TEXT PRIMARY KEY,
+  data       TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+
 CREATE TABLE IF NOT EXISTS call_messages (
   id        INTEGER PRIMARY KEY AUTOINCREMENT,
   call_id   TEXT NOT NULL REFERENCES calls(id) ON DELETE CASCADE,
@@ -567,6 +577,9 @@ export class Store {
       }
       // LIKE fallback — bez diakritike, po svim bitnim poljima
       const tokens = tokenize(query);
+      // Ako upit nema nijednu upotrebljivu riječ, ne sastavljaj SQL sa praznim
+      // uslovom (to je rušilo pretragu: „near ORDER: syntax error").
+      if (tokens.length === 0 && where.length === 0) return [];
       const likes: string[] = [];
       for (const t of tokens) {
         likes.push('(lower(p.title) LIKE ? OR lower(p.description) LIKE ? OR lower(p.product_type) LIKE ? OR lower(p.tags) LIKE ? OR lower(p.vendor) LIKE ?)');
@@ -607,6 +620,35 @@ export class Store {
       return found[0] ?? null;
     }
     return null;
+  }
+
+  // ------------------------------------------------------- radna narudžba ---
+  getOrderDraft(callId: string): Record<string, unknown> {
+    if (!callId) return {};
+    const row = this.db.prepare('SELECT data FROM order_drafts WHERE call_id = ?').get(callId) as
+      | { data: string }
+      | undefined;
+    if (!row) return {};
+    try {
+      return JSON.parse(row.data) as Record<string, unknown>;
+    } catch {
+      return {};
+    }
+  }
+
+  saveOrderDraft(callId: string, data: Record<string, unknown>): void {
+    if (!callId) return;
+    this.db
+      .prepare(
+        `INSERT INTO order_drafts (call_id, data, updated_at) VALUES (?, ?, ?)
+         ON CONFLICT(call_id) DO UPDATE SET data = excluded.data, updated_at = excluded.updated_at`,
+      )
+      .run(callId, JSON.stringify(data), new Date().toISOString());
+  }
+
+  clearOrderDraft(callId: string): void {
+    if (!callId) return;
+    this.db.prepare('DELETE FROM order_drafts WHERE call_id = ?').run(callId);
   }
 
   listProducts(limit = 50, offset = 0): ProductRow[] {
