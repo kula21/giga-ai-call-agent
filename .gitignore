@@ -1,7 +1,6 @@
 node_modules/
+# 18.12.2026 — .env se NE commituje: Google opoziva objavljene Gemini kljuceve
 .env
-# 17.12.2026 — vlasnik traži da .env ide u privatni repo (svjesna odluka)
-!.env
 .env.local
 *.log
 .runtime/
