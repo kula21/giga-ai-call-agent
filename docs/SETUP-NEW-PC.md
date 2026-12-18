@@ -1,311 +1,287 @@
-# Pokretanje projekta na drugom računaru
+# Novi računar od nule — kompletno uputstvo
 
-Ovo uputstvo vodi od praznog Windows računara do radnog AI CALL AGENT sistema.
-Sve komande su tačne za ovaj projekat (provjereno na Windows 11 + WSL2 Ubuntu 26.04).
+Za računar na kojem **nema ničega** (svjež Windows). Nema prijave, nema GitHub naloga,
+nema USB-a. Sve se instalira i sve radi **lokalno** na tom računaru.
+
+Repo je javan: <https://github.com/kula21/giga-ai-call-agent>
+
+> **Šta ćeš dobiti na kraju:** vlastiti Asterisk (telefonija), vlastiti AI gateway (Gemini),
+> vlastiti dashboard sa bazom — sve na tom jednom računaru, na `127.0.0.1`.
+> Internet treba samo za: instalacije (jednom), Gemini i povlačenje kataloga.
 
 ---
 
-## 0. Kratak odgovor na „GitHub + Vercel?"
+## Šta se instalira i zašto
 
-| Dio | GitHub | Vercel |
+| Program | Zašto | Kako |
 |---|---|---|
-| **Kod (repo)** | **Da** — privatni repo, da imaš kopiju i istoriju | — |
-| **Dashboard (Next.js)** | da | **Ne** — vidi dolje |
-| **Gateway (Node + ARI)** | da | **Ne, nikako** |
-| **Asterisk (SIP/RTP)** | da (samo konfiguracija) | **Ne, nemoguće** |
+| **WSL2 + Ubuntu** | tu živi Asterisk (Windows ne može da ga vrti kako treba) | `wsl --install -d Ubuntu` |
+| **Asterisk** (u Ubuntu-u) | prima SIP pozive, spaja ih sa AI | `sudo apt install asterisk` |
+| **Node.js 22+** | gateway i dashboard | `winget install OpenJS.NodeJS.LTS` |
+| *(opciono)* **MicroSIP** | telefon sa kojim zoveš AI | microsip.org.ua |
 
-**Zašto Vercel ne može:**
-
-1. **Asterisk ne može na Vercel.** Vercel izvršava kratkotrajne HTTP funkcije. Asterisku treba
-   stalno pokrenut proces, **UDP port 5160** (SIP) i **UDP 12000–12199** (RTP audio). Vercel ne
-   prima UDP i ne drži proces živ.
-2. **Gateway je stalni proces sa WebSocketom** prema Asterisk ARI i prema Gemini Live — nije
-   „jedan zahtjev → jedan odgovor". Serverless model to ne podržava.
-3. **SQLite baza** (`data/giga-voice.db`) traži disk koji ostaje između poziva. Vercel je bez stanja.
-4. **Dashboard priča sa gateway-om** na `http://127.0.0.1:4001` i koristi sesije u memoriji.
-   Da bi radio na Vercelu, gateway bi morao biti javno dostupan preko HTTPS-a sa autentifikacijom
-   — to je nova sigurnosna površina za interni panel.
-
-**Zaključak:** sve tri stvari idu zajedno na **jedan Linux host** (WSL2 na Windowsu ili VPS).
-GitHub koristi samo kao skladište koda i rezervnu kopiju.
+Sve ostalo (katalog, pravila, baza) dolazi iz projekta.
 
 ---
 
-## 1. Šta putuje sa repoom, a šta ne
+## KORAK 1 — Instaliraj WSL2 i Node.js
 
-**`.env` je od 17.12.2026. u privatnom repou** (`.gitignore` ima `!.env`), pa ga novi PC dobija
-sa `git clone` — nema USB-a ni šifrovanja.
-
-| Fajl | U gitu? | Napomena |
-|---|---|---|
-| `.env` | **da** | Gemini ključ, ARI lozinka, šifra dashboarda |
-| `data/knowledge.json` | da | tekstovi o dostavi, reklamacijama, kontaktu |
-| `data/giga-voice.db` | **ne** | baza: narudžbe, pozivi, pravila. Pravi se na novom PC-u (§5.4) ili prekopira ako želiš staru istoriju |
-| `firebase-service-account.json` | ne | samo ako je Firebase uključen (`FIREBASE_ENABLED=1`) |
-| `.runtime/recordings/` | ne | snimke poziva, ako ih želiš zadržati |
-
-> Zbog `.env` u repou: drži repo **privatan**, uključi **2FA** na GitHub nalogu, i povremeno
-> rotiraj Gemini ključ (novi se pravi u Google AI Studio za minut).
-
-> Napomena: katalog od 3706 proizvoda se ne prenosi — povlači se sa giga.ba jednom komandom
-> (`bash scripts/sync-catalog.sh`).
-
-**Nikad ne stavljaj `.env` ni `firebase-service-account.json` na GitHub.** `.gitignore` ih već
-izbacuje; provjeri prije prvog push-a.
-
-### 1.3 Prenos bez USB-a — tri načina (preporuka: B)
-
-**A) `.env` direktno u privatni repo** — radi, ali nije preporuka.
-Privatni repo nije sef: svako kome daš pristup vidi ključeve, a ako repo ikad postane javan
-(greška, promjena plana, hakovan nalog) ključ je javan. Git pamti sve zauvijek — čak i ako
-obrišeš fajl, ostaje u istoriji. Baza je još osjetljivija: sadrži imena, telefone i adrese kupaca.
-
-**B) Šifrovan paket u privatnom repou** — *preporučeno*.
-Jedan fajl, jedna lozinka, bez USB-a:
-
-```bash
-bash scripts/secrets-pack.sh
-# -> secrets/backup-2026-12-17-1200.tar.gz.enc   (~5,6 MB)
-git add secrets/*.enc
-git commit -m "Sifrovana kopija podesavanja"
-git push
-```
-
-Paket sadrži `.env` + `data/giga-voice.db` + `data/knowledge.json`, šifrovano **AES-256**
-(PBKDF2, 200 000 iteracija). Bez lozinke je beskoristan — provjereno: pogrešna lozinka se odbija.
-
-Na novom PC-u:
-
-```bash
-git clone <repo> giga-ai-voice && cd giga-ai-voice
-bash scripts/secrets-unpack.sh secrets/backup-2026-12-17-1200.tar.gz.enc
-```
-
-Postojeći fajlovi se ne prepisuju — pravi se kopija `.pre-vracanja-<datum>`.
-
-**C) Menadžer lozinki** (Bitwarden/1Password/KeePass) — sadržaj `.env` kao sigurnu bilješku,
-bazu posebno. Bez dodatnih alata, ali ručno kopiranje.
-
-> **Ako ipak staviš `.env` u repo:** uključi 2FA na GitHub nalogu, drži repo privatnim,
-> ne dodavaj saradnike, i **rotiraj Gemini ključ** povremeno (novi ključ u Google AI Studio
-> se pravi za 1 minutu). Rotacija je jedina prava zaštita ako nešto procuri.
-
----
-
-## 2. Priprema novog Windows računara (30 minuta)
-
-### 2.1 Programi koje treba instalirati
+Otvori **PowerShell kao administrator**
+(Start → ukucaj `PowerShell` → desni klik → *Run as administrator*):
 
 ```powershell
-# 1) Git
-winget install --id Git.Git -e
-# 2) Node.js 22 LTS (gateway traži >= 22.12 zbog ugrađenog node:sqlite)
-winget install --id OpenJS.NodeJS.LTS -e
-# 3) WSL2 + Ubuntu
 wsl --install -d Ubuntu
+winget install --id OpenJS.NodeJS.LTS -e
 ```
 
-Poslije instalacije **restartuj računar**, pa u PowerShellu provjeri:
+Prva komanda može potrajati 5–10 minuta i traži **restart računara**.
 
 ```powershell
-node -v      # mora biti v22.12 ili novije
-git --version
-wsl -l -v    # Ubuntu mora imati VERSION 2
+Restart-Computer
 ```
 
-### 2.2 WSL podešavanje (da softphone i browser telefon rade na 127.0.0.1)
+**Poslije restarta** otvoriće se Ubuntu prozor i tražiti:
+- `Enter new UNIX username:` → ukucaj npr. `giga` (malim slovima)
+- `New password:` → ukucaj lozinku (ne vidi se dok kucaš — to je normalno), pa ponovi
+
+Ako se Ubuntu nije sam otvorio, pokreni ga iz Start menija (ikona *Ubuntu*).
+
+### Provjera
+
+Otvori **novi** PowerShell (običan, ne admin) i ukucaj:
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File scripts\apply-wsl-config.ps1
-wsl --shutdown
+node -v
 ```
 
-Skripta uključuje `networkingMode=mirrored` u `.wslconfig` i pravi rezervnu kopiju starog fajla.
-Bez toga se SIP sa Windowsa ne vidi na `127.0.0.1:5160`.
+Mora pisati **v22.12** ili novije (npr. `v24.12.0`). Ako piše starije ili „not recognized" —
+zatvori PowerShell, otvori ga ponovo; ako i dalje ne radi, pokreni instalaciju Node-a ponovo.
 
-### 2.3 Asterisk u Ubuntu-u
+```powershell
+wsl -l -v
+```
+
+Mora pisati `Ubuntu` i `VERSION 2`. Ako piše `1` → `wsl --set-version Ubuntu 2`.
+
+---
+
+## KORAK 2 — Asterisk u Ubuntu-u
+
+U PowerShellu:
+
+```powershell
+wsl -d Ubuntu
+```
+
+Sad si u Linux terminalu. Ukucaj:
 
 ```bash
-wsl -d Ubuntu
-sudo apt update && sudo apt install -y asterisk
-asterisk -V          # očekivano: Asterisk 22.x
+sudo apt update
+sudo apt install -y asterisk
+asterisk -V
+```
+
+Zadnja komanda mora vratiti **Asterisk 22.x**.
+Ako pita lozinku — to je ona koju si postavio u koraku 1.
+
+Izađi iz Ubuntu-a:
+
+```bash
 exit
 ```
 
-> Sistemski Asterisk na portu 5060 **ne smeta** — ovaj projekat diže svoju instancu na **5160**
-> sa svojom konfiguracijom u `.runtime/`. Ne treba gasiti sistemski servis.
+> Ne brini za sistemski Asterisk na portu 5060 — ovaj projekat diže **svoju** instancu na
+> portu **5160** sa svojom konfiguracijom u `.runtime/`. Ne dira sistemski.
 
 ---
 
-## 3. Kod sa GitHuba
+## KORAK 3 — Skini projekat (bez prijave)
 
-### 3.1 Prvi push sa starog računara (radi se jednom)
+U browseru otvori:
 
-Repo još nema remote. Napravi **privatan** repo na GitHubu (npr. `giga-ai-voice`), pa:
-
-```bash
-cd /e/giga-ai-voice
-git remote add origin https://github.com/<tvoj-nalog>/giga-ai-voice.git
-git push -u origin master
+```
+https://github.com/kula21/giga-ai-call-agent/archive/refs/heads/master.zip
 ```
 
-Provjeri prije push-a da tajne nisu ušle u repo:
+Sačekaj da se skine (~3 MB), pa **desni klik → Extract All** i raspakuj u:
 
-```bash
-git ls-files | grep -E "\.env|service-account" || echo "OK — nema tajni u gitu"
+```
+C:\giga-ai-call-agent
 ```
 
-### 3.2 Kloniranje na novom računaru
+> Važno: **ne** u OneDrive, **ne** na mrežni disk. SQLite i `npm` se kvare na takvim diskovima.
+> Ako ZIP napravi folder `giga-ai-call-agent-master`, preimenuj ga u `giga-ai-call-agent`.
+
+### Provjera
+
+U folderu `C:\giga-ai-call-agent` mora biti:
+- `.env` (ključevi — dolazi u ZIP-u)
+- `scripts\`, `gateway\`, `dashboard\`, `asterisk\`, `docs\`
+
+---
+
+## KORAK 4 — Instaliraj zavisnosti (2–4 min)
+
+U PowerShellu:
 
 ```powershell
-cd C:\
-git clone https://github.com/<tvoj-nalog>/giga-ai-voice.git giga-ai-voice
+wsl bash -lc "cd /mnt/c/giga-ai-call-agent/gateway && npm install"
+wsl bash -lc "cd /mnt/c/giga-ai-call-agent/dashboard && npm install && npm run build"
 ```
 
-Zatim **prekopiraj** `.env`, `data/giga-voice.db` i `data/knowledge.json` iz koraka 1 u
-`C:\giga-ai-voice\`.
-
-> Ako je projekat na `C:` a ne na `E:`, skripte rade isto — sve putanje su relativne.
-> Izbjegavaj mrežne diskove (OneDrive, mrežni share): SQLite i `npm` na njima prave probleme.
+Druga komanda **mora** završiti sa `✓ Compiled successfully`. Ako pukne — vidi KORAK 10.
 
 ---
 
-## 4. Instalacija zavisnosti (5 minuta)
-
-U WSL-u:
-
-```bash
-cd /mnt/c/giga-ai-voice        # ili gdje si klonirao
-cd gateway && npm install && cd ..
-cd dashboard && npm install && npm run build && cd ..
-```
-
-`npm run build` je obavezan — dashboard se u produkciji vrti iz build-a (dev mod je na Windowsu
-pravio beskonačno osvježavanje).
-
----
-
-## 5. Prvo pokretanje
-
-### 5.1 Popuni `.env` (ako ga nisi prekopirao)
-
-```bash
-cp .env.example .env
-```
-
-Obavezno postavi:
-
-| Varijabla | Vrijednost |
-|---|---|
-| `GEMINI_API_KEY` | tvoj ključ sa Google AI Studio |
-| `ARI_PASSWORD` | bilo koja jaka lozinka (mora biti ista kao u `asterisk/ari.conf`) |
-| `DASHBOARD_PASSWORD` | šifra za ulaz u panel (sada `8730`) |
-| `FIREBASE_ENABLED` | `0` ako ne koristiš Firebase |
-
-### 5.2 Digni sve
+## KORAK 5 — WSL mreža (da SIP radi na 127.0.0.1)
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File scripts\start.ps1
+powershell -ExecutionPolicy Bypass -File C:\giga-ai-call-agent\scripts\apply-wsl-config.ps1
+wsl --shutdown
 ```
 
-Skripta diže Asterisk + gateway u WSL-u, provjeri gateway i otvori dashboard.
-
-Ručno, ako više voliš dva terminala:
-
-```bash
-# WSL terminal
-bash scripts/dev.sh
-
-# Windows terminal
-cd dashboard && npm run serve
-```
-
-### 5.3 Provjeri da radi
-
-```bash
-bash scripts/status.sh
-```
-
-Očekivano: `Asterisk: RADI (22.x)`, `Gateway: RADI`, SIP ekstenzije `1001/1002/2001`,
-katalog `3706 proizvoda`.
-
-- Dashboard: <http://127.0.0.1:3007> (šifra `8730`)
-- Gateway: <http://127.0.0.1:4001/api/status>
-
-### 5.4 Napuni katalog (prvi put)
-
-```bash
-bash scripts/sync-catalog.sh        # ~25 s, 3706 proizvoda
-bash scripts/seed-rules.sh          # pravila (adresa, popust, dostava...)
-```
-
-### 5.5 Prvi test poziv
-
-1. U dashboardu: **Live test** → panel **Telefon** → upiši `600` → **Pozovi**
-2. Reci: „Zanima me pulsar komoda, koja je cijena?"
-3. Ako čuješ odgovor i vidiš transkript — sistem radi.
-
-Provjera bez telefona: `bash scripts/test-latency.sh` (mjeri vrijeme do prvog glasa).
+Sačekaj 10 sekundi. (Skripta uključuje `networkingMode=mirrored` u `.wslconfig` i pravi
+sigurnosnu kopiju starog fajla.)
 
 ---
 
-## 6. Ako želiš da radi 24/7 (ne samo na tvom PC-u)
+## KORAK 6 — Pokreni sve
 
-WSL na radnom računaru staje kad se računar ugasi. Za stalni rad postoje dvije opcije:
-
-### Opcija A — Linux VPS (preporučeno za Fazu 4)
-
-Ubuntu 24.04/26.04 VPS (Hetzner, Contabo, DigitalOcean), 2 vCPU / 4 GB RAM.
-
-```bash
-sudo apt update && sudo apt install -y asterisk nodejs npm git
-git clone <repo> /opt/giga-ai-voice && cd /opt/giga-ai-voice
-cp .env.example .env && nano .env        # isti ključevi
-cd gateway && npm ci && cd ../dashboard && npm ci && npm run build
-cd .. && bash scripts/dev.sh             # ili systemd servisi
+```powershell
+powershell -ExecutionPolicy Bypass -File C:\giga-ai-call-agent\scripts\start.ps1
 ```
 
-Otvori na firewall-u: **UDP 5160** (SIP), **UDP 12000–12199** (RTP), **TCP 3007** (panel,
-najbolje samo preko VPN-a ili Cloudflare Tunnel-a).
+Očekivani ispis:
 
-Prednost: pravi javni IP → u Fazi 2 tu ide 3CX trunk. Sve ostalo je isto kao lokalno.
-
-### Opcija B — ostaje kućni PC, panel dostupan spolja
-
-Ne otvaraj port 3007 na internet. Koristi tunel:
-
-```bash
-cloudflared tunnel --url http://127.0.0.1:3007
+```
+Projekat: C:\giga-ai-call-agent  ->  /mnt/c/giga-ai-call-agent
+Asterisk:  RADI (22.x)
+Gateway:   RADI   http://127.0.0.1:4001
+Dashboard RADI -> otvaram http://127.0.0.1:3007
 ```
 
-Dobiješ `https://nešto.trycloudflare.com` sa HTTPS-om, a panel ostaje na lokalnom računaru.
+Ako piše `Gateway NE RADI` → KORAK 10.
 
 ---
 
-## 7. Šta (još) ne treba raditi
+## KORAK 7 — Napuni bazu (prvi put obavezno)
 
-| Ne | Zašto |
+Baza se **ne** prenosi sa starog računara (u njoj su podaci kupaca). Zato je na novom
+računaru prazna — napuni je:
+
+```powershell
+wsl bash -lc "cd /mnt/c/giga-ai-call-agent && bash scripts/sync-catalog.sh"
+wsl bash -lc "cd /mnt/c/giga-ai-call-agent && bash scripts/seed-rules.sh"
+```
+
+Prva traje ~30 s i na kraju piše **3706 proizvoda, 279 kategorija**.
+Druga upiše **7 pravila** (dostupnost, popust, dostava, adresa, narudžba...).
+
+### Provjera da sve stoji
+
+```powershell
+wsl bash -lc "cd /mnt/c/giga-ai-call-agent && bash scripts/status.sh"
+```
+
+Mora pisati: `Asterisk: RADI`, `Gateway: RADI`, `katalog 3706`, ekstenzije `1001/1002/2001`.
+
+---
+
+## KORAK 8 — MicroSIP (telefon)
+
+1. Skini sa <https://www.microsip.org/downloads> i instaliraj
+2. **Add account**:
+
+| Polje | Vrijednost |
 |---|---|
-| Ne stavljaj gateway ili Asterisk na Vercel/Netlify | nemoguće, vidi §0 |
-| Ne commituj `.env`, bazu, snimke poziva | tajne i privatni podaci kupaca |
-| Ne pokreći dashboard u `npm run dev` na Windowsu | poznat problem sa beskonačnim osvježavanjem; koristi `npm run serve` |
-| Ne diraj sistemski Asterisk na 5060 | projekat koristi svoj na 5160 |
-| Ne prebacuj projekat na OneDrive/mrežni disk | SQLite i `npm` se kvare na mrežnom fajl sistemu |
+| SIP Server | `127.0.0.1` |
+| SIP Proxy | *(prazno)* |
+| Username | `1001` |
+| Domain | `127.0.0.1` |
+| Password | `giga-dev-1001` |
+
+3. Ako se ne registruje (nema zeleno), upiši WSL adresu umjesto `127.0.0.1`:
+
+```powershell
+wsl bash -lc "bash /mnt/c/giga-ai-call-agent/scripts/wsl-net.sh"
+```
+
+4. Pozovi **600** i reci: „Zanima me pulsar komoda, koja je cijena?"
 
 ---
 
-## 8. Brza kontrolna lista
+## KORAK 9 — Dashboard
+
+Otvori <http://127.0.0.1:3007>
+Šifra: **8730** (u `.env`, `DASHBOARD_PASSWORD`)
+
+Šta provjeriti:
+1. **Live test** — vidi se status Asteriska, SIP registracija, model `gemini-2.5-flash-native-audio-latest`
+2. **Pozivi** — transkript zadnjeg poziva (tačno napisan, sa č/ć/š/ž)
+3. **Narudžbe** — ako si naručio u pozivu, tu je sa adresom i popustom
+4. **Pravila** — 7 pravila
+
+---
+
+## KORAK 10 — Ako nešto ne radi
+
+| Simptom | Uzrok | Rješenje |
+|---|---|---|
+| `wsl` nije prepoznat | nisi restartovao poslije `wsl --install` | restartuj računar |
+| `node -v` < 22.12 ili „not recognized" | Node nije ušao u PATH | zatvori/otvori PowerShell; ako ne pomogne reinstaliraj Node |
+| `asterisk: command not found` | nije instaliran u Ubuntu | `wsl -d Ubuntu` → `sudo apt install -y asterisk` |
+| `Gateway NE RADI` | najčešće ključ ili ARI lozinka | `wsl bash -lc "tail -30 /mnt/c/giga-ai-call-agent/.runtime/gateway.log"` |
+| u logu piše `401`/`API key` | Gemini ključ u `.env` nije važeći | novi ključ na aistudio.google.com → zamijeni u `.env` → restart |
+| `Asterisk ne odgovara` | port 5160 zauzet ili Asterisk pao | `wsl bash -lc "ss -lunp \| grep 5160"` — ako je zauzet, ugasi drugu instancu |
+| Dashboard bijel / prazan | nije buildan | `wsl bash -lc "cd /mnt/c/giga-ai-call-agent/dashboard && npm run build"` |
+| Dashboard traži šifru, ne prima | pogrešna šifra | u `.env` `DASHBOARD_PASSWORD=8730` |
+| MicroSIP se ne registruje | WSL mreža | KORAK 5 pa `wsl --shutdown`; ili upiši IP iz `wsl-net.sh` |
+| Poziv se spaja, nema zvuka | RTP/audio podešavanja | provjeri da je `.env` `AUDIO_HALF_DUPLEX` prazno/0; u logu traži `NIJE STIGAO NIJEDAN audio paket` |
+| `npm install` puca | projekat na OneDrive/mreži | premjesti na `C:\` |
+| Katalog 0 proizvoda | nije pokrenut sync | `bash scripts/sync-catalog.sh` |
+
+---
+
+## Svakodnevno korištenje
+
+**Upali:**
+```powershell
+powershell -ExecutionPolicy Bypass -File C:\giga-ai-call-agent\scripts\start.ps1
+```
+
+**Ugasi** (u Ubuntu terminalu):
+```powershell
+wsl bash -lc "cd /mnt/c/giga-ai-call-agent && bash scripts/dev.sh stop"
+```
+pa zatvori prozor dashboarda (ili `Stop-Process -Name node`).
+
+---
+
+## Kako je sve povezano
 
 ```
-[ ] Git, Node 22+, WSL2 + Ubuntu instalirani
-[ ] scripts\apply-wsl-config.ps1 pokrenut, wsl --shutdown
-[ ] sudo apt install asterisk  (asterisk -V = 22.x)
-[ ] repo kloniran
-[ ] .env prekopiran i popunjen (GEMINI_API_KEY, ARI_PASSWORD, DASHBOARD_PASSWORD)
-[ ] data/giga-voice.db i data/knowledge.json prekopirani
-[ ] gateway: npm install | dashboard: npm install && npm run build
-[ ] scripts\start.ps1
-[ ] scripts/status.sh  -> Asterisk RADI, Gateway RADI, katalog 3706
-[ ] bash scripts/sync-catalog.sh && bash scripts/seed-rules.sh
-[ ] dashboard 3007 + poziv na 600 radi
+MicroSIP (Windows)
+      │ SIP 5160 / RTP 12000-12199 (127.0.0.1)
+      ▼
+Ubuntu (WSL2)
+  Asterisk 22 ──── Audio (RTP) ────►  Gateway (Node, port 4001)
+      ▲                                     │
+      │                                     ├─► Gemini Live (AI glas)
+      └──── 600 = AI razgovor               ├─► SQLite (katalog, pozivi, narudžbe, pravila)
+                                            └─► giga.ba (javni katalog)
+Dashboard (Next.js, port 3007) ── /api/gw ──► Gateway
 ```
+
+---
+
+## Šta je u ZIP-u, a šta ne
+
+| U repo-u (javan) | Nije u repo-u |
+|---|---|
+| sav kod, skripte, Asterisk konfiguracija | `data/giga-voice.db` — pravi se lokalno (KORAK 7) |
+| `.env` sa ključevima i šifrom panela | snimke poziva, logovi |
+| `data/knowledge.json` (tekstovi o dostavi...) | `node_modules` (instaliraju se) |
+| `docs/` — sva uputstva | |
+
+> Pošto je repo javan, ključevi u `.env` su javni. Ako primijetiš da ti Gemini potrošnja raste
+> bez tvog korištenja — napravi novi ključ na aistudio.google.com i zamijeni ga u `.env`.
