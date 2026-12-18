@@ -13,6 +13,7 @@ import { formatPrice } from '../products/gigaCatalog.ts';
 import { logger } from '../util/logger.ts';
 import { cijenaRijecima, dimenzijeRijecima } from '../util/brojevi.ts';
 import { obracunaj, type Stavka } from '../products/pricing.ts';
+import { filtriraj, istaPorodica } from '../products/relevance.ts';
 
 interface VariantInfo {
   naziv: string;
@@ -412,13 +413,33 @@ export async function executeTool(
     }
 
     case 'izracunaj_ukupno': {
-      const rawItems = Array.isArray(args.proizvodi) ? args.proizvodi : [];
+      // Model ponekad pošalje drugačiji oblik (stavke, JSON tekst, jedno ime).
+      // Umjesto da obračun padne, prihvatamo sve razumne oblike.
+      let rawItems: unknown[] = [];
+      if (Array.isArray(args.proizvodi)) rawItems = args.proizvodi;
+      else if (Array.isArray(args.stavke)) rawItems = args.stavke;
+      else if (typeof args.proizvodi === 'string') {
+        try {
+          const parsed = JSON.parse(args.proizvodi);
+          if (Array.isArray(parsed)) rawItems = parsed;
+        } catch {
+          /* nije JSON — tretiraj kao jedno ime */
+        }
+      }
+      if (rawItems.length === 0 && (args.naziv || args.artikal || args.ime)) {
+        rawItems = [{ naziv: args.naziv ?? args.artikal ?? args.ime, kolicina: args.kolicina }];
+      }
       const stavke: Stavka[] = [];
       for (const p of rawItems) {
         const item = p as Record<string, unknown>;
-        const naziv = String(item?.naziv ?? '').trim();
+        const naziv = String(item?.naziv ?? item?.ime ?? item?.artikal ?? item?.name ?? '').trim();
         if (!naziv) continue;
-        const kolicina = Math.max(1, Math.floor(Number(item?.kolicina ?? 1)) || 1);
+        const kolicina = Math.max(
+          1,
+          Math.floor(
+            Number(item?.kolicina ?? item?.kolicina_kom ?? item?.komada ?? item?.qty ?? 1),
+          ) || 1,
+        );
         let cijena = item?.cijena !== undefined && item.cijena !== null ? Number(item.cijena) : null;
         const found = ctx.store.searchProducts({ query: naziv, limit: 1 })[0];
         if ((cijena === null || !Number.isFinite(cijena)) && found) cijena = found.price ?? null;
@@ -431,6 +452,7 @@ export async function executeTool(
       }
 
       if (!stavke.length) {
+        log.warn(`izracunaj_ukupno bez stavki — poslani argumenti: ${JSON.stringify(args).slice(0, 300)}`);
         result = { ok: false, poruka: 'Nema stavki za obračun. Pitaj kupca šta tačno želi i koliko komada.' };
       } else {
         const o = obracunaj(stavke);
@@ -493,6 +515,32 @@ export async function executeTool(
         if (fuzzyUsed) log.info(`Fuzzy pretraga za "${query}" našla ${rows.length} proizvoda.`);
       }
 
+      // --- TVRDA PROVJERA RELEVANTNOSTI --------------------------------
+      // Red koji ne odgovara upitu odbacuje se PRIJE nego ga model vidi, pa model
+      // ne može progovoriti o pogrešnom artiklu („traka za trčanje Pulsar ormarić",
+      // stvarni kvar 18.12.2026).
+      let odbaceno = 0;
+      let sigurnost: 'visoka' | 'srednja' | 'niska' = 'visoka';
+      let nedostaje: string[] = [];
+      if (rows.length > 0 && query) {
+        // Kod fuzzy pretrage dozvoljavamo približno poklapanje (pogrešno prepoznat govor).
+        const f = filtriraj(query, rows, { priblizno: fuzzyUsed });
+        rows = f.rows;
+        odbaceno = f.odbaceno;
+        sigurnost = f.sigurnost;
+        nedostaje = f.nedostaje;
+        // Druga brana: pogrešna VRSTA artikla (traka ≠ ormarić).
+        const por = istaPorodica(query, rows);
+        rows = por.rows;
+        odbaceno += por.odbaceno;
+        if (por.odbaceno > 0) {
+          log.info(`Pretraga "${query}": odbačeno ${por.odbaceno} iz pogrešne vrste artikla (${por.trazena}).`);
+        }
+        if (odbaceno > 0) {
+          log.info(`Pretraga "${query}": ukupno odbačeno ${odbaceno} rezultata koji ne odgovaraju upitu.`);
+        }
+      }
+
       if (rows.length === 0) {
         result = {
           pronadeno: 0,
@@ -500,12 +548,37 @@ export async function executeTool(
           poruka:
             'Nema rezultata ni za ovaj upit. POKUŠAJ PONOVO sa kraćim upitom — samo brend ili samo vrsta proizvoda ' +
             '(npr. "pulsar", "komoda", "stolica"). Tek ako i to vrati 0, reci kupcu da nemaš potvrđenu informaciju i ponudi zaposlenika.',
+          ...(odbaceno > 0
+            ? {
+                odbaceno_nerelеvantno: odbaceno,
+                upozorenje:
+                  'Postoje proizvodi sa sličnim riječima, ali NIJEDAN nije artikal koji kupac traži. ' +
+                  'NE govori o njima kao da su to ti artikli. Reci da tog artikla nema u ponudi.',
+              }
+            : {}),
         };
       } else {
         result = {
           pronadeno: rows.length,
           upit: query,
           izvor: 'javna ponuda giga.ba',
+          sigurnost,
+          ...(nedostaje.length
+            ? { rijeci_bez_poklapanja: nedostaje }
+            : {}),
+          ...(rows.length > 1
+            ? {
+                upozorenje_imenovanje:
+                  'Svaki red je ZASEBAN proizvod. Naziv i cijenu uzimaj iz ISTOG reda i prepiši naziv ' +
+                  'znak po znak. Nikada ne spajaj riječi iz dva reda i ne pripisuj brend iz jednog reda drugom.',
+              }
+            : {}),
+          ...(sigurnost === 'niska'
+            ? {
+                upozorenje_sigurnost:
+                  'Poklapanje je slabo. Pitaj kupca da ponovi ili precizira naziv prije nego navedeš cijenu.',
+              }
+            : {}),
           ...(fuzzyUsed
             ? {
                 priblizno: true,

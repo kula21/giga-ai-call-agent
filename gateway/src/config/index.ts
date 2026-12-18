@@ -9,6 +9,35 @@ const HERE = dirname(fileURLToPath(import.meta.url));
 /** E:\giga-ai-voice  (gateway/src/config -> gateway -> root) */
 export const PROJECT_ROOT = resolve(HERE, '..', '..', '..');
 
+/**
+ * Modeli koji se spajaju ali NE DAJU ZVUK (provjereno 16–18.12.2026).
+ * Ako neko u .env upiše jedan od njih, poziv se normalno podigne ali AI ćuti —
+ * to je najteža greška za prepoznati, pa je ovdje tvrdo blokiramo.
+ */
+const NEISPRAVNI_MODELI = new Set([
+  'gemini-3.1-flash-live-preview',
+  'gemini-3.8-live',
+  'gemini-3.8-live-extended-thinking',
+  'gemini-4-live',
+  'gemini-live-1',
+]);
+
+const ISPRAVAN_MODEL = 'gemini-2.5-flash-native-audio-latest';
+
+function odaberiModel(izEnv: string): string {
+  const m = (izEnv || '').trim();
+  if (!m) return ISPRAVAN_MODEL;
+  if (NEISPRAVNI_MODELI.has(m)) {
+    // eslint-disable-next-line no-console
+    console.warn(
+      `[config] GEMINI_LIVE_MODEL=${m} ne vraća zvuk ni transkript. ` +
+        `Koristim ${ISPRAVAN_MODEL} (ispravi .env da ovo upozorenje nestane).`,
+    );
+    return ISPRAVAN_MODEL;
+  }
+  return m;
+}
+
 function str(name: string, fallback = ''): string {
   const v = process.env[name];
   return v === undefined || v === '' ? fallback : v;
@@ -120,7 +149,7 @@ export function loadConfig(): GatewayConfig {
       apiKey: str('GEMINI_API_KEY'),
       // 16.12.2026: 3.1-flash-live je brži (0.9 s vs 2.0 s), ali NE vraća transkript i slabije
       // razumije bosanski — zato je default 2.5 native audio (tačnost prije brzine).
-      model: str('GEMINI_LIVE_MODEL', 'gemini-2.5-flash-native-audio-latest'),
+      model: odaberiModel(str('GEMINI_LIVE_MODEL', 'gemini-2.5-flash-native-audio-latest')),
       textModel: str('GEMINI_TEXT_MODEL', 'gemini-3.5-flash-lite'),
       voice: str('GEMINI_VOICE', 'Aoede'),
       languageCode: str('GEMINI_LANGUAGE_CODE'),
