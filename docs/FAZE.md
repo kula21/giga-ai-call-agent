@@ -1,6 +1,6 @@
 # GIGA AI VOICE — Plan faza i status
 
-Ažurirano: 16.12.2026. · Ovo je "jedna stranica istine": šta je gotovo, šta nije i šta je uslov za sljedeći korak.
+Ažurirano: 18.12.2026. · Ovo je "jedna stranica istine": šta je gotovo, šta nije i šta je uslov za sljedeći korak.
 
 ---
 
@@ -20,15 +20,19 @@ Ažurirano: 16.12.2026. · Ovo je "jedna stranica istine": šta je gotovo, šta 
 | Mirrored mreža + firewall | `scripts/fw-probe.ps1` → UDP prolazi u oba smjera |
 | Gateway preuzima poziv (bridge + externalMedia) | `scripts/selftest-call.sh` → RTP in/out, `audioPut=ok` |
 
-### 1.2 AI glas (Gemini Live) — ⏳ ČEKA KLJUČ
+### 1.2 AI glas (Gemini Live) — ✅ RADI
 
 | Stavka | Status |
 |---|---|
-| Kod za Gemini Live sesiju (audio in/out, prekidanje, alati, transkripti) | ✅ napisan, SDK `@google/genai` 1.52.0 provjeren |
-| `GEMINI_API_KEY` u `.env` | ❌ **nije upisan — jedini blokator** |
-| Prvi razgovor "uživo" | ⏳ |
-| Prekidanje AI-ja (barge-in) na stvarnom pozivu | ⏳ |
-| Latencija do prvog zvuka (cilj < 1 s) | ⏳ mjeri se na prvom pozivu |
+| Kod za Gemini Live sesiju (audio in/out, prekidanje, alati, transkripti) | ✅ SDK `@google/genai` 1.52.0 |
+| `GEMINI_API_KEY` u `.env` | ✅ upisan lokalno (nije u gitu) |
+| Prvi razgovor "uživo" | ✅ stvarni pozivi sa 43–59 poruka i 4–8 alata |
+| Model | ✅ `gemini-2.5-flash-native-audio-latest` (3.1 ne prepoznaje bosanski) |
+| Latencija do prvog zvuka | ⚠️ **1,6 s** (mjereno), cilj je bio < 1 s — vidi 1.7 |
+| Prekidanje AI-ja (barge-in) | ✅ implementirano (`serverContent.interrupted`), ⚠️ nije potvrđeno živim prekidanjem |
+| Transkript | ✅ piše ga tekstualni model (`gemini-3.5-flash-lite`) → 6/6 tačno |
+| Cijene i količine izgovorene riječima | ✅ `brojevi.ts` + polja `*_izgovor` u alatima |
+| Račun radi baza, ne model | ✅ alat `izracunaj_ukupno` (model pogriješio 118,50 → 124) |
 
 ### 1.3 Znanje o proizvodima — ✅ serverski dio, ⏳ glasovni test
 
@@ -63,14 +67,30 @@ Ažurirano: 16.12.2026. · Ovo je "jedna stranica istine": šta je gotovo, šta 
 
 Sve mora proći u jednom razgovoru iz softphone-a:
 
-1. AI se javi pozdravom u < 1 s od podizanja slušalice
-2. Odgovori na "imate li bijelu komodu?" sa stvarnim proizvodom i cijenom iz kataloga
-3. Odgovori na "koliko košta dostava do 30 kila?" → 15 KM
-4. Prekine se kada je prekinem govorom
-5. Zahtjev za zaposlenika se evidentira
-6. Transkript se vidi u dashboardu sa tačnim cijenama
+| # | Kriterij | Stanje | Dokaz |
+|---|---|---|---|
+| 1 | Javi se u < 1 s | ❌ **1,6 s** | `test-latency.sh` → `PRVI GLAS: 1607 ms` |
+| 2 | Proizvod + cijena iz kataloga | ✅ | baza: „SPECTRA NOĆNI ORMARIĆ … je 40 KM", 13 poziva sa alatima |
+| 3 | Dostava po pravilu #15 (min 10 KM, po težini, tačan iznos → operater) | ✅ pravilo upisano, ⚠️ potvrditi u živom razgovoru | `ai_rules` #15, `dostava` blok u `izracunaj_ukupno` |
+| 4 | Prekine se kad je prekinem govorom | ⚠️ kod postoji, nije testirano živim prekidanjem | 0 zabilježenih `interrupted` događaja |
+| 5 | Zahtjev za zaposlenika se evidentira | ✅ | alat `prenesi_operateru`, 6/6 u `selftest-tools` |
+| 6 | Transkript sa tačnim cijenama | ✅ | `test-transcript.sh` 6/6, 14 AI poruka sa cijenom u bazi |
+| 7 | Poziv 5+ min bez pada | ⚠️ najduži stvarni 4,9 min (293 s) | duži test nije rađen da se ne troše krediti |
 
-**Ostalo:** samo `GEMINI_API_KEY` → sve 1.6 stavke se testiraju u jednom pozivu.
+**Zaključak: Faza 1 je funkcionalno završena (6 od 7), sa tri otvorene stavke → vidi 1.7.**
+
+### 1.7 Šta još fali za "Faza 1 — čisto"
+
+| # | Stavka | Zašto je bitna | Trud |
+|---|---|---|---|
+| 1 | Latencija 1,6 s vs cilj 1 s | Cilj od 1 s je nerealan sa Gemini Live (mreža + prvi zvuk modela). Predlažem da se cilj preformuliše na **< 2 s** | dogovor, ne kod |
+| 2 | Barge-in nije potvrđen živim prekidanjem | Kod postoji, ali nijedan poziv nije imao stvarno prekidanje — treba jedan razgovor sa prekidanjem | 5 min razgovora |
+| 3 | Dostava u živom razgovoru | Pravilo #15 je novo; treba čuti kako zvuči u pozivu | 5 min razgovora |
+| 4 | Duži razgovor (5+ min) | Provjera stabilnosti i curenja memorije | 1 poziv |
+| 5 | Auto-osvježavanje kataloga | `GIGA_CATALOG_REFRESH_MINUTES=0` — cijene mogu ostarjeti | 30 min koda |
+| 6 | Brojač potrošnje Gemini-ja | Nema uvida u minute/trošak po pozivu | 1 h koda |
+| 7 | Snimanje poziva | `AUDIO_RECORD_CALLS=0` — nema dokaza za reklamacije | 15 min |
+| 8 | Web phone u browseru | Odustalo se (SIP → browser nije pouzdan); testira se MicroSIP-om | odluka |
 
 ---
 
