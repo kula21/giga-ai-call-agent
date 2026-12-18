@@ -112,3 +112,9 @@ E:\giga-ai-voice\
 * Transkripti ostaju lokalno; `CALL_RETENTION_DAYS` briše stare testne pozive.
 * Katalog se preuzima sekvencijalno, sa pauzom i identifikujućim User-Agent-om.
 * Nikakav pristup GigaHub-u, 3CX-u, BH Telecomu, narudžbama ni ličnim podacima kupaca.
+
+## Za AI agenta na novom računaru
+
+Ako postavljaš projekat na novi PC uz pomoć AI agenta, daj mu fajl
+[`docs/ZA-NOVI-RACUNAR.md`](docs/ZA-NOVI-RACUNAR.md) — tu su svi koraci, koje ključeve traži od tebe
+i šta znače poznate greške.
