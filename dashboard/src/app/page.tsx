@@ -5,7 +5,6 @@ import { api, formatDuration } from '@/lib/api';
 import type { StatusResponse } from '@/lib/types';
 import { LivePanel } from '@/components/LivePanel';
 import { MicTest } from '@/components/MicTest';
-import { WebPhone } from '@/components/WebPhone';
 import { Badge, Panel, Row, Spinner, Stat, PageHeader } from '@/components/ui';
 
 export default function LivePage() {
@@ -161,8 +160,27 @@ export default function LivePage() {
         </div>
 
         <div className="space-y-5">
-          <Panel title="Telefon" subtitle="Pozovi AI direktno iz browsera" bodyClassName="p-0">
-            <WebPhone defaultNumber="600" />
+          <Panel title="Telefon (MicroSIP)" subtitle="Poziv ide preko MicroSIP aplikacije">
+            <div className="space-y-2.5">
+              {[
+                ['Server', '127.0.0.1'],
+                ['Port', '5160'],
+                ['Korisnik', '1001'],
+                ['Lozinka', 'giga-dev-1001'],
+                ['Broj za AI', '600'],
+              ].map(([k, v]) => (
+                <div key={k} className="flex items-baseline justify-between gap-3 border-b border-white/[0.06] pb-2 last:border-0 last:pb-0">
+                  <span className="text-[12px] text-slate-500">{k}</span>
+                  <span className="font-mono text-[12.5px] text-slate-200">{v}</span>
+                </div>
+              ))}
+            </div>
+            <p className="mt-3 text-[11px] leading-relaxed text-slate-500">
+              Ako je u <span className="font-mono">.wslconfig</span> uključen{' '}
+              <span className="font-mono">networkingMode=mirrored</span>, server je{' '}
+              <span className="font-mono">127.0.0.1</span>. Inače upiši WSL IP koji ispiše{' '}
+              <span className="font-mono">bash scripts/wsl-net.sh</span>.
+            </p>
           </Panel>
 
           <Panel title="Test mikrofona" subtitle="Provjera ulaza zvuka na računaru">
@@ -174,7 +192,7 @@ export default function LivePage() {
               {[
                 ['1', 'Pokreni Asterisk: bash scripts/ast-start.sh'],
                 ['2', 'Pokreni gateway: bash scripts/gateway-start.sh'],
-                ['3', 'Upiši 600 u telefon desno i pritisni Pozovi (MicroSIP nije potreban)'],
+                ['3', 'U MicroSIP-u provjeri da si prijavljen kao 1001 (zeleno)'],
                 ['4', 'Pozovi 600 i razgovaraj sa AI asistenticom'],
                 ['5', 'Transkript i trajanje se pojavljuju ovdje i u Historiji poziva'],
               ].map(([n, text]) => (
