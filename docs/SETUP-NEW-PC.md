@@ -115,8 +115,33 @@ C:\giga-ai-call-agent
 ### Provjera
 
 U folderu `C:\giga-ai-call-agent` mora biti:
-- `.env` (ključevi — dolazi u ZIP-u)
 - `scripts\`, `gateway\`, `dashboard\`, `asterisk\`, `docs\`
+- `.env.example` (šablon; `.env` praviš sam u KORAKU 3b)
+
+---
+
+## KORAK 3b — Napravi `.env` (ključevi)
+
+`.env` **nije** u repou — namjerno. Google automatski opoziva Gemini ključeve koji se pojave
+na GitHubu, pa ključ mora ostati samo na računaru.
+
+```powershell
+cd C:\giga-ai-call-agent
+copy .env.example .env
+notepad .env
+```
+
+U Notepad-u popuni **dvije** linije i sačuvaj (Ctrl+S):
+
+```
+GEMINI_API_KEY=AIza...              ← tvoj ključ sa https://aistudio.google.com/apikey
+DASHBOARD_PASSWORD=8730             ← šifra za ulaz u panel
+```
+
+Ostalo ostavi kako je (`FIREBASE_ENABLED=0`, portovi, model).
+
+> Ovaj fajl **nikad** ne stavljaj na GitHub. Ako ga slučajno dodaš, Google će ključ opozvati
+> u roku od sat vremena i AI će prestati da govori.
 
 ---
 
@@ -278,10 +303,11 @@ Dashboard (Next.js, port 3007) ── /api/gw ──► Gateway
 
 | U repo-u (javan) | Nije u repo-u |
 |---|---|
-| sav kod, skripte, Asterisk konfiguracija | `data/giga-voice.db` — pravi se lokalno (KORAK 7) |
-| `.env` sa ključevima i šifrom panela | snimke poziva, logovi |
+| sav kod, skripte, Asterisk konfiguracija | **`.env`** — pravi se iz `.env.example` (KORAK 3b) |
+| `.env.example` (šablon bez ključeva) | `data/giga-voice.db` — pravi se lokalno (KORAK 7) |
 | `data/knowledge.json` (tekstovi o dostavi...) | `node_modules` (instaliraju se) |
 | `docs/` — sva uputstva | |
 
-> Pošto je repo javan, ključevi u `.env` su javni. Ako primijetiš da ti Gemini potrošnja raste
-> bez tvog korištenja — napravi novi ključ na aistudio.google.com i zamijeni ga u `.env`.
+> Ključ ostaje samo na računaru. Repo može biti javan — bez `.env` u njemu nema ničega tajnog.
+> Ako ikad posumnjaš da je ključ procurio: novi na <https://aistudio.google.com/apikey>,
+> zamijeni u `.env`, restartuj gateway (`bash scripts/gateway-start.sh stop && bash scripts/gateway-start.sh`).
