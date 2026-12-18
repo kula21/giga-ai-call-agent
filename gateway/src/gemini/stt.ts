@@ -22,6 +22,8 @@ const PROMPT =
   'NIKADA ne piši ćirilicom ni arapskim pismom, i nikada ne prevodi na drugi jezik. ' +
   'Spoji cijelu rečenicu u jedan red, onako kako je izgovorena, bez dodavanja riječi. ' +
   'Ako neku riječ ne razumiješ, preskoči je — ne izmišljaj sličnu. ' +
+  'Imena i prezimena piši tačno i sa našim slovima (Hodžić, Hadžić, Begić, Delić, Šehić, Zukić, ' +
+  'Mujačić, Kovačević) — nikada ih ne piši engleskim slovima i ne skraćuj. ' +
   'Brojeve i cijene piši onako kako su izgovoreni. ' +
   'Ako je snimka tišina, šum ili nerazumljiv govor, vrati prazan string. ' +
   'Vrati SAMO transkript, bez navodnika i bez opisa.';
