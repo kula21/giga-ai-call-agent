@@ -49,8 +49,9 @@ fi
 # 4) Baza i sadržaj
 echo
 echo "4) BAZA"
-if [ -f data/giga-voice.db ]; then
-  ok "baza postoji ($(du -h data/giga-voice.db | cut -f1))"
+DBF="${DB_PATH:-./data/giga-voice.db}"
+if [ -f "$DBF" ]; then
+  ok "baza postoji ($(du -h "$DBF" | cut -f1)) — $DBF"
   P=$(curl -s -m 4 http://127.0.0.1:4001/api/status 2>/dev/null | sed -n 's/.*"products":\([0-9]*\).*/\1/p' | head -1)
   [ "${P:-0}" -gt 100 ] && ok "katalog: $P proizvoda" || bad "katalog prazan — bash scripts/sync-catalog.sh"
 else

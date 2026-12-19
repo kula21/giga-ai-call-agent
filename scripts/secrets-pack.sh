@@ -16,7 +16,9 @@ HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PROJ="$(dirname "$HERE")"
 cd "$PROJ"
 
-FILES=(.env data/giga-voice.db data/knowledge.json)
+DBF="$(grep -E '^DB_PATH=' .env 2>/dev/null | cut -d= -f2-)"
+DBF="${DBF:-data/giga-voice.db}"
+FILES=(.env "$DBF" data/knowledge.json)
 OUTDIR="secrets"
 STAMP="$(date +%Y-%m-%d-%H%M)"
 OUT="$OUTDIR/backup-$STAMP.tar.gz.enc"

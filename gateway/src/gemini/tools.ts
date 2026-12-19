@@ -160,6 +160,43 @@ function zapamtiArtikle(
   for (const r of rows.slice(0, 20)) if (!m.has(r.handle)) m.set(r.handle, r);
 }
 
+/**
+ * NAĐI PROIZVOD PO NAZIVU — tolerantno.
+ *
+ * Zašto: tačno ime iz razgovora često ne prolazi FTS („GORM ORMAR 140X220CM"
+ * nije isto što i tokeni u indeksu), pa je cijena ostajala prazna i ukupno 0 KM.
+ */
+function nadjiPoNazivu(
+  store: {
+    getProduct: (q: { title: string }) => { title: string; price: number | null; handle: string; available: number } | null;
+    searchProducts: (p: { query: string; limit?: number }) => Array<{ title: string; price: number | null; handle: string; available: number }>;
+    searchByDimensions: (n: number[], p: string[], l?: number) => Array<{ title: string; price: number | null; handle: string; available: number }>;
+  },
+  naziv: string,
+): { title: string; price: number | null; handle: string; available: number } | null {
+  const pokusaji: Array<() => ReturnType<typeof store.searchProducts>[number] | null> = [
+    () => store.getProduct({ title: naziv }),
+    () => store.searchProducts({ query: naziv, limit: 1 })[0] ?? null,
+    () => {
+      const mjere = brojeviIzNaslova(naziv);
+      return mjere.length ? (store.searchByDimensions(mjere, [], 1)[0] ?? null) : null;
+    },
+    () => {
+      const kratko = naziv.split(/\s+/).slice(0, 2).join(' ');
+      return kratko ? (store.searchProducts({ query: kratko, limit: 1 })[0] ?? null) : null;
+    },
+  ];
+  for (const p of pokusaji) {
+    try {
+      const r = p();
+      if (r) return r;
+    } catch {
+      /* probaj sljedeći način */
+    }
+  }
+  return null;
+}
+
 /** Brojevi kako se izgovaraju u razgovoru. */
 const KOLICINE: Record<string, number> = {
   jedan: 1, jednu: 1, jedna: 1, jedno: 1, 1: 1,
@@ -476,7 +513,23 @@ export async function executeTool(
       const telefon = telefonRaw.replace(/[^\d+]/g, '');
       const cifre = telefon.replace(/\D/g, '');
 
-      const rawItems = Array.isArray(podaci.proizvodi) ? (podaci.proizvodi as unknown[]) : [];
+      // KORPA SE PUNI, NE PREPISUJE: ako je kupac prije tražio jedan artikal, a
+      // sada drugi, oba moraju ostati u narudžbi (19.12.2026 — prvi artikal se gubio).
+      const stariArtikli = Array.isArray(radna.proizvodi)
+        ? (radna.proizvodi as Array<Record<string, unknown>>)
+        : [];
+      const noviArtikli = Array.isArray(podaci.proizvodi)
+        ? (podaci.proizvodi as Array<Record<string, unknown>>)
+        : [];
+      const spojeno = [...stariArtikli];
+      for (const n of noviArtikli) {
+        const naziv = String(n?.naziv ?? '').trim().toLowerCase();
+        if (!naziv) continue;
+        const idx = spojeno.findIndex((x) => String(x?.naziv ?? '').trim().toLowerCase() === naziv);
+        if (idx >= 0) spojeno[idx] = { ...spojeno[idx], ...n };
+        else spojeno.push(n);
+      }
+      const rawItems = spojeno;
       const proizvodi = rawItems
         .map((p) => {
           const item = p as Record<string, unknown>;
@@ -542,6 +595,8 @@ export async function executeTool(
           ok: false,
           nedostaje: manjkavosti,
           sljedece_pitanje: pitanje,
+          // Korpa: sve što je kupac do sada tražio (da ništa ne „zaboravi").
+          korpa: proizvodi.map((p) => ({ naziv: p.naziv, kolicina: p.kolicina })),
           poruka:
             'Narudžba JOS NIJE zapisana (to je normalno — podaci se skupljaju). Nedostaje: ' +
             manjkavosti.join(', ') +
@@ -554,13 +609,13 @@ export async function executeTool(
         const nedostupno: string[] = [];
         /** Ključ artikla za popust: isti proizvod (ista boja i dimenzije dolaze iz istog artikla). */
         const kljuc = (naziv: string): string => {
-          const found = ctx.store.searchProducts({ query: naziv, limit: 1 })[0];
+          const found = nadjiPoNazivu(ctx.store, naziv);
           return (found?.handle ?? naziv).toLowerCase().trim();
         };
 
         for (const p of proizvodi) {
-          const found = ctx.store.searchProducts({ query: p.naziv, limit: 1 })[0];
-          if (p.cijena === null && found) p.cijena = found.price ?? null;
+          const found = nadjiPoNazivu(ctx.store, p.naziv);
+          if ((p.cijena === null || p.cijena === 0) && found) p.cijena = found.price ?? null;
           if (found && found.available !== 1) nedostupno.push(found.title);
         }
 
@@ -657,7 +712,7 @@ export async function executeTool(
           ) || 1,
         );
         let cijena = item?.cijena !== undefined && item.cijena !== null ? Number(item.cijena) : null;
-        const found = ctx.store.searchProducts({ query: naziv, limit: 1 })[0];
+        const found = nadjiPoNazivu(ctx.store, naziv);
         if ((cijena === null || !Number.isFinite(cijena)) && found) cijena = found.price ?? null;
         stavke.push({
           naziv: found?.title ?? naziv,
@@ -720,8 +775,11 @@ export async function executeTool(
         availableOnly: Boolean(args.samo_dostupno),
         limit: Number.isFinite(limit) ? limit : 5,
       };
-      // Mjere iz upita — i cifre i izgovorene brojeve („sto četrdeset puta dvjesto dvadeset").
-      const mjere = izvuciBrojeve(query).filter((n) => n >= 20);
+      // Mjere iz upita — ALI samo kad upit stvarno govori o mjerama.
+      // Inače riječ „sto" (stol) bude pročitana kao broj 100 i pokvari pretragu.
+      const upitKazeMjere =
+        /dimenzij|visin|širin|sirin|dubin|cm\b|puta|\d+\s*[x*×]\s*\d+/i.test(query);
+      const mjere = upitKazeMjere ? izvuciBrojeve(query).filter((n) => n >= 20) : [];
       let rows = ctx.store.searchProducts(params);
       let fuzzyUsed = false;
       let opusteno = false;
@@ -812,7 +870,7 @@ export async function executeTool(
       // --- MJERE: prvo probaj po mjerama, pa po tekstu ------------------
       let mjereNadene: number[] = [];
       let dostupneMjere: string[] = [];
-      if (mjere.length >= 1) {
+      if (mjere.length >= 2 || (mjere.length === 1 && upitKazeMjere)) {
         const rijeciTipa = tokeniUpita(query).filter((t) => !/^\d+$/.test(t));
         const poMjerama = ctx.store.searchByDimensions(mjere, rijeciTipa, 40);
         if (poMjerama.length > 0) {
@@ -883,6 +941,12 @@ export async function executeTool(
         }
       }
 
+      // DOSTUPNO PRVO: kupcu je beskorisno slušati spisak artikala kojih nema.
+      // (19.12.2026 — na pitanje o jelkama nabrojala je uglavnom nedostupne.)
+      rows = [...rows].sort((a, b) => (b.available ?? 0) - (a.available ?? 0));
+      const dostupnih = rows.filter((r) => r.available === 1).length;
+      const nedostupnih = rows.length - dostupnih;
+
       // Zapamti šta je kupac vidio — treba za obračun ukupne cijene.
       zapamtiArtikle(ctx.callId, rows);
 
@@ -908,6 +972,15 @@ export async function executeTool(
           upit: query,
           izvor: 'javna ponuda giga.ba',
           sigurnost,
+          dostupnih,
+          nedostupnih,
+          ...(nedostupnih > 0
+            ? {
+                uputa_dostupnost:
+                  'Nabroji PRVO artikle koji su dostupni (polje dostupno: "da"). Nedostupne spomeni samo ako kupac ' +
+                  'pita za njih ili ako nema dostupnih — i tada jasno reci da trenutno nije na stanju.',
+              }
+            : {}),
           ...(nedostaje.length && !predlogSlicnog
             ? {
                 rijeci_bez_poklapanja: nedostaje,

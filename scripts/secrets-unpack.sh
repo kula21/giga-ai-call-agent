@@ -42,7 +42,9 @@ fi
 unset PASS GB_PASS
 
 STAMP="$(date +%Y%m%d-%H%M%S)"
-for f in .env data/giga-voice.db data/knowledge.json; do
+DBF="$(grep -E '^DB_PATH=' .env 2>/dev/null | cut -d= -f2-)"
+DBF="${DBF:-data/giga-voice.db}"
+for f in .env "$DBF" data/knowledge.json; do
   if [ -f "$TMP/$f" ]; then
     mkdir -p "$(dirname "$f")"
     if [ -f "$f" ]; then

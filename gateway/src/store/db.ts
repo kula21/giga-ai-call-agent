@@ -249,6 +249,14 @@ export class Store {
 
   constructor(dbPath: string) {
     mkdirSync(dirname(dbPath), { recursive: true });
+    // Zaštita: WSL putanja („/home/...") na Windowsu ne postoji — SQLite bi tiho
+    // napravio PRAZNU bazu i sve bi izgledalo kao da katalog ne postoji.
+    if (process.platform === 'win32' && /^\/(home|var|tmp|opt|srv)\b/.test(dbPath)) {
+      throw new Error(
+        `DB_PATH=${dbPath} je Linux putanja, a program radi na Windowsu. ` +
+          'Pokreni unutar WSL-a ili postavi Windows putanju (npr. C:/giga-ai-voice/data/giga-voice.db).',
+      );
+    }
     this.db = new DatabaseSync(dbPath);
     // Zaštita od paralelnog pristupa: alat i gateway znaju raditi u isto vrijeme
     // (testovi), a SQLite tada znajaviti „database disk image is malformed".

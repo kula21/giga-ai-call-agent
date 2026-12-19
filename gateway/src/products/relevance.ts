@@ -16,9 +16,11 @@ const STOP = new Set([
   'za', 'sa', 'i', 'od', 'u', 'na', 'je', 'li', 'do', 'iz', 'po', 'kod', 'da', 'ne',
   'koji', 'koja', 'koje', 'koju', 'kakav', 'kakva', 'koliko', 'kolika', 'imate', 'imas', 'ima',
   'treba', 'trebam', 'trebamo', 'zanima', 'moze', 'može', 'mogu', 'mislite', 'kosta', 'košta',
-  'cijena', 'cijenu', 'cijene', 'kako', 'sta', 'šta', 'ovo', 'ovaj', 'ova', 'taj', 'ta', 'to',
+  'cijena', 'cijenu', 'cijene', 'kako', 'sta', 'šta', 'ovo', 'ovaj', 'ova', 'taj', 'ta',
+  // 'sto' i 'to' NISU stop-riječi: „sto" je proizvod (stol), a „to" je čest pokazatelj
+  // u govoru — izbacivanje „sto" je ruiniralo pretragu za stolove (19.12.2026).
   'jedan', 'jedna', 'jedno', 'komad', 'komada', 'molim', 'vas', 'vi', 'bih', 'bi', 'htio',
-  'htjela', 'me', 'mi', 'se', 'ali', 'ili', 'pa', 'jos', 'još', 'samo', 'ko', 'sto', 'što',
+  'htjela', 'me', 'mi', 'se', 'ali', 'ili', 'pa', 'jos', 'još', 'samo', 'ko',
   'dobar', 'dan', 'hvala', 'molim', 'imate', 'li', 'postoji', 'postoje', 'ima', 'imate',
 ]);
 
