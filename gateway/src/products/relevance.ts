@@ -257,6 +257,7 @@ const PORODICE: Record<string, string[]> = {
   kupatilo: ['tus', 'kada', 'lavabo', 'ogledalo', 'baterija', 'slavina', 'wc', 'vodokotlic'],
   tepih: ['tepih', 'tepison', 'staza', 'podmeta'],
   rasvjeta: ['lampa', 'luster', 'sijalica', 'rasvjeta', 'svjetiljka'],
+  sezona: ['jelka', 'jelke', 'jelku', 'jelkica', 'bozicna', 'novogodisnja', 'kuglica', 'vijenac'],
   vanjsko: ['lezaljka', 'suncobran', 'resetka', 'rostilj'],
 };
 

@@ -668,6 +668,17 @@ export class Store {
     this.db.prepare('DELETE FROM order_drafts WHERE call_id = ?').run(callId);
   }
 
+  /** Spisak brendova (prva riječ naziva) — za ispravljanje pogrešno prepoznatih imena. */
+  brands(): string[] {
+    const rows = this.db.prepare('SELECT title FROM products').all() as { title: string }[];
+    const set = new Set<string>();
+    for (const r of rows) {
+      const prva = (r.title ?? '').trim().split(/\s+/)[0] ?? '';
+      if (prva.length >= 3 && /^[A-Za-zČĆŽŠĐčćžšđ0-9]+$/.test(prva)) set.add(prva.toUpperCase());
+    }
+    return [...set];
+  }
+
   /**
    * Traži proizvode po MJERAMA (npr. 140x220) — u naslovu i u koloni dims.
    *

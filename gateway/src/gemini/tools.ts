@@ -160,6 +160,70 @@ function zapamtiArtikle(
   for (const r of rows.slice(0, 20)) if (!m.has(r.handle)) m.set(r.handle, r);
 }
 
+/**
+ * ISPRAVI POGREŠNO PREPOZNAT BREND.
+ *
+ * Zašto: govor pretvori „NAELIS" u „nalis", „nealis", „naelis". Ako brend
+ * ne prepoznamo, kupac dobije potpuno drugi artikal. Ovdje se riječ iz upita
+ * poredi sa stvarnim brendovima iz kataloga i zamijeni najbližim.
+ */
+function rastojanje(a: string, b: string): number {
+  const m = a.length;
+  const n = b.length;
+  const d: number[] = Array.from({ length: n + 1 }, (_, j) => j);
+  for (let i = 1; i <= m; i++) {
+    let prev = d[0]!;
+    d[0] = i;
+    for (let j = 1; j <= n; j++) {
+      const tmp = d[j]!;
+      d[j] = Math.min(d[j]! + 1, d[j - 1]! + 1, prev + (a[i - 1] === b[j - 1] ? 0 : 1));
+      prev = tmp;
+    }
+  }
+  return d[n]!;
+}
+
+const BRENDOVI_CACHE = new Map<string, { lista: string[]; at: number }>();
+
+const najboljiKandidatDuzina = (b: string): number => b.length;
+
+function ispraviBrendove(
+  store: { brands: () => string[] },
+  upit: string,
+): { upit: string; ispravke: Array<{ od: string; na: string }> } {
+  const kljuc = 'b';
+  const kes = BRENDOVI_CACHE.get(kljuc);
+  const lista =
+    kes && Date.now() - kes.at < 10 * 60 * 1000 ? kes.lista : (() => {
+      const l = store.brands();
+      BRENDOVI_CACHE.set(kljuc, { lista: l, at: Date.now() });
+      return l;
+    })();
+  const ispravke: Array<{ od: string; na: string }> = [];
+  const rijeci = upit.split(/\s+/).filter(Boolean);
+  const izlaz = rijeci.map((r) => {
+    const veliko = r.toUpperCase();
+    if (r.length < 4 || lista.includes(veliko) || /^\d+$/.test(r)) return r;
+    // NIKAD ne „ispravljaj" opšte riječi (jelka, ormar, komoda...) u brend —
+    // „jelka" je blizu „JALSA" i tako je pretraga vraćala stolice umjesto jelki.
+    if (porodica(r) !== null) return r;
+    let najbolji: { brend: string; d: number } | null = null;
+    for (const b of lista) {
+      if (Math.abs(b.length - veliko.length) > 2) continue;
+      const d = rastojanje(veliko, b);
+      // Kraći brendovi se ispravljaju samo na 1 slovo razlike (manje šuma).
+      const dozvoljeno = najboljiKandidatDuzina(b) >= 6 ? 2 : 1;
+      if (d <= dozvoljeno && (!najbolji || d < najbolji.d)) najbolji = { brend: b, d };
+    }
+    if (najbolji) {
+      ispravke.push({ od: r, na: najbolji.brend });
+      return najbolji.brend;
+    }
+    return r;
+  });
+  return { upit: izlaz.join(' '), ispravke };
+}
+
 /** Cifre kako se izgovaraju (za broj telefona). */
 const DESETICE_RIJECI: Record<string, number> = {
   dvadeset: 20, trideset: 30, cetrdeset: 40, cetrdesetpet: 45, pedeset: 50,
@@ -839,7 +903,12 @@ export async function executeTool(
     }
 
     case 'pretrazi_proizvode': {
-      const query = String(args.upit ?? '').trim();
+      // Ispravi pogrešno prepoznat brend prije pretrage („nalis" -> „NAELIS").
+      const sirovUpit = String(args.upit ?? '').trim();
+      const { upit: query, ispravke: brendIspravke } = ispraviBrendove(ctx.store, sirovUpit);
+      if (brendIspravke.length > 0) {
+        log.info(`Ispravljen brend u upitu: ${JSON.stringify(brendIspravke)}`);
+      }
       const limit = Number(args.limit ?? 5);
       const params = {
         query,
@@ -945,7 +1014,20 @@ export async function executeTool(
       let dostupneMjere: string[] = [];
       if (mjere.length >= 2 || (mjere.length === 1 && upitKazeMjere)) {
         const rijeciTipa = tokeniUpita(query).filter((t) => !/^\d+$/.test(t));
-        const poMjerama = ctx.store.searchByDimensions(mjere, rijeciTipa, 40);
+        let poMjerama = ctx.store.searchByDimensions(mjere, rijeciTipa, 40);
+        // BREND IMA PREDNOST: ako upit ima brend („NAELIS"), mjere samo sužavaju
+        // taj brend — ne smiju dovesti drugi artikal sa istim mjerama.
+        const brendRijeci = rijeciTipa.filter(
+          (t) => t.length >= 4 && !/^\d+$/.test(t) && porodica(t) === null,
+        );
+        if (brendRijeci.length > 0 && poMjerama.length > 0) {
+          const saBrendom = poMjerama.filter((r) => {
+            const naslov = fold(r.title);
+            return brendRijeci.some((b) => naslov.includes(fold(b)));
+          });
+          if (saBrendom.length > 0) poMjerama = saBrendom;
+          else poMjerama = []; // brend nema te mjere — ne nudi drugi brend
+        }
         if (poMjerama.length > 0) {
           // Ako upit kaže i vrstu („ormar"), zadrži samo tu vrstu.
           const istaVrsta = porodica(query) ? istaPorodica(query, poMjerama).rows : [];
