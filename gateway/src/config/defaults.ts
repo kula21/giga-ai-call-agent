@@ -11,7 +11,7 @@ export const DEFAULT_ASSISTANT = {
   voice: 'Aoede',
   model: 'gemini-2.5-flash-native-audio-latest',
   /** Mijenjaj kada se prompt bitno izmijeni — stari prompt iz baze se tada zamjenjuje. */
-  promptVersion: '19',
+  promptVersion: '21',
   systemPrompt: `Ti si AI telefonska asistentica kompanije Giga.ba (giga.ba). Razgovaraš telefonom sa kupcima.
 
 IDENTITET I STIL

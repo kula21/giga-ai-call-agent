@@ -54,12 +54,21 @@ const GEMINI_BASE = 'https://generativelanguage.googleapis.com/v1beta/models';
  * @param sampleRate Hz (16 kHz ili 24 kHz)
  * @returns tačan tekst ili null ako nije uspjelo
  */
+const PROMPT_IME =
+  'U snimci osoba izgovara SVOJE IME I PREZIME (možda i nadimak). ' +
+  'Vrati samo ime i prezime, latinicom, sa našim slovima (č, ć, š, ž, đ). ' +
+  'Piši velikim početnim slovom. Primjeri ispravnog pisanja: Amir Hodžić, Senada Begić, ' +
+  'Muhamed Hadžić, Jasmina Delić, Nermin Zukić, Alen Kovačević. ' +
+  'Ne dodaj nikakve druge riječi, ne objašnjavaj, ne prevodi. Ako je snimka šum, vrati prazan string.';
+
 export async function transcribeAccurate(
   apiKey: string,
   model: string,
   pcm: Buffer,
   sampleRate = 16000,
   timeoutMs = 12000,
+  /** „ime" = snimka u kojoj kupac kaže ime i prezime (poseban upit za tačnost). */
+  namjena?: 'ime',
 ): Promise<string | null> {
   if (!apiKey || !pcm.length) return null;
   const seconds = pcm.length / 2 / sampleRate;
@@ -70,7 +79,10 @@ export async function transcribeAccurate(
     contents: [
       {
         role: 'user',
-        parts: [{ text: PROMPT }, { inlineData: { mimeType: 'audio/wav', data: wav.toString('base64') } }],
+        parts: [
+          { text: namjena === 'ime' ? PROMPT_IME : PROMPT },
+          { inlineData: { mimeType: 'audio/wav', data: wav.toString('base64') } },
+        ],
       },
     ],
     // Napomena: gemini-3.5-flash-lite odbija (400) thinkingConfig — zato ga NE šaljemo.

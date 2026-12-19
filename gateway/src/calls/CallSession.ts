@@ -408,8 +408,12 @@ export class CallSession extends EventEmitter {
         '(npr. "osamdeset pet maraka"), nikada kao cifre ("85 KM").',
       '- Dimenzije izgovaraj riječima, npr. "sto pedeset tri puta četrdeset".',
       '- Kada čitaš listu proizvoda: kratko, po jedan proizvod, bez zagrada, bez šifri i bez linkova.',
-      '- Kada moraš provjeriti podatke (poziv alata), prvo reci kratko "Sekund, provjeravam." pa onda odgovori — ' +
-        'tako kupac ne čeka u tišini.',
+      // 19.12.2026: „Sekund" je zvučalo robotski jer se ponavljalo u svakom koraku.
+      '- Kada moraš provjeriti podatke (poziv alata), reci kratko da provjeravaš — ali NIKADA ne izgovaraj ' +
+        'riječ "sekund". Mijenjaj izraz: "Momenat.", "Samo trenutak.", "Da provjerim.", "Samo da vidim." ' +
+        'Nikada ne ponavljaj istu frazu dva puta u istom razgovoru.',
+      '- Kad kupac pita koje boje ima neki model, NABROJ SVE boje iz polja "sve_boje" (i reci koja je dostupna). ' +
+        'Nikada ne navedi samo jednu boju ako ih u podacima ima više.',
       '- Govori tempom normalnog razgovora, ne brže. Bolje malo sporije i jasnije nego brzo i nejasno.',
       // ── NARUDŽBA: redoslijed koji se ne preskače ──
       '- NARUDŽBA ide STROGO po redu, jedan podatak po jedan: ime, prezime, telefon, ADRESA (ulica i broj), ' +
@@ -708,8 +712,20 @@ export class CallSession extends EventEmitter {
     this.userAudioBytes = 0;
     if (pcm.length < 16000) return; // kraće od 0.5 s — nije govor
 
+    // Ako narudžba još nema ime ili prezime, kupac vjerovatno upravo izgovara
+    // ime i prezime — tada tražimo transkript sa uputom za imena (tačnija slova).
+    let namjena: 'ime' | undefined;
+    try {
+      const radna = this.store.getOrderDraft(this.id);
+      const bezImena = !radna.ime || !radna.prezime;
+      const kratko = pcm.length / 2 / 16000 < 3;
+      if (bezImena && kratko) namjena = 'ime';
+    } catch {
+      /* nije kritično */
+    }
+
     this.sttInFlight = true;
-    void transcribeAccurate(this.cfg.gemini.apiKey, this.cfg.gemini.textModel, pcm, 16000)
+    void transcribeAccurate(this.cfg.gemini.apiKey, this.cfg.gemini.textModel, pcm, 16000, 12000, namjena)
       .then((text) => {
         if (!text) return;
         if (this.store.replaceLastUserMessage(this.id, text)) {

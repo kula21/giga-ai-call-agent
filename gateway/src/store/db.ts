@@ -250,6 +250,15 @@ export class Store {
   constructor(dbPath: string) {
     mkdirSync(dirname(dbPath), { recursive: true });
     this.db = new DatabaseSync(dbPath);
+    // Zaštita od paralelnog pristupa: alat i gateway znaju raditi u isto vrijeme
+    // (testovi), a SQLite tada znajaviti „database disk image is malformed".
+    // Sa busy_timeout čeka umjesto da pukne.
+    try {
+      this.db.exec('PRAGMA busy_timeout = 5000');
+      this.db.exec('PRAGMA synchronous = NORMAL');
+    } catch {
+      /* pragme nisu kritične */
+    }
     this.db.exec(SCHEMA);
     this.migrate();
     log.info(`Baza spremna: ${dbPath}`);

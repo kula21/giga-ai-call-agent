@@ -109,6 +109,33 @@ function nadjiBoje(...tekstovi: (string | null | undefined)[]): string[] {
   return [...new Set(BOJE.filter((b) => b.re.test(text)).map((b) => b.kanon))];
 }
 
+/**
+ * SVE BOJE ISTOG MODELA — giga.ba drži svaku boju kao ZASEBAN proizvod
+ * (npr. „SPECTRA NOĆNI ORMARIĆ ... BIJELI" i „... BEŽ"), pa jedan proizvod
+ * ima samo jednu boju. Kupac pita „koje boje imate" — tada moramo naći braću.
+ */
+function nadjiBojeSrodnih(
+  store: { searchProducts: (p: { query: string; limit?: number }) => Array<{ title: string; available: number }> },
+  naslov: string,
+): Array<{ boja: string; dostupno: boolean }> {
+  const osnova = naslov
+    .split(/\s+/)
+    .filter((w) => !BOJE.some((b) => b.re.test(w)))
+    .filter((w) => w.length >= 3)
+    .slice(0, 3)
+    .join(' ');
+  if (!osnova) return [];
+
+  const out: Array<{ boja: string; dostupno: boolean }> = [];
+  for (const r of store.searchProducts({ query: osnova, limit: 40 })) {
+    const boje = nadjiBoje(r.title);
+    for (const b of boje) {
+      if (!out.some((x) => x.boja === b)) out.push({ boja: b, dostupno: r.available === 1 });
+    }
+  }
+  return out;
+}
+
 const log = logger('tools');
 
 /**
@@ -989,7 +1016,19 @@ export async function executeTool(
                   }
                 : {}),
               ...(dims ? { dimenzije: dims, dimenzije_izgovor: dimenzijeRijecima(dims) } : {}),
-              ...(boje.length ? { boje } : {}),
+              boje,
+              // Sve boje istog modela (svaka boja je zaseban proizvod u ponudi)
+              ...((() => {
+                const srodne = nadjiBojeSrodnih(ctx.store, r.title);
+                return srodne.length > 1
+                  ? {
+                      sve_boje: srodne,
+                      uputa_boje:
+                        'Kad kupac pita koje boje ima, NABROJ SVE boje iz polja sve_boje (i koja je dostupna). ' +
+                        'Nikad ne reci samo jednu boju ako ih ima više.',
+                    }
+                  : {};
+              })()),
               ...(nadjiMaterijal(r.title, r.description).length
                 ? { materijal: nadjiMaterijal(r.title, r.description).join(', ') }
                 : {}),
