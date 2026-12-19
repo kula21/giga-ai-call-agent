@@ -160,6 +160,56 @@ function zapamtiArtikle(
   for (const r of rows.slice(0, 20)) if (!m.has(r.handle)) m.set(r.handle, r);
 }
 
+/** Cifre kako se izgovaraju (za broj telefona). */
+const DESETICE_RIJECI: Record<string, number> = {
+  dvadeset: 20, trideset: 30, cetrdeset: 40, cetrdesetpet: 45, pedeset: 50,
+  sezdeset: 60, sedamdeset: 70, osamdeset: 80, devedeset: 90,
+};
+const STOTINE_RIJECI: Record<string, number> = {
+  sto: 100, stotinu: 100, dvjesto: 200, tristo: 300, cetiristo: 400,
+  petsto: 500, seststo: 600, sedamsto: 700, osamsto: 800, devetsto: 900,
+};
+
+const CIFRE_RIJECI: Record<string, string> = {
+  nula: '0', нула: '0', jedan: '1', jedna: '1', jednu: '1', dva: '2', dvije: '2', dve: '2',
+  tri: '3', cetiri: '4', četiri: '4', pet: '5', sest: '6', šest: '6', sedam: '7',
+  osam: '8', devet: '9', deset: '10',
+};
+
+/**
+ * Izvuci broj telefona iz kupčeve rečenice.
+ * „nula šest jedan, sto dvadeset tri, četiri pet šest" -> "061123456"
+ */
+function telefonIzRecenice(tekst: string): string {
+  const t = tekst.toLowerCase();
+
+  // 1) Broj napisan ciframa: „061 123 456" ili „061123456"
+  const cifreTekst = (t.match(/\d/g) ?? []).join('');
+  if (cifreTekst.length >= 6) return cifreTekst.slice(0, 12);
+
+  // 2) Broj izgovoren riječima — čita se CIFRA PO CIFRA, kako se diktira telefon:
+  //    „nula šest jedan, sto dvadeset tri, četiri pedeset šest" -> 061 123 456
+  //    (sto = 1, dvadeset = 2, tri = 3 — pozicije stotice/desetice/jedinice)
+  const rijeci = t.replace(/[^a-zčćžšđ\s]/g, ' ').split(/\s+/).filter(Boolean);
+  const cifre: string[] = [];
+  for (const r of rijeci) {
+    if (CIFRE_RIJECI[r]) {
+      cifre.push(...CIFRE_RIJECI[r].split(''));
+      continue;
+    }
+    const des = DESETICE_RIJECI[r]; // dvadeset -> 20 (uzimamo prvu cifru: 2)
+    if (des !== undefined) {
+      cifre.push(String(des)[0]);
+      continue;
+    }
+    const stot = STOTINE_RIJECI[r]; // sto -> 100 (prva cifra: 1)
+    if (stot !== undefined) {
+      cifre.push(String(stot)[0]);
+    }
+  }
+  return cifre.join('').slice(0, 12);
+}
+
 /**
  * NAĐI PROIZVOD PO NAZIVU — tolerantno.
  *
@@ -509,9 +559,22 @@ export async function executeTool(
 
       const ime = String(podaci.ime ?? '').trim();
       const prezime = String(podaci.prezime ?? '').trim();
-      const telefonRaw = String(podaci.telefon ?? '').trim();
-      const telefon = telefonRaw.replace(/[^\d+]/g, '');
-      const cifre = telefon.replace(/\D/g, '');
+      let telefonRaw = String(podaci.telefon ?? '').trim();
+      let telefon = telefonRaw.replace(/[^\d+]/g, '');
+      let cifre = telefon.replace(/\D/g, '');
+
+      // TELEFON IZ KUPČEVE REČENICE: ako model nije prenio broj (ili je prenio
+      // samo dio), uzimamo ga iz onoga što je kupac stvarno izgovorio.
+      // (19.12.2026 — kupac dao broj, model ga izgubio i pitao ponovo.)
+      if (cifre.length < 6) {
+        const izRecenice = telefonIzRecenice(String(ctx.lastUserText ?? ''));
+        if (izRecenice.length >= 6) {
+          telefon = izRecenice;
+          cifre = izRecenice;
+          telefonRaw = izRecenice;
+          log.info(`Telefon uzet iz kupčeve rečenice: ${izRecenice.slice(0, 3)}… (${izRecenice.length} cifara).`);
+        }
+      }
 
       // KORPA SE PUNI, NE PREPISUJE: ako je kupac prije tražio jedan artikal, a
       // sada drugi, oba moraju ostati u narudžbi (19.12.2026 — prvi artikal se gubio).
@@ -595,6 +658,16 @@ export async function executeTool(
           ok: false,
           nedostaje: manjkavosti,
           sljedece_pitanje: pitanje,
+          // ŠTA JE VEĆ PRIKUPLJENO — da model nikad ne pita ponovo isto.
+          prikupljeno: {
+            ime: ime || null,
+            prezime: prezime || null,
+            telefon: cifre.length >= 6 ? cifre : null,
+            adresa: adresa || null,
+            postanski_broj: postanski || null,
+            grad: grad || null,
+          },
+          pravilo: 'Podatke iz polja prikupljeno NIKADA ne traži ponovo. Pitaj samo ono što je u sljedece_pitanje.',
           // Korpa: sve što je kupac do sada tražio (da ništa ne „zaboravi").
           korpa: proizvodi.map((p) => ({ naziv: p.naziv, kolicina: p.kolicina })),
           poruka:
@@ -941,6 +1014,32 @@ export async function executeTool(
         }
       }
 
+      // --- VELIČINA (npr. „jelka od 2.4 visine") ------------------------
+      // Gola cifra „2.4" se u pretrazi izgubi; ovdje je prepoznajemo kao visinu
+      // i stavljamo tačan model na prvo mjesto (19.12.2026 — „ne znam" za jelku 2.4).
+      const tekstUpita = query.toLowerCase().replace(/,/g, '.');
+      const mV =
+        tekstUpita.match(/(\d+(?:\.\d+)?)\s*(?:m\b|met|metra|metar)/) ??
+        // Gola decimala („jelka 2.4") — u govoru o namještaju to je skoro uvijek visina/dužina.
+        tekstUpita.match(/(?<![\d.])(\d+\.\d+)(?![\d])/);
+      const visinaV = tekstUpita.match(/(?:visin[aeu]\s*(\d+(?:\.\d+)?))|((\d+(?:\.\d+)?)\s*visin)/);
+      const velicina = mV?.[1] ?? visinaV?.[1] ?? visinaV?.[3] ?? null;
+      let velicinaNadena = false;
+      if (velicina && rows.length > 0) {
+        const v = String(Number(velicina));
+        const tacni = rows.filter((r) => {
+          const t = `${r.title} ${r.dims ?? ''}`.toLowerCase().replace(/,/g, '.');
+          return new RegExp(`(^|[^0-9.])${v.replace('.', '\\.')}([^0-9]|$)`).test(t);
+        });
+        if (tacni.length > 0) {
+          rows = tacni;
+          velicinaNadena = true;
+          predlogSlicnog = false;
+          sigurnost = 'visoka';
+          log.info(`Pretraga "${query}": veličina ${velicina} -> ${rows.length} artikala.`);
+        }
+      }
+
       // DOSTUPNO PRVO: kupcu je beskorisno slušati spisak artikala kojih nema.
       // (19.12.2026 — na pitanje o jelkama nabrojala je uglavnom nedostupne.)
       rows = [...rows].sort((a, b) => (b.available ?? 0) - (a.available ?? 0));
@@ -974,6 +1073,22 @@ export async function executeTool(
           sigurnost,
           dostupnih,
           nedostupnih,
+          ...(velicina
+            ? velicinaNadena
+              ? { velicina_trazena: velicina, velicina_potvrdjena: true }
+              : {
+                  velicina_nije_nadena: velicina,
+                  dostupne_velicine: [
+                    ...new Set(
+                      rows
+                        .map((r) => r.title.match(/(\d+(?:[.,]\d+)?)\s*(?:m|met|metra|cm)\b/i)?.[1])
+                        .filter((x): x is string => Boolean(x)),
+                    ),
+                  ],
+                  uputa_velicina:
+                    'Nema tačno te veličine. Reci koje veličine imamo (dostupne_velicine) i pitaj koja odgovara.',
+                }
+            : {}),
           ...(nedostupnih > 0
             ? {
                 uputa_dostupnost:
@@ -1058,7 +1173,12 @@ export async function executeTool(
                   'i, ako pomaže, ponudi najbliže što imamo (uz jasnu napomenu da je slično, ne isto).',
               }
             : {}),
-          proizvodi: rows.map((r) => {
+          // Kad kupac pita za VRSTU bez detalja („imate li jelke"), vrati sve što ima
+          // (do 10) da ih asistentica može izlistati, a ne samo prva dva.
+          ...(rows.length > 2 && tokeniUpita(query).length <= 2
+            ? { sve_vrste: true }
+            : {}),
+          proizvodi: rows.slice(0, 10).map((r) => {
             const vs = parseVariants(r.variants);
             const dostupne = vs.filter((v) => v.dostupno === 1);
             const dims = r.dims ?? [...new Set(vs.map((v) => v.dimenzija).filter(Boolean))].join(', ');
