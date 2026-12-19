@@ -106,3 +106,103 @@ export function dimenzijeRijecima(tekst: string): string {
     return `${brojRijecima(Number(a))} puta ${brojRijecima(Number(b))}`;
   });
 }
+
+// =============================================================================
+// ČITANJE BROJEVA IZ KUPČEVE REČENICE
+//
+// Zašto: kupac dimenzije izgovori riječima — „ormar sto četrdeset puta dvjesto
+// dvadeset". Bez ovoga alat ne vidi mjere i javi da tog ormara nema, iako je
+// GORM ORMAR 140X220 u ponudi.
+// =============================================================================
+
+const JEDINICE_RIJECI: Record<string, number> = {
+  nula: 0, jedan: 1, jedna: 1, jedno: 1, dva: 2, dvije: 2, dve: 2, tri: 3,
+  cetiri: 4, pet: 5, sest: 6, sedam: 7, osam: 8, devet: 9,
+};
+const TINEJDZERI_RIJECI: Record<string, number> = {
+  deset: 10, jedanaest: 11, dvanaest: 12, trinaest: 13, cetrnaest: 14, petnaest: 15,
+  sesnaest: 16, sedamnaest: 17, osamnaest: 18, devetnaest: 19,
+};
+const DESETICE_RIJECI: Record<string, number> = {
+  dvadeset: 20, trideset: 30, cetrdeset: 40, pedeset: 50, sezdeset: 60,
+  sedamdeset: 70, osamdeset: 80, devedeset: 90,
+};
+const STOTINE_RIJECI: Record<string, number> = {
+  sto: 100, stotinu: 100, dvjesto: 200, dvjesta: 200, tristo: 300, trista: 300,
+  cetiristo: 400, cetirista: 400, petsto: 500, seststo: 600, sedamsto: 700,
+  osamsto: 800, devetsto: 900,
+};
+
+function bezKvacica(t: string): string {
+  return t
+    .toLowerCase()
+    .replace(/đ/g, 'd')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '');
+}
+
+/**
+ * Izvuci sve brojeve iz teksta — cifre i izgovorene brojeve.
+ * „sto četrdeset puta dvjesto dvadeset" -> [140, 220]
+ */
+export function izvuciBrojeve(tekst: string): number[] {
+  const rijeci = bezKvacica(tekst)
+    // „120x180" rastavi na dva broja prije čitanja
+    .replace(/(\d{1,4})\s*[x×*]\s*(\d{1,4})/g, '$1 $2')
+    .replace(/[^a-z0-9\s]/g, ' ')
+    .split(/\s+/)
+    .filter(Boolean);
+  const brojevi: number[] = [];
+  let trenutni = 0;
+  let ima = false;
+
+  const isprazni = (): void => {
+    if (ima) brojevi.push(trenutni);
+    trenutni = 0;
+    ima = false;
+  };
+
+  for (const r of rijeci) {
+    if (/^\d+$/.test(r)) {
+      isprazni();
+      brojevi.push(Number(r));
+      continue;
+    }
+    const stot = STOTINE_RIJECI[r];
+    const des = DESETICE_RIJECI[r];
+    const tin = TINEJDZERI_RIJECI[r];
+    const jed = JEDINICE_RIJECI[r];
+
+    if (stot !== undefined) {
+      if (ima && trenutni >= 100) isprazni();
+      trenutni += stot;
+      ima = true;
+    } else if (des !== undefined) {
+      if (ima && trenutni % 100 >= 10) isprazni();
+      trenutni += des;
+      ima = true;
+    } else if (tin !== undefined) {
+      if (ima && trenutni % 100 !== 0) isprazni();
+      trenutni += tin;
+      ima = true;
+    } else if (jed !== undefined) {
+      if (ima && trenutni % 10 !== 0) isprazni();
+      trenutni += jed;
+      ima = true;
+    } else {
+      isprazni();
+    }
+  }
+  isprazni();
+  return brojevi;
+}
+
+/** Izvuci mjere iz naslova/dimenzija: „140X220CM" -> [140, 220]. */
+export function brojeviIzNaslova(tekst: string): number[] {
+  const out: number[] = [];
+  for (const m of tekst.matchAll(/(\d{1,4})\s*[xX×]\s*(\d{1,4})/g)) {
+    out.push(Number(m[1]), Number(m[2]));
+  }
+  for (const m of tekst.matchAll(/(?<![xX×\d])(\d{2,4})\s*cm/gi)) out.push(Number(m[1]));
+  return out;
+}

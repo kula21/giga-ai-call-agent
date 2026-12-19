@@ -651,6 +651,42 @@ export class Store {
     this.db.prepare('DELETE FROM order_drafts WHERE call_id = ?').run(callId);
   }
 
+  /**
+   * Traži proizvode po MJERAMA (npr. 140x220) — u naslovu i u koloni dims.
+   *
+   * Zašto: kupac dimenzije kaže riječima („sto četrdeset puta dvjesto dvadeset"),
+   * a FTS ne vidi brojeve unutar „140X220CM". Bez ovoga alat odgovori da tog
+   * ormara nema, iako je u ponudi.
+   */
+  searchByDimensions(nums: number[], prefer: string[] = [], limit = 12): ProductRow[] {
+    if (nums.length === 0) return [];
+    const uslovi: string[] = [];
+    const args: Array<string | number> = [];
+    for (const n of nums.slice(0, 4)) {
+      uslovi.push("(lower(p.title) LIKE ? OR lower(COALESCE(p.dims,'')) LIKE ?)");
+      args.push(`%${n}%`, `%${n}%`);
+    }
+    // Artikli čiji naziv sadrži traženu vrstu („ormar") idu prvi.
+    let redoslijed = 'p.available DESC, p.price ASC';
+    const prefArgs: string[] = [];
+    if (prefer.length > 0) {
+      const dijelovi = prefer
+        .slice(0, 4)
+        .map((w) => {
+          prefArgs.push(`%${w.toLowerCase()}%`);
+          return 'lower(p.title) LIKE ?';
+        })
+        .join(' OR ');
+      redoslijed = `CASE WHEN (${dijelovi}) THEN 0 ELSE 1 END, p.available DESC, p.price ASC`;
+    }
+    const sql = `
+      SELECT p.* FROM products p
+      WHERE ${uslovi.join(' AND ')}
+      ORDER BY ${redoslijed}
+      LIMIT ?`;
+    return this.db.prepare(sql).all(...args, ...prefArgs, limit) as unknown as ProductRow[];
+  }
+
   listProducts(limit = 50, offset = 0): ProductRow[] {
     return this.db
       .prepare('SELECT * FROM products ORDER BY fetched_at DESC, title ASC LIMIT ? OFFSET ?')

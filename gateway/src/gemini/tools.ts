@@ -11,9 +11,9 @@ import { PROJECT_ROOT } from '../config/index.ts';
 import type { Store } from '../store/db.ts';
 import { formatPrice } from '../products/gigaCatalog.ts';
 import { logger } from '../util/logger.ts';
-import { cijenaRijecima, dimenzijeRijecima } from '../util/brojevi.ts';
+import { cijenaRijecima, dimenzijeRijecima, izvuciBrojeve, brojeviIzNaslova } from '../util/brojevi.ts';
 import { obracunaj, type Stavka } from '../products/pricing.ts';
-import { filtriraj, istaPorodica, normalizuj, ocjena } from '../products/relevance.ts';
+import { filtriraj, fold, istaPorodica, normalizuj, ocjena, porodica } from '../products/relevance.ts';
 
 interface VariantInfo {
   naziv: string;
@@ -111,6 +111,28 @@ function nadjiBoje(...tekstovi: (string | null | undefined)[]): string[] {
 
 const log = logger('tools');
 
+/**
+ * ARTIKLI KOJE JE KUPAC VIDIO U OVOM POZIVU (po callId).
+ *
+ * Zašto: kad kupac traži ukupno za DVA artikla, jedna pretraga vidi samo jedan od
+ * njih, pa bi iznos bio djelimičan. Ovako obračun uzima sve što je već viđeno.
+ */
+const VIDJENI = new Map<string, Map<string, { title: string; price: number | null; handle: string }>>();
+
+function zapamtiArtikle(
+  callId: string | undefined,
+  rows: Array<{ title: string; price: number | null; handle: string }>,
+): void {
+  if (!callId) return;
+  if (VIDJENI.size > 50) VIDJENI.clear();
+  let m = VIDJENI.get(callId);
+  if (!m) {
+    m = new Map();
+    VIDJENI.set(callId, m);
+  }
+  for (const r of rows.slice(0, 20)) if (!m.has(r.handle)) m.set(r.handle, r);
+}
+
 /** Brojevi kako se izgovaraju u razgovoru. */
 const KOLICINE: Record<string, number> = {
   jedan: 1, jednu: 1, jedna: 1, jedno: 1, 1: 1,
@@ -135,8 +157,15 @@ const KOLICINE: Record<string, number> = {
 function obracunajIzRecenice(
   recenica: string,
   rows: Array<{ title: string; price: number | null; handle: string }>,
+  callId?: string,
 ): { ukupno_km: number; popust_ukupno_km: number; stavke: string[] } | null {
-  if (!recenica.trim() || rows.length === 0) return null;
+  if (!recenica.trim()) return null;
+  // Kandidati: rezultati ove pretrage + sve što je kupac već vidio u pozivu.
+  const svi = new Map<string, { title: string; price: number | null; handle: string }>();
+  for (const r of rows) svi.set(r.handle, r);
+  for (const r of VIDJENI.get(callId ?? '')?.values() ?? []) svi.set(r.handle, r);
+  const kandidati = [...svi.values()];
+  if (kandidati.length === 0) return null;
   const rijeci = recenica
     .toLowerCase()
     .replace(/[^a-z0-9čćžšđ\s]/g, ' ')
@@ -144,6 +173,10 @@ function obracunajIzRecenice(
     .filter(Boolean);
 
   const stavke: Stavka[] = [];
+  // Koliko je količina kupac pomenuo i koliko smo uspjeli da povežemo sa artiklom.
+  // Ako ne povežemo SVE, ne vraćamo ukupno — djelimičan iznos je gori od nikakvog.
+  let pomenutih = 0;
+  let povezanih = 0;
   for (let i = 0; i < rijeci.length; i++) {
     const kol = KOLICINE[rijeci[i]!];
     if (kol === undefined) continue;
@@ -155,7 +188,7 @@ function obracunajIzRecenice(
     // Prvo 2 riječi (tačnije), pa 3 ako ništa ne prođe („nocne" vs „nocni").
     for (const sirina of [3, 4]) {
       const opis2 = rijeci.slice(i + 1, i + sirina).join(' ');
-      for (const r of rows) {
+      for (const r of kandidati) {
         const o = ocjena(opis2, r.title, null);
         if (o.matched.length > 0 && (!najbolji || o.score > najbolji.score)) {
           najbolji = { r, score: o.score };
@@ -163,8 +196,11 @@ function obracunajIzRecenice(
       }
       if (najbolji) break;
     }
+    // Broj bez artikla iza sebe je detalj („tri ladice"), ne količina — preskačemo ga.
     if (!najbolji || (najbolji.r.price ?? null) === null) continue;
     if (stavke.some((s) => s.kljuc === najbolji!.r.handle)) continue;
+    pomenutih++;
+    povezanih++;
     stavke.push({
       naziv: najbolji.r.title,
       kolicina: Math.max(1, kol),
@@ -172,7 +208,8 @@ function obracunajIzRecenice(
       kljuc: najbolji.r.handle,
     });
   }
-  if (stavke.length === 0) return null;
+  // Ukupno samo ako su SVE pomenute količine povezane sa artiklima (nema djelimičnog iznosa).
+  if (stavke.length === 0 || povezanih !== pomenutih) return null;
   const o = obracunaj(stavke);
   return {
     ukupno_km: o.ukupno_km,
@@ -656,6 +693,8 @@ export async function executeTool(
         availableOnly: Boolean(args.samo_dostupno),
         limit: Number.isFinite(limit) ? limit : 5,
       };
+      // Mjere iz upita — i cifre i izgovorene brojeve („sto četrdeset puta dvjesto dvadeset").
+      const mjere = izvuciBrojeve(query).filter((n) => n >= 20);
       let rows = ctx.store.searchProducts(params);
       let fuzzyUsed = false;
       let opusteno = false;
@@ -743,6 +782,42 @@ export async function executeTool(
         primijeniFilter();
       }
 
+      // --- MJERE: prvo probaj po mjerama, pa po tekstu ------------------
+      let mjereNadene: number[] = [];
+      let dostupneMjere: string[] = [];
+      if (mjere.length >= 1) {
+        const rijeciTipa = tokeniUpita(query).filter((t) => !/^\d+$/.test(t));
+        const poMjerama = ctx.store.searchByDimensions(mjere, rijeciTipa, 40);
+        if (poMjerama.length > 0) {
+          // Ako upit kaže i vrstu („ormar"), zadrži samo tu vrstu.
+          const istaVrsta = porodica(query) ? istaPorodica(query, poMjerama).rows : [];
+          const izbor = istaVrsta.length > 0 ? istaVrsta : poMjerama;
+          // Prvo artikli čiji naziv sadrži ono što je kupac rekao („ormar", „gorm"),
+          // pa tek onda ostali sa istim mjerama (npr. polica 180 kad traži ormar 180).
+          const poklapanja = (naslov: string): number => {
+            const n = fold(naslov);
+            return rijeciTipa.filter((t) => n.includes(fold(normalizuj(t)))).length;
+          };
+          izbor.sort((a, b) => poklapanja(b.title) - poklapanja(a.title));
+          rows = izbor.slice(0, Math.max(3, params.limit));
+          mjereNadene = mjere;
+          odbaceno = 0;
+          sigurnost = 'visoka';
+          log.info(`Pretraga "${query}": mjere ${mjere.join('x')} -> ${rows.length} artikala.`);
+        } else {
+          // Mjere ne postoje — javi koje mjere imamo (za tu vrstu).
+          const istaVrsta = porodica(query) ? istaPorodica(query, rows).rows : rows;
+          dostupneMjere = [
+            ...new Set(
+              (istaVrsta.length ? istaVrsta : rows)
+                .map((r) => r.dims || brojeviIzNaslova(r.title).join('x'))
+                .filter((d): d is string => Boolean(d)),
+            ),
+          ].slice(0, 5);
+          log.info(`Pretraga "${query}": nema mjera ${mjere.join('x')}; dostupno: ${dostupneMjere.join(', ')}`);
+        }
+      }
+
       if (odbaceno > 0) {
         log.info(`Pretraga "${query}": ukupno odbačeno ${odbaceno} rezultata koji ne odgovaraju upitu.`);
       }
@@ -780,6 +855,9 @@ export async function executeTool(
           );
         }
       }
+
+      // Zapamti šta je kupac vidio — treba za obračun ukupne cijene.
+      zapamtiArtikle(ctx.callId, rows);
 
       if (rows.length === 0) {
         result = {
@@ -833,7 +911,7 @@ export async function executeTool(
             if (!zelisUkupno()) return {};
             // Server sam obračuna UKUPNO iz kupčeve rečenice — model ne mora ni da
             // pozove alat, a i ako ga pozove, ovdje već ima tačan broj.
-            const obracun = obracunajIzRecenice(String(ctx.lastUserText ?? ''), rows);
+            const obracun = obracunajIzRecenice(String(ctx.lastUserText ?? ''), rows, ctx.callId);
             return {
               obavezno_sljedece: 'izracunaj_ukupno',
               uputa:
@@ -850,6 +928,18 @@ export async function executeTool(
                 : {}),
             };
           })(),
+          ...(mjereNadene.length
+            ? { mjere_trazene: mjereNadene.map(String), mjere_potvrdjene: true }
+            : {}),
+          ...(dostupneMjere.length
+            ? {
+                mjere_nisu_nadene: mjere.map(String),
+                dostupne_mjere: dostupneMjere,
+                uputa_mjere:
+                  'Nema artikla tačno tih mjera. Reci koje mjere imamo (dostupne_mjere) i pitaj da li mu odgovara — ' +
+                  'ne reci samo da nema.',
+              }
+            : {}),
           ...(predlogSlicnog
             ? {
                 slicno: true,
@@ -950,6 +1040,7 @@ export async function executeTool(
         ].filter(Boolean);
         const dimsKonacno = dimsList.length ? dimsList : dimsIzOpisa;
 
+        zapamtiArtikle(ctx.callId, [{ title: row.title, price: row.price, handle: row.handle }]);
         result = {
           pronadeno: true,
           naziv: row.title,

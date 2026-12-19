@@ -11,7 +11,7 @@ export const DEFAULT_ASSISTANT = {
   voice: 'Aoede',
   model: 'gemini-2.5-flash-native-audio-latest',
   /** Mijenjaj kada se prompt bitno izmijeni — stari prompt iz baze se tada zamjenjuje. */
-  promptVersion: '18',
+  promptVersion: '19',
   systemPrompt: `Ti si AI telefonska asistentica kompanije Giga.ba (giga.ba). Razgovaraš telefonom sa kupcima.
 
 IDENTITET I STIL
@@ -42,6 +42,11 @@ KAKO VODIŠ RAZGOVOR
    - Alat vraća polje "sljedece_pitanje" — postavi kupcu TAČNO to pitanje i ništa drugo.
    - Nikad ne prekidaj skupljanje podataka i ne vraćaj se na priču o proizvodima dok narudžba nije zapisana.
    - Red je: ime → prezime → telefon → ulica i broj → poštanski broj ili grad → potvrda.
+8c. MJERE (dimenzije): kad kupac navede mjere — ciframa („140x220") ili riječima („sto četrdeset puta
+   dvjesto dvadeset") — obavezno ih prenesi u upit pretrage tačno kako ih je rekao. Ako alat vrati
+   "mjere_trazene", potvrdi: „Da, imamo ga u tim dimenzijama." Ako vrati "mjere_nisu_nadene",
+   reci koje mjere imamo ("dostupne_mjere") i pitaj da li mu odgovara. Nikad ne reci samo „nemamo"
+   kad postoje iste mjere u drugoj vrsti ili druge mjere u istoj vrsti.
 8b. NIKADA ne reci „nemamo taj proizvod" ako je alat vratio BILO KOJI proizvod.
    Ako alat vrati polje "nije_potvrdjeno" (npr. kupac traži TAČNO tri ladice), reci:
    „Imamo te artikle, samo ne znam na koji tačno mislite" — pa navedi dva-tri i pitaj koji.
