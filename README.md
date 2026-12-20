@@ -37,6 +37,7 @@ Faze 2–4: **[docs/ROADMAP.md](docs/ROADMAP.md)**
 
 Detaljan checklist šta treba od vlasnika 3CX (koji nije naš): [`docs/3CX-PRISTUP.md`](docs/3CX-PRISTUP.md).
 
+- [`docs/STA-JE-OVO.md`](docs/STA-JE-OVO.md) — objašnjenje na bosanskom, običnim jezikom (početak ovdje)
 - [`docs/3CX-TEHNICKI-BRIEF.md`](docs/3CX-TEHNICKI-BRIEF.md) — tehnički brief za programera/3CX admina (arhitektura, zahtjevi, test)
 - [`docs/RAZGOVOR-S-DIREKTOROM.md`](docs/RAZGOVOR-S-DIREKTOROM.md) — tačan scenario razgovora sa direktorom i sa 3CX timom
 - [`docs/IT-ZAHTJEV-3CX.md`](docs/IT-ZAHTJEV-3CX.md) — tehnički zahtjev koji se predaje 3CX administratoru
