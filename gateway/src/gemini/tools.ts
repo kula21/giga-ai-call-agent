@@ -808,10 +808,47 @@ export async function executeTool(
         })
         .filter((x): x is { naziv: string; kolicina: number; cijena: number | null } => x !== null);
 
-      const adresa = String(podaci.adresa ?? '').trim();
-      const postanskiRaw = String(podaci.postanski_broj ?? '').trim();
-      const postanski = postanskiRaw.replace(/[^\d]/g, '');
-      const grad = String(podaci.grad ?? '').trim();
+      let adresa = String(podaci.adresa ?? '').trim();
+      let postanskiRaw = String(podaci.postanski_broj ?? '').trim();
+      let postanski = postanskiRaw.replace(/[^\d]/g, '');
+      let grad = String(podaci.grad ?? '').trim();
+
+      const recenica = fold(String(ctx.lastUserText ?? ''));
+      if (!postanski) {
+        const petCifara = recenica.match(/\b(\d{5})\b/);
+        if (petCifara) {
+          postanski = petCifara[1]!;
+          postanskiRaw = postanski;
+          log.info(`Poštanski broj uzet iz kupčeve rečenice: ${postanski}.`);
+        }
+      }
+      if (grad.length < 2) {
+        const gradovi = [
+          'sarajevo', 'mostar', 'tuzla', 'zenica', 'bihac', 'banja luka', 'travnik', 'bihać',
+          'gorazde', 'goražde', 'konjic', 'jablanica', 'visoko', 'kakanj', 'bugojno', 'livno',
+          'trebinje', 'brcko', 'brčko', 'doboj', 'gradacac', 'gračanica', 'srebrenik', 'zavidovici',
+          'kiseljak', 'foca', 'foča', 'visegrad', 'višegrad', 'cazin', 'velika kladusa', 'sanski most',
+          'bosanska krupa', 'bihać', 'tesanj', 'tešanj', 'maglaj', 'zepce', 'žepče', 'odzak', 'odžak',
+          'modrica', 'modriča', 'derventa', 'bijeljina', 'prijedor', 'novi grad', 'kljuc', 'ključ',
+          'glamoc', 'glamoč', 'proboj', 'sipovo', 'mrkonjic', 'mrkonjić', 'posusje', 'posušje',
+          'siroki brijeg', 'široki brijeg', 'grude', 'ljubuski', 'ljubuški', 'citluk', 'čitluk',
+          'stolac', 'nevesinje', 'bileca', 'bileća', 'gacko', 'kalinovik', 'ruzno', 'ružno',
+        ];
+        const nadjen = gradovi.find((g) => recenica.includes(g));
+        if (nadjen) {
+          grad = nadjen.replace(/\b\w/g, (c) => c.toUpperCase());
+          log.info(`Grad uzet iz kupčeve rečenice: ${grad}.`);
+        }
+      }
+      if (adresa.length < 3) {
+        const ulica = String(ctx.lastUserText ?? '').match(
+          /(?:ulica|ul\.|ul)\s+([\p{L}\s\d\.\-]{3,60})/iu,
+        );
+        if (ulica) {
+          adresa = ulica[1]!.trim();
+          log.info(`Adresa uzeta iz kupčeve rečenice: ${adresa}.`);
+        }
+      }
 
       if (ctx.callId) {
         ctx.store.saveOrderDraft(ctx.callId, {
@@ -1535,7 +1572,7 @@ export async function executeTool(
           if (namjera.vrsta) {
             const korenV = fold(namjera.vrsta).slice(0, 5);
             const bezKucnih = novi.filter(
-              (r) => !/(mack|pas|ljubimac|korpa za|akvarij|ptic)/i.test(fold(r.title)),
+              (r) => !/(mack|pas\b|ljubimac|korpa za|akvarij|ptic)/i.test(fold(r.title)),
             );
             const ista = bezKucnih.filter((r) => fold(r.title).includes(korenV));
             if (ista.length >= 2) novi = ista;

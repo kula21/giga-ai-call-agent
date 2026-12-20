@@ -96,8 +96,13 @@ export class CallSession extends EventEmitter {
   private recordIn?: ReturnType<typeof createWriteStream>;
   private recordInPath?: string;
   private recordedInBytes = 0;
+  private outBuffer: Buffer[] = [];
+  private outBufferedBytes = 0;
+  private inBuffer: Buffer[] = [];
+  private inBufferedBytes = 0;
   private tokensIn = 0;
   private tokensOut = 0;
+  private narudzbaZapisana = false;
 
   private paceTicks = 0;
   private paceLateTicks = 0;
@@ -423,6 +428,21 @@ export class CallSession extends EventEmitter {
       }
     }
 
+    const tvrdiNarudzbu =
+      /(zapisali smo narud|narudzb|narudžb|naruceno|naručeno|naručili ste|narucili ste|evidentirali smo)/i.test(
+        tekst,
+      );
+    if (tvrdiNarudzbu && !this.narudzbaZapisana) {
+      log.warn(`Poziv ${this.id}: model tvrdi da je narudžba zapisana, a nije — ispravljam.`);
+      this.gemini.sendContext(
+        '[SISTEM] GREŠKA: narudžba NIJE zapisana u bazi. Ne smiješ reći da je zapisana. ' +
+          'Pozovi alat zapisi_narudzbu sa svim podacima koje imaš (ime, prezime, telefon, adresa, ' +
+          'poštanski broj ili grad, artikli). Ako alat vrati ok:false — pitaj SAMO podatak iz polja ' +
+          'sljedece_pitanje i ponovo pozovi alat. Tek kad alat vrati ok:true smiješ reći da je zapisana.',
+      );
+      return;
+    }
+
     if (this.toolsThisTurn === 0 && (pominjeCijenu || pominjeArtikal || pominjeBrend)) {
       this.izmisljanja++;
       log.warn(
@@ -494,8 +514,14 @@ export class CallSession extends EventEmitter {
     }
 
     if (this.recordIn) {
-      this.recordIn.write(payload);
+      this.inBuffer.push(Buffer.from(payload));
+      this.inBufferedBytes += payload.length;
       this.recordedInBytes += payload.length;
+      if (this.inBufferedBytes >= 16000) {
+        this.recordIn.write(Buffer.concat(this.inBuffer));
+        this.inBuffer = [];
+        this.inBufferedBytes = 0;
+      }
     }
 
     const pcm8k = ulawBufferToPcm(payload);
@@ -586,8 +612,14 @@ export class CallSession extends EventEmitter {
       const secs = this.outQueue.length / this.cfg.audio.sipRate;
       if (secs > this.paceMaxQueueSec) this.paceMaxQueueSec = secs;
       if (this.recordOut) {
-        this.recordOut.write(ulaw);
+        this.outBuffer.push(Buffer.from(ulaw));
+        this.outBufferedBytes += ulaw.length;
         this.recordedBytes += ulaw.length;
+        if (this.outBufferedBytes >= 16000) {
+          this.recordOut.write(Buffer.concat(this.outBuffer));
+          this.outBuffer = [];
+          this.outBufferedBytes = 0;
+        }
       }
       this.trimQueue();
     }
@@ -620,8 +652,18 @@ export class CallSession extends EventEmitter {
   }
 
   private finishRecording(): void {
+    if (this.recordOut && this.outBufferedBytes > 0 && this.outBuffer.length > 0) {
+      this.recordOut.write(Buffer.concat(this.outBuffer));
+      this.outBuffer = [];
+      this.outBufferedBytes = 0;
+    }
     const streamIn = this.recordIn;
     if (streamIn) {
+      if (this.inBufferedBytes > 0 && this.inBuffer.length > 0) {
+        streamIn.write(Buffer.concat(this.inBuffer));
+        this.inBuffer = [];
+        this.inBufferedBytes = 0;
+      }
       this.recordIn = undefined;
       const totalIn = this.recordedInBytes;
       const putanjaIn = this.recordInPath as string;
@@ -724,6 +766,15 @@ export class CallSession extends EventEmitter {
       this.ugasiMekano(30);
       this.suppressOutUntil = Date.now() + 120;
     }
+    for (const r of responses) {
+      if (r.name === 'zapisi_narudzbu') {
+        this.narudzbaZapisana = r.response?.ok === true;
+        if (this.narudzbaZapisana) {
+          log.info(`Poziv ${this.id}: narudžba zapisana (id ${String(r.response?.narudzba ?? '?')}).`);
+        }
+      }
+    }
+
     this.toolsThisTurn += responses.length;
 
     this.dozvoljeniNazivi.clear();
