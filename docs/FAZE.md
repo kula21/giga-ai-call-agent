@@ -99,17 +99,34 @@ Sve mora proći u jednom razgovoru iz softphone-a:
 
 ## FAZA 2 — Integracija sa 3CX
 
-**Uslov:** Faza 1 završena i potvrđena u realnom razgovoru.
+**Uslov:** Faza 1 potvrđena u živom razgovoru.
 
-| Korak | Šta se radi |
-|---|---|
-| 3CX trunk → Asterisk | novi `endpoint` + `identify` u `pjsip.conf`, kontekst `from-3cx` → `Stasis(giga-voice)` |
-| AI na vlastitoj ekstenziji | 3CX prosljeđuje dolazne pozive na trunk |
-| Transfer na zaposlenika | ARI `redirect` / `originate` umjesto samo evidentiranja |
-| Snimanje i evidencija | ARI record + retencija, uz pravilo o pristanku |
-| Test | dolazni poziv sa mobilnog → AI → transfer na čovjeka |
+**Stvarna postavka Giga.ba (20.12.2026):**
 
-**Arhitektura je već spremna:** AI je zasebna Stasis aplikacija, telefonija je izolovana u `pjsip.conf`/`extensions.conf`, gateway se ne mijenja.
+```
+kupac -> BH Telecom SIP trunk -> 3CX centrala -> red/IVR -> agent u browseru (3CX Web Client)
+```
+
+BH Telecom trunk se NE dira. AI se pridružuje 3CX-u kao jos jedan agent.
+
+### Koraci
+
+| # | Korak | Ko | Stanje |
+|---|---|---|---|
+| 1 | 3CX admin napravi ekstenziju za AI (Generic SIP Phone, npr. 9001) i posalje: broj, Auth ID, lozinku, FQDN, SIP port, da li je TLS/SRTP obavezan | njihov IT | ⏳ ceka |
+| 2 | 3CX admin posalje broj reda u koji AI prebacuje poziv | njihov IT | ⏳ ceka |
+| 3 | Dogovor gdje se AI javlja: van radnog vremena (C), prva linija (A) ili red (B) | Giga.ba | ⏳ odluka |
+| 4 | `asterisk/pjsip.conf`: endpoint/aor/auth + `register` na 3CX; kontekst `from-3cx` -> `Stasis(giga-voice)` | mi | ~20 min |
+| 5 | Mreza: VPN (preporuceno) ili port forward UDP 5160 + RTP 12000-12199 | mi + njihov IT | 15-60 min |
+| 6 | Transfer na covjeka: ARI `originate` na broj reda (3CX dalje radi svoj posao) | mi | 1-2 h |
+| 7 | Testni poziv direktno na ekstenziju AI-ja | mi | 10 min |
+| 8 | Test transfera: "zelim covjeka" -> red call centra | mi | 10 min |
+| 9 | Puštanje u rutu (off-hours ili IVR prva opcija) | Giga.ba | dogovor |
+
+**Arhitektura je spremna:** AI je zasebna Stasis aplikacija, telefonija je izolovana u
+`pjsip.conf`/`extensions.conf`, gateway se ne mijenja.
+
+Detaljan checklist i tekst za email administratoru: [`docs/3CX-PRISTUP.md`](3CX-PRISTUP.md).
 
 ---
 
