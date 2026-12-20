@@ -126,8 +126,13 @@ function nadjiBojeSrodnih(
     .join(' ');
   if (!osnova) return [];
 
+  const tipOsnove = porodica(naslov)?.naziv ?? null;
   const out: Array<{ boja: string; dostupno: boolean }> = [];
   for (const r of store.searchProducts({ query: osnova, limit: 40 })) {
+    // SETOVI i druga vrsta ne smiju davati boje: „SET ... + COMFORT stolica CRNA-PLAVA"
+    // je dao plavu boju stolu koji nikad nije bio plav (19.12.2026).
+    if (/^set/i.test(r.title)) continue;
+    if (tipOsnove && porodica(r.title)?.naziv !== tipOsnove) continue;
     const boje = nadjiBoje(r.title);
     for (const b of boje) {
       if (!out.some((x) => x.boja === b)) out.push({ boja: b, dostupno: r.available === 1 });
@@ -1174,8 +1179,9 @@ export async function executeTool(
           ...(nedostupnih > 0
             ? {
                 uputa_dostupnost:
-                  'Nabroji PRVO artikle koji su dostupni (polje dostupno: "da"). Nedostupne spomeni samo ako kupac ' +
-                  'pita za njih ili ako nema dostupnih — i tada jasno reci da trenutno nije na stanju.',
+                  'NABROJ SVE dostupne artikle iz rezultata (do 5), svaki sa dimenzijom i cijenom, u jednoj rečenici. ' +
+                  'Na kraju JEDNOM rečenicom reci koje dimenzije/modeli trenutno nisu na stanju. ' +
+                  'Nikad ne preskači dostupan artikal i nikad ne nabrajaj nedostupne prve.',
               }
             : {}),
           ...(nedostaje.length && !predlogSlicnog
@@ -1264,12 +1270,9 @@ export async function executeTool(
             const vs = parseVariants(r.variants);
             const dostupne = vs.filter((v) => v.dostupno === 1);
             const dims = r.dims ?? [...new Set(vs.map((v) => v.dimenzija).filter(Boolean))].join(', ');
-            const boje = [
-              ...new Set([
-                ...vs.map((v) => v.boja).filter((b): b is string => !!b),
-                ...nadjiBoje(r.title, r.description),
-              ]),
-            ];
+            // BOJE SAMO IZ NAZIVA I VARIJANTI. Iz opisa se NE uzimaju: kod setova
+            // opis pominje boju stolice, pa je stol dobijao boju koju nema.
+            const boje = [...new Set([...vs.map((v) => v.boja).filter((b): b is string => !!b), ...nadjiBoje(r.title)])];
             return {
               naziv: r.title,
               brend: r.vendor,
@@ -1291,19 +1294,17 @@ export async function executeTool(
                   }
                 : {}),
               ...(dims ? { dimenzije: dims, dimenzije_izgovor: dimenzijeRijecima(dims) } : {}),
+              // BOJE: samo ono što piše u nazivu ovog proizvoda.
+              // 19.12.2026: „sve boje modela" je miješalo boje stolica iz SETOVA
+              // (stol je „dobio" plavu, sivu i smeđu koju nikad nije imao).
               boje,
-              // Sve boje istog modela (svaka boja je zaseban proizvod u ponudi)
-              ...((() => {
-                const srodne = nadjiBojeSrodnih(ctx.store, r.title);
-                return srodne.length > 1
-                  ? {
-                      sve_boje: srodne,
-                      uputa_boje:
-                        'Kad kupac pita koje boje ima, NABROJ SVE boje iz polja sve_boje (i koja je dostupna). ' +
-                        'Nikad ne reci samo jednu boju ako ih ima više.',
-                    }
-                  : {};
-              })()),
+              ...(boje.length === 0
+                ? {
+                    napomena_boje:
+                      'Boja nije navedena u nazivu ovog artikla. NE izmišljaj boju — reci da boja nije navedena ' +
+                      'i ponudi da provjerimo kod kolege.',
+                  }
+                : {}),
               ...(nadjiMaterijal(r.title, r.description).length
                 ? { materijal: nadjiMaterijal(r.title, r.description).join(', ') }
                 : {}),
@@ -1338,11 +1339,9 @@ export async function executeTool(
         const dimsList = [
           ...new Set([row.dims ?? '', ...vs.map((v) => v.dimenzija ?? '')].filter(Boolean)),
         ];
+        // Boje samo iz naziva/varijanti — opis zna pominjati boju drugog artikla (set).
         const boje = [
-          ...new Set([
-            ...vs.map((v) => v.boja).filter((b): b is string => !!b),
-            ...nadjiBoje(row.title, row.description),
-          ]),
+          ...new Set([...vs.map((v) => v.boja).filter((b): b is string => !!b), ...nadjiBoje(row.title)]),
         ];
         const materijal = nadjiMaterijal(row.title, row.description);
         // Specifikacije iz opisa — često tu pišu dimenzije kojih nema u strukturiranim podacima.

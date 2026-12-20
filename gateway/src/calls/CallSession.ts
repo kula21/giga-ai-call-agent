@@ -412,8 +412,9 @@ export class CallSession extends EventEmitter {
       '- Kada moraš provjeriti podatke (poziv alata), reci kratko da provjeravaš — ali NIKADA ne izgovaraj ' +
         'riječ "sekund". Mijenjaj izraz: "Momenat.", "Samo trenutak.", "Da provjerim.", "Samo da vidim." ' +
         'Nikada ne ponavljaj istu frazu dva puta u istom razgovoru.',
-      '- Kad kupac pita koje boje ima neki model, NABROJ SVE boje iz polja "sve_boje" (i reci koja je dostupna). ' +
-        'Nikada ne navedi samo jednu boju ako ih u podacima ima više.',
+      // 19.12.2026: model je izmišljao boje (stol „u plavoj" koja ne postoji).
+      '- BOJE: reci SAMO boju koja piše u polju "boje" tog proizvoda. Ako polja nema, reci da boja nije navedena. ' +
+        'Nikada ne izmišljaj boju i ne prenosи boje drugih artikala (stolica iz seta) na ovaj artikal.',
       '- Govori tempom normalnog razgovora, ne brže. Bolje malo sporije i jasnije nego brzo i nejasno.',
       // ── NARUDŽBA: redoslijed koji se ne preskače ──
       '- NARUDŽBA ide STROGO po redu, jedan podatak po jedan: ime, prezime, telefon, ADRESA (ulica i broj), ' +
