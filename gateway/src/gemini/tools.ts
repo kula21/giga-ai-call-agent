@@ -304,37 +304,64 @@ function ispraviBrendove(
  * slovo, model ne smije sam odabrati — mora pitati kupca koji od njih traži.
  */
 function nadjiSlicneNazive(rows: Array<{ title: string }>): Array<{ a: string; b: string }> {
-  // Skupljaj SVE riječi iz svih naslova, ali zapamti u kojem se proizvodu javljaju.
-  const rijeci = new Map<string, Set<number>>();
-  rows.forEach((r, idx) => {
-    for (const w of r.title.match(/[A-Za-zČĆŽŠĐčćžšđ]{4,}/g) ?? []) {
-      const k = w.toUpperCase();
-      if (!rijeci.has(k)) rijeci.set(k, new Set());
-      rijeci.get(k)!.add(idx);
+  // Gledamo samo BRENDOVE (prva riječ naziva). Ranije se poredila svaka riječ,
+  // pa su „LADICA" i „LADICE" (ista stvar, drugi padež) tražili potvrdu kupca.
+  const brend = (naslov: string): string => {
+    for (const w of naslov.match(/[A-Za-zČĆŽŠĐčćžšđ]{3,}/g) ?? []) {
+      const f = fold(w).toUpperCase();
+      if (f === 'SET') continue; // „SET CHAHO ..." -> brend je CHAHO
+      if (porodica(w) !== null) continue; // preskoči „STOLICA", „STO"...
+      if (KORIJENI_BOJA.some((b) => fold(w).startsWith(b))) continue;
+      return f;
     }
-  });
-  const lista = [...rijeci.keys()];
+    return '';
+  };
+  const brendovi = rows.map((r) => brend(r.title));
   const parovi: Array<{ a: string; b: string }> = [];
-  for (let i = 0; i < lista.length; i++) {
-    for (let j = i + 1; j < lista.length; j++) {
-      const a = lista[i]!;
-      const b = lista[j]!;
-      if (a === b) continue;
+  for (let i = 0; i < brendovi.length; i++) {
+    for (let j = i + 1; j < brendovi.length; j++) {
+      const a = brendovi[i]!;
+      const b = brendovi[j]!;
+      if (!a || !b || a === b) continue;
       if (Math.abs(a.length - b.length) > 1) continue;
       if (rastojanje(a, b) > 1) continue;
-      // Mora se javiti u različitim proizvodima (inače je ista stvar).
-      const uA = rijeci.get(a)!;
-      const uB = rijeci.get(b)!;
-      const razliciti = [...uA].some((x) => !uB.has(x));
-      if (!razliciti) continue;
-      if (!parovi.some((p) => (p.a === a && p.b === b) || (p.a === b && p.b === a))) {
+      if (parovi.some((p) => (p.a === a && p.b === b) || (p.a === b && p.b === a))) continue;
+      parovi.push({ a, b });
+    }
+  }
+  return parovi.slice(0, 2);
+}
+
+/**
+ * BRENOVI KOJI SE RAZLIKUJU JEDNO SLOVO — iz samog upita.
+ *
+ * Zašto: kupac kaže „chado" a u katalogu postoje CHADO i CHAHO. Ako oba
+ * odgovaraju onome što je rekao (razlika jedno slovo), agent MORA pitati.
+ */
+function bliznaciBrendova(
+  store: { brands: () => string[] },
+  rijeci: string[],
+): Array<{ a: string; b: string }> {
+  const brendovi = store.brands();
+  const parovi: Array<{ a: string; b: string }> = [];
+  for (const r of rijeci) {
+    if (r.length < 4) continue;
+    const v = fold(r).toUpperCase();
+    const blizu = brendovi.filter((b) => {
+      const bf = fold(b).toUpperCase();
+      if (Math.abs(bf.length - v.length) > 1) return false;
+      return bf === v || rastojanje(bf, v) <= 1;
+    });
+    for (let i = 0; i < blizu.length; i++) {
+      for (let j = i + 1; j < blizu.length; j++) {
+        const a = blizu[i]!;
+        const b = blizu[j]!;
+        if (a === b) continue;
+        if (parovi.some((p) => (p.a === a && p.b === b) || (p.a === b && p.b === a))) continue;
         parovi.push({ a, b });
       }
     }
   }
-  // Prioritet: parovi koji liče na brendove (prva riječ naslova) — CHADO/CHAHO.
-  const brendovi = new Set(rows.map((r) => ((r.title.match(/[A-Za-zČĆŽŠĐčćžšđ]{4,}/g) ?? [])[0] ?? '').toUpperCase()));
-  parovi.sort((p, q) => Number(!(brendovi.has(p.a) && brendovi.has(p.b))) - Number(!(brendovi.has(q.a) && brendovi.has(q.b))));
   return parovi.slice(0, 2);
 }
 
@@ -1083,11 +1110,20 @@ export async function executeTool(
       // „Trpezarijske stolice iznose 60 maraka" — model često ne pošalje
       // max_cijena, pa se budžet izgubi i agent kaže „nemamo po toj cijeni"
       // iako artikal od 60 KM postoji. Zato server sam izvuče cijenu.
-      const cijenaRecenice = cijenaIzRecenice(String(ctx.lastUserText ?? ''));
+      const tekstKupca = String(ctx.lastUserText ?? '');
+  const cijenaRecenice = cijenaIzRecenice(tekstKupca);
+  // Ako je kupac rekao samo „50 maraka" (bez „do/ispod"), to je TAČNA cijena —
+  // čak i ako je model poslao max_cijena (tada bi filter bio preširok).
+  const budzetRijec = /(do|ispod|manje od|najvise|najviše|budzet|budžet|do\s*\d)/i.test(
+    fold(tekstKupca),
+  );
       const cijenaArg = args.max_cijena !== undefined ? Number(args.max_cijena) : undefined;
-      const cijenaFilter = Number.isFinite(cijenaArg as number)
-        ? ({ vrsta: 'do', vrijednost: Number(cijenaArg) } as const)
-        : cijenaRecenice;
+      const cijenaFilter =
+        cijenaRecenice && cijenaRecenice.vrsta === 'tacno'
+          ? cijenaRecenice
+          : Number.isFinite(cijenaArg as number)
+            ? ({ vrsta: 'do', vrijednost: Number(cijenaArg) } as const)
+            : cijenaRecenice;
 
       const params = {
         query,
@@ -1756,6 +1792,20 @@ export async function executeTool(
             };
           }),
         };
+      }
+
+      // DVOJNIK BRENDA U UPITU: „chado" može biti CHADO ili CHAHO — pitaj kupca.
+      const bliznaci = bliznaciBrendova(ctx.store, rijeciUpita);
+      if (bliznaci.length > 0) {
+        result.slicni_nazivi = bliznaci;
+        result.potrebna_potvrda =
+          'Kupac je rekao naziv koji liči na DVA različita proizvoda: ' +
+          bliznaci.map((p) => `${p.a} / ${p.b}`).join(', ') +
+          '. NE biraj sam. Pitaj: „Mislite li na ' +
+          bliznaci[0]!.a +
+          ' ili na ' +
+          bliznaci[0]!.b +
+          '?"';
       }
       break;
     }
