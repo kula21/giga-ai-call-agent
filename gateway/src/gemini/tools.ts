@@ -222,6 +222,34 @@ function rastojanje(a: string, b: string): number {
   return d[n]!;
 }
 
+/**
+ * CIJENA IZ KUPČEVE REČENICE — „iznosi 60 maraka", „do sto maraka", „po pedeset".
+ *
+ * Vraća null ako kupac nije rekao cijenu. Brojevi izgovoreni riječima se
+ * pretvaraju preko izvuciBrojeve („šezdeset" -> 60).
+ */
+function cijenaIzRecenice(
+  tekst: string,
+): { vrsta: 'do' | 'tacno'; vrijednost: number } | null {
+  const t = fold(String(tekst ?? ''));
+  if (!t || t.length < 3) return null;
+  const izgovoreno = /\b(mara|marak|maraka|marke|km)\b/.test(t);
+  // 1) „do 200", „ispod 100", „najviše 150"
+  const doMatch = t.match(/(?:do|ispod|manje od|najvise|najviše|budzet od|budžet od)\s*(\d{2,5})/);
+  if (doMatch) return { vrsta: 'do', vrijednost: Number(doMatch[1]) };
+  // 2) „60 maraka", „po 60 km", „iznosi 60 maraka", „za 60"
+  const tacno = t.match(/(?:po|za|iznosi|kosta|kosta|kostaju|cijena je|cijena)\s*(\d{2,5})/);
+  if (tacno) return { vrsta: 'tacno', vrijednost: Number(tacno[1]) };
+  const uzValutu = t.match(/(\d{2,5})\s*(?:km|maraka|marke|marak|maraka)/);
+  if (uzValutu) return { vrsta: 'tacno', vrijednost: Number(uzValutu[1]) };
+  // 3) broj izgovoren riječima uz riječ o novcu
+  if (izgovoreno) {
+    const brojevi = izvuciBrojevi(t).filter((n) => n >= 20 && n <= 5000);
+    if (brojevi.length === 1) return { vrsta: 'do', vrijednost: brojevi[0]! };
+  }
+  return null;
+}
+
 const BRENDOVI_CACHE = new Map<string, { lista: string[]; at: number }>();
 
 const najboljiKandidatDuzina = (b: string): number => b.length;
@@ -1047,10 +1075,30 @@ export async function executeTool(
         log.info(`Ispravljen brend u upitu: ${JSON.stringify(brendIspravke)}`);
       }
       const limit = Number(args.limit ?? 5);
+
+      // --- CIJENA IZ KUPČEVE REČENICE -----------------------------------
+      // „Trpezarijske stolice iznose 60 maraka" — model često ne pošalje
+      // max_cijena, pa se budžet izgubi i agent kaže „nemamo po toj cijeni"
+      // iako artikal od 60 KM postoji. Zato server sam izvuče cijenu.
+      const cijenaRecenice = cijenaIzRecenice(String(ctx.lastUserText ?? ''));
+      const cijenaArg = args.max_cijena !== undefined ? Number(args.max_cijena) : undefined;
+      const cijenaFilter = Number.isFinite(cijenaArg as number)
+        ? ({ vrsta: 'do', vrijednost: Number(cijenaArg) } as const)
+        : cijenaRecenice;
+
       const params = {
         query,
         category: args.kategorija ? String(args.kategorija) : undefined,
-        maxPrice: args.max_cijena !== undefined ? Number(args.max_cijena) : undefined,
+        maxPrice:
+          cijenaFilter && cijenaFilter.vrsta === 'do'
+            ? cijenaFilter.vrijednost
+            : cijenaFilter
+              ? Math.round(cijenaFilter.vrijednost * 1.1)
+              : undefined,
+        minPrice:
+          cijenaFilter && cijenaFilter.vrsta === 'tacno'
+            ? Math.max(1, Math.round(cijenaFilter.vrijednost * 0.9))
+            : undefined,
         availableOnly: Boolean(args.samo_dostupno),
         limit: Number.isFinite(limit) ? limit : 5,
       };
@@ -1476,6 +1524,15 @@ export async function executeTool(
           upit: query,
           izvor: 'javna ponuda giga.ba',
           sigurnost,
+          ...(cijenaFilter
+            ? {
+                cijena_filter:
+                  (cijenaFilter.vrsta === 'tacno' ? 'oko ' : 'do ') + cijenaFilter.vrijednost + ' KM',
+                uputa_cijena:
+                  'Cijene navodi TAČNO kako pišu. Ako je neki artikal malo iznad tražene cijene, ' +
+                  'reci koliko tačno košta. Nikad ne reci da nema po toj cijeni ako lista nije prazna.',
+              }
+            : {}),
           dostupnih,
           nedostupnih,
           ...(velicina

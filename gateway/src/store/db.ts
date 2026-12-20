@@ -99,6 +99,7 @@ export interface ProductSearchParams {
   query?: string;
   category?: string;
   maxPrice?: number;
+  minPrice?: number;
   availableOnly?: boolean;
   limit?: number;
 }
@@ -565,6 +566,10 @@ export class Store {
     const where: string[] = [];
     const args: Array<string | number> = [];
 
+    if (params.minPrice !== undefined && Number.isFinite(params.minPrice)) {
+      where.push('p.price >= ?');
+      args.push(params.minPrice);
+    }
     if (params.maxPrice !== undefined && Number.isFinite(params.maxPrice)) {
       where.push('p.price <= ?');
       args.push(params.maxPrice);
