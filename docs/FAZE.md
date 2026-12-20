@@ -1,6 +1,6 @@
 # GIGA AI VOICE — Plan faza i status
 
-Ažurirano: 18.12.2026. · Ovo je "jedna stranica istine": šta je gotovo, šta nije i šta je uslov za sljedeći korak.
+Ažurirano: 20.12.2026. · Ovo je "jedna stranica istine": šta je gotovo, šta nije i šta je uslov za sljedeći korak.
 
 ---
 
@@ -142,12 +142,41 @@ Sve mora proći u jednom razgovoru iz softphone-a:
 
 ---
 
-## Trenutna prepreka (jedna)
+## Trenutno stanje (20.12.2026)
 
 ```
-GEMINI_API_KEY = (prazno)
+GEMINI_API_KEY            = radi (HTTP 200, prvi glas ~1,7 s)
+promptVersion             = 43
+pravila (ai_rules)        = 13 aktivnih
+katalog                   = 3706 proizvoda, sinhronizovan sa giga.ba
+poziva u bazi             = 160 (najduži 490 s bez pada)
+narudžbi                  = 8
+provjere                  = test-relevance 12/12, test-order 4/4, test-bargein ✓, verify.sh 11/0
+pokrivenost kataloga      = ~97% (gateway/src/cli/_coverage.ts)
+dashboard                 = port 3007, lozinka 8730
+Firebase                  = ISKLJUČEN (FIREBASE_ENABLED=0) — nije uslov za Fazu 1
 ```
 
-Bez njega: telefonija radi u ECHO režimu (AI ne govori). Sa njim: Faza 1 se zatvara u jednom razgovoru.
+### Faza 1 — šta je ostalo
 
-**Azure TTS** (`AZURE_SPEECH_KEY`, `AZURE_SPEECH_REGION`) nije blokator za Fazu 1 — dolazi u Fazi 3 kao alternativa glasu.
+| # | Stavka | Trud |
+|---|---|---|
+| 1 | Živi poziv 5+ min: potvrditi barge-in, dostavu i prodajna pravila | razgovor |
+| 2 | Auto-osvježavanje kataloga (`GIGA_CATALOG_REFRESH_MINUTES=0`) | 30 min |
+| 3 | Snimanje poziva za reklamacije | 15 min |
+| 4 | Brojač Gemini potrošnje u dashboardu | 1 h |
+| 5 | Odluka o cilju latencije: 1 s → 2 s | dogovor |
+
+## Redoslijed faza
+
+```
+Faza 1  lokalni prototip (Asterisk + Gemini + katalog + narudžbe)   ~ gotovo
+   |
+Faza 2  3CX integracija (trunk, transfer na čovjeka, snimanje)
+   |
+Faza 3  poslovna inteligencija (baza znanja, reklamacije, Azure TTS)
+   |
+Faza 4  produkcija (Linux server, više poziva, PostgreSQL, monitoring)
+```
+
+**Firebase** dolazi tek u Fazi 4, i to samo ako se traži umjesto PostgreSQL-a. Za Fazu 1 nije potreban.
