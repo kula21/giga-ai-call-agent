@@ -1306,6 +1306,33 @@ export async function executeTool(
       // Zapamti šta je kupac vidio — treba za obračun ukupne cijene.
       zapamtiArtikle(ctx.callId, rows);
 
+      // --- PROVJERA POKRIVENOSTI NAZIVA -------------------------------
+      // Ako kupac kaže pun naziv („REPOSE trpezarijska stolica"), a mi u
+      // rezultatima IMAMO te riječi, onda NEMA nagađanja i NEMA „ne znam na koji
+      // mislite". Ključne riječi upita moraju se naći u bar jednom nazivu.
+      const kljucneRijeci = rijeciUpita.filter(
+        (t) => t.length >= 4 && !KORIJENI_BOJA.some((b) => fold(t).startsWith(b)),
+      );
+      const pokriveno = kljucneRijeci.filter((k) =>
+        rows.some((r) => fold(r.title).includes(fold(k)) || fold(r.title).includes(fold(normalizuj(k)))),
+      );
+      const nazivPotvrdjen = kljucneRijeci.length > 0 && pokriveno.length === kljucneRijeci.length;
+      const bestPoNazivu = nazivPotvrdjen
+        ? [...rows]
+            .sort(
+              (a, b) =>
+                rijeciUpita.filter((t) => fold(b.title).includes(fold(t))).length -
+                  rijeciUpita.filter((t) => fold(a.title).includes(fold(t))).length ||
+                (b.available ?? 0) - (a.available ?? 0),
+            )
+            .slice(0, 3)
+        : [];
+      if (nazivPotvrdjen) {
+        sigurnost = 'visoka';
+        nedostaje = [];
+        log.info(`Pretraga "${query}": naziv potvrđen (${pokriveno.join(', ')}).`);
+      }
+
       // ZAPAMTI ŠTA JE KUPAC TRAŽIO — za sljedeći nastavak razgovora.
       if (rows.length > 0) {
         ZADNJI_KONTEKST.set(ctx.callId, { upit: query, naslovi: rows.slice(0, 5).map((r) => r.title) });
@@ -1380,6 +1407,16 @@ export async function executeTool(
                   'Nikad ne preskači dostupan artikal i nikad ne nabrajaj nedostupne prve.',
               }
             : {}),
+          ...(bestPoNazivu.length > 0
+            ? {
+                naziv_potvrdjen: true,
+                najblizi_poklapanju: bestPoNazivu.map((r) => r.title),
+                uputa_potvrdjeno:
+                  'Kupac je rekao dovoljno da ga prepoznamo — NE pitaj „na koji mislite". ' +
+                  'Ako je jedan artikal u pitanju, reci njegov naziv, cijenu i da li je dostupan. ' +
+                  'Ako ih je više (boje/dimenzije), nabroji ih i pitaj samo boju ili dimenziju.',
+              }
+            : {}),
           ...(nedostaje.length && !predlogSlicnog
             ? {
                 rijeci_bez_poklapanja: nedostaje,
@@ -1389,8 +1426,8 @@ export async function executeTool(
                 uputa_imenovanje:
                   'Ovi artikli SU vrsta koju kupac traži, ali nijedan naziv ne potvrđuje: ' +
                   nedostaje.join(', ') +
-                  '. NIKADA ne reci nemamo taj proizvod. Reci da ih imamo, navedi dva-tri najbliža ' +
-                  'i pitaj na koji tačno misli (npr. Imamo noćne ormariće, samo ne znam na koji tačno mislite).',
+                  '. NIKADA ne reci nemamo taj proizvod i NIKADA ne reci „proizvod nemamo na stanju". ' +
+                  'Reci da ih imamo, navedi dva-tri najbliža i pitaj na koji tačno misli.',
               }
             : {}),
           ...(rows.length > 1
