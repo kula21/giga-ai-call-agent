@@ -130,6 +130,9 @@ export class CallSession extends EventEmitter {
   private suppressOutUntil = 0;
   /** Koliko je puta kupac prekinuo asistenticu u ovom pozivu. */
   private prekida = 0;
+  /** Brendovi iz kataloga — za provjeru da model ne pominje proizvod bez alata. */
+  private brendovi = new Set<string>();
+  private brendoviSkupljeni = false;
   private transferRequested = false;
   private errorMessage: string | null = null;
   private ended = false;
@@ -412,7 +415,21 @@ export class CallSession extends EventEmitter {
     const pominjeCijenu = /\b\d{2,5}\s*(km|maraka|marke)\b/i.test(tekst) || /\bmaraka\b/i.test(tekst);
     const pominjeArtikal =
       /(stol|stolic|ormar|komod|krevet|polica|tepih|jelka|trosjed|sofa|fotelj|madrac)/i.test(tekst);
-    if (this.toolsThisTurn === 0 && (pominjeCijenu || pominjeArtikal)) {
+    // Pominjanje BRENDA bez provjere je isti prekršaj (npr. „mislite li na UNIQ?")
+    // kad je kupac tražio sasvim drugi model (20.12.2026 — „Codul" -> UNIQ).
+    if (!this.brendoviSkupljeni) {
+      try {
+        this.brendovi = new Set(this.store.brands().map((b) => b.toUpperCase()));
+      } catch {
+        this.brendovi = new Set();
+      }
+      this.brendoviSkupljeni = true;
+    }
+    const rijeciOdgovora = (tekst.toUpperCase().match(/[A-ZČĆŽŠĐ]{4,}/g) ?? []).map((w) =>
+      w.replace(/[ČĆŽŠĐ]/g, (c) => ({ Č: 'C', Ć: 'C', Ž: 'Z', Š: 'S', Đ: 'D' })[c] ?? c),
+    );
+    const pominjeBrend = rijeciOdgovora.some((w) => this.brendovi.has(w));
+    if (this.toolsThisTurn === 0 && (pominjeCijenu || pominjeArtikal || pominjeBrend)) {
       this.izmisljanja++;
       log.warn(
         `Poziv ${this.id}: model je govorio o artiklima BEZ poziva alata (${this.izmisljanja}. put) — šaljem ispravku.`,

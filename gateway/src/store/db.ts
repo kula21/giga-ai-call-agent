@@ -741,6 +741,27 @@ export class Store {
     return [...out.values()].sort((a, b) => (b.available ?? 0) - (a.available ?? 0)).slice(0, limit);
   }
 
+  /**
+   * Koliko proizvoda datog brenda odgovara i nekoj od ostalih riječi upita.
+   *
+   * Zašto: „furi stolica" je jednako blizu brendovima FURY (stolice) i SURI
+   * (ogledala). Bez ovoga se bira prvi i kupac dobije ogledalo.
+   */
+  brandMatches(brand: string, drugi: string[]): number {
+    if (!brand) return 0;
+    const b = brand.toUpperCase();
+    const rijeci = drugi.map((r) => r.toLowerCase()).filter((r) => r.length >= 3);
+    const rows = this.db
+      .prepare('SELECT title FROM products WHERE upper(title) LIKE ?')
+      .all(`%${b}%`) as { title: string }[];
+    let n = 0;
+    for (const r of rows) {
+      const naslov = r.title.toLowerCase();
+      if (rijeci.length === 0 || rijeci.some((w) => naslov.includes(w))) n++;
+    }
+    return n;
+  }
+
   /** Spisak brendova (prva riječ naziva) — za ispravljanje pogrešno prepoznatih imena. */
   brands(): string[] {
     const rows = this.db.prepare('SELECT title FROM products').all() as { title: string }[];

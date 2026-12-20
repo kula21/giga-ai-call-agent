@@ -276,7 +276,7 @@ const BRENDOVI_CACHE = new Map<string, { lista: string[]; at: number }>();
 const najboljiKandidatDuzina = (b: string): number => b.length;
 
 function ispraviBrendove(
-  store: { brands: () => string[] },
+  store: { brands: () => string[]; brandMatches?: (brend: string, drugi: string[]) => number },
   upit: string,
 ): { upit: string; ispravke: Array<{ od: string; na: string }> } {
   const kljuc = 'b';
@@ -298,13 +298,23 @@ function ispraviBrendove(
     // Isto važi za BOJE i osobine: „crnoj" je blizu brendu „CRONOS" i pretraga
     // bi vratila nadstrešnicu umjesto crne stolice (20.12.2026).
     if (SVE_OSOBINE.test(r.toLowerCase())) return r;
-    let najbolji: { brend: string; d: number } | null = null;
+    // Ostale riječi upita — po njima biramo između dva jednako bliska brenda.
+    const ostaleRijeci = rijeci.filter((x) => x !== r);
+    let najbolji: { brend: string; d: number; m: number } | null = null;
     for (const b of lista) {
       if (Math.abs(b.length - veliko.length) > 2) continue;
       const d = rastojanje(veliko, b);
-      // Kraći brendovi se ispravljaju samo na 1 slovo razlike (manje šuma).
-      const dozvoljeno = najboljiKandidatDuzina(b) >= 6 ? 2 : 1;
-      if (d <= dozvoljeno && (!najbolji || d < najbolji.d)) najbolji = { brend: b, d };
+      // Duži brendovi: 2 slova razlike. Kratki (4–5): 2 samo ako se razlikuju
+      // prvo ili zadnje slovo — klasična greška govora („codul" -> KODU, „uniq" -> UNIQ).
+      const duzina = najboljiKandidatDuzina(b);
+      const rub = veliko[0] !== b[0] || veliko[veliko.length - 1] !== b[b.length - 1];
+      const dozvoljeno = duzina >= 6 ? 2 : rub ? 2 : 1;
+      if (d > dozvoljeno) continue;
+      // Kandidat koji ima proizvode sa ostalim riječima upita je bolji izbor.
+      const m = store.brandMatches ? store.brandMatches(b, ostaleRijeci) : 0;
+      if (!najbolji || d < najbolji.d || (d === najbolji.d && m > najbolji.m)) {
+        najbolji = { brend: b, d, m };
+      }
     }
     if (najbolji) {
       ispravke.push({ od: r, na: najbolji.brend });
@@ -1645,6 +1655,34 @@ export async function executeTool(
             : {}),
           dostupnih,
           nedostupnih,
+          // NIŠTA NIJE NA STANJU → ponudi dostupne alternative iz iste vrste.
+          ...(dostupnih === 0
+            ? (() => {
+                // Vrstu uzmi iz upita, a ako je nema — iz prvog nađenog artikla
+                // (kupac kaže samo brend „zen", a ZEN je noćni ormarić).
+                const vrsta =
+                  porodica(queryPor)?.naziv ?? porodica(rows[0]?.title ?? '')?.naziv ?? null;
+                if (!vrsta) return {};
+                const alt = clanoviPorodice(vrsta)
+                  .flatMap((t) => ctx.store.searchProducts({ query: t, limit: 8 }))
+                  .filter((r) => r.available === 1)
+                  .filter((r) => porodice(r.title).has(vrsta))
+                  .slice(0, 3)
+                  .map((r) => ({
+                    naziv: r.title,
+                    cijena: formatPrice(r.price, 'BAM'),
+                    cijena_izgovor: cijenaRijecima(r.price),
+                  }));
+                return alt.length
+                  ? {
+                      alternative: alt,
+                      uputa_alternative:
+                        'Traženi model NIJE na stanju. Reci to odmah i kratko (bez okolišanja), pa odmah ponudi ' +
+                        'dostupne alternative iz polja alternative (naziv + cijena).',
+                    }
+                  : {};
+              })()
+            : {}),
           ...(velicina
             ? velicinaNadena
               ? { velicina_trazena: velicina, velicina_potvrdjena: true }
@@ -1859,7 +1897,7 @@ export async function executeTool(
       }
 
       // DVOJNIK BRENDA U UPITU: „chado" može biti CHADO ili CHAHO — pitaj kupca.
-      const bliznaci = bliznaciBrendova(ctx.store, rijeciUpita);
+      const bliznaci = nazivPotvrdjen ? [] : bliznaciBrendova(ctx.store, rijeciUpita);
       if (bliznaci.length > 0) {
         result.slicni_nazivi = bliznaci;
         result.potrebna_potvrda =
