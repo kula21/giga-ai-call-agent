@@ -90,6 +90,43 @@ const SINONIMI: Record<string, string> = {
   tusem: 'tus',
 };
 
+/**
+ * ENGLESKI → NAŠ JEZIK.
+ *
+ * Zašto: katalog je miješan („GAMING STOL", „OFFICE DESK", „WALKING PAD"), a kupci
+ * kažu engleski naziv. Bez ovoga „office desk" vraća tintu za printer (20.12.2026).
+ */
+const EN_BS: Record<string, string> = {
+  chair: 'stolica', chairs: 'stolica', seating: 'stolica',
+  table: 'sto', tables: 'sto', desk: 'sto', desks: 'sto',
+  bed: 'krevet', beds: 'krevet',
+  wardrobe: 'ormaric', wardrobes: 'ormaric', closet: 'ormaric',
+  cabinet: 'komoda', commode: 'komoda', dresser: 'komoda', drawers: 'komoda',
+  shelf: 'polica', shelves: 'polica', shelving: 'polica',
+  nightstand: 'nocni', nightstands: 'nocni',
+  sofa: 'sofa', sofas: 'sofa', couch: 'sofa',
+  armchair: 'fotelja', armchairs: 'fotelja',
+  mattress: 'madrac', mattresses: 'madrac',
+  carpet: 'tepih', rug: 'tepih', rugs: 'tepih',
+  treadmill: 'traka', walking: 'traka',
+  gaming: 'gaming', gamer: 'gaming', gamers: 'gaming',
+  coffee: 'klub', dining: 'trpezarij', kitchen: 'kuhinja', bathroom: 'kupatilo',
+  living: 'dnevni', shoe: 'cipelar', shoes: 'cipelar', stool: 'tabure', bench: 'klupa',
+  sideboard: 'komoda', tv: 'tv',
+  office: 'kancelarija',
+  corner: 'ugao',
+  garden: 'basta', outdoor: 'basta',
+  kids: 'djeca', children: 'djeca', child: 'djeca',
+  lamp: 'lampa', light: 'lampa',
+  mirror: 'ogledalo',
+  curtain: 'zavjesa', curtains: 'zavjesa',
+  drawer: 'ladica',
+  size: 'dimenzija', sizes: 'dimenzija', dimension: 'dimenzija', dimensions: 'dimenzija',
+  colour: 'boja', color: 'boja', colors: 'boja',
+  brown: 'smedja', gray: 'siva', grey: 'siva', white: 'bijela', black: 'crna',
+  blue: 'plava', green: 'zelena', red: 'crvena', pink: 'roza', purple: 'ljubicasta',
+};
+
 const BROJEVI: Record<string, string> = {
   jedan: '1',
   jedna: '1',
@@ -112,7 +149,8 @@ const BROJEVI: Record<string, string> = {
 
 /** Dovedi riječ u oblik u kojem se poredi (brojevi u cifre, sinonimi u jedan oblik). */
 export function normalizuj(t: string): string {
-  const b = BROJEVI[t] ?? t;
+  const en = EN_BS[t] ?? t;
+  const b = BROJEVI[en] ?? en;
   return SINONIMI[b] ?? b;
 }
 

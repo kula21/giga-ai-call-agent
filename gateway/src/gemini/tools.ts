@@ -927,7 +927,25 @@ export async function executeTool(
       const upitKazeMjere =
         /dimenzij|visin|širin|sirin|dubin|cm\b|puta|\d+\s*[x*×]\s*\d+/i.test(query);
       const mjere = upitKazeMjere ? izvuciBrojeve(query).filter((n) => n >= 20) : [];
+      // Prevedi engleske riječi u naše prije pretrage („gaming chair" -> „gaming stolica").
+      const queryPrevod = query
+        .split(/\s+/)
+        .map((t) => normalizuj(t.toLowerCase()))
+        .join(' ');
+      const prevodPromijenjen = queryPrevod !== query.toLowerCase();
+      // Porodicu artikla traži na PREVEDENOM upitu („coffee table" -> „klub sto").
+      const queryPor = prevodPromijenjen ? queryPrevod : query;
+
       let rows = ctx.store.searchProducts(params);
+      if (prevodPromijenjen) {
+        const poPrevodn = ctx.store.searchProducts({ ...params, query: queryPrevod, limit: 10 });
+        if (poPrevodn.length > 0) {
+          const mapa = new Map<string, (typeof rows)[number]>();
+          for (const r of [...poPrevodn, ...rows]) if (!mapa.has(r.handle)) mapa.set(r.handle, r);
+          rows = [...mapa.values()];
+          log.info(`Prevod upita: "${query}" -> "${queryPrevod}" (+${poPrevodn.length} rezultata).`);
+        }
+      }
       let fuzzyUsed = false;
       let opusteno = false;
       let predlogSlicnog = false;
@@ -986,7 +1004,7 @@ export async function executeTool(
         odbaceno += f.odbaceno;
         sigurnost = f.sigurnost;
         nedostaje = f.nedostaje;
-        const por = istaPorodica(query, rows);
+        const por = istaPorodica(queryPor, rows);
         rows = por.rows;
         odbaceno += por.odbaceno;
         if (por.odbaceno > 0) {
@@ -1035,7 +1053,7 @@ export async function executeTool(
         }
         if (poMjerama.length > 0) {
           // Ako upit kaže i vrstu („ormar"), zadrži samo tu vrstu.
-          const istaVrsta = porodica(query) ? istaPorodica(query, poMjerama).rows : [];
+          const istaVrsta = porodica(queryPor) ? istaPorodica(queryPor, poMjerama).rows : [];
           const izbor = istaVrsta.length > 0 ? istaVrsta : poMjerama;
           // Prvo artikli čiji naziv sadrži ono što je kupac rekao („ormar", „gorm"),
           // pa tek onda ostali sa istim mjerama (npr. polica 180 kad traži ormar 180).
@@ -1051,7 +1069,7 @@ export async function executeTool(
           log.info(`Pretraga "${query}": mjere ${mjere.join('x')} -> ${rows.length} artikala.`);
         } else {
           // Mjere ne postoje — javi koje mjere imamo (za tu vrstu).
-          const istaVrsta = porodica(query) ? istaPorodica(query, rows).rows : rows;
+          const istaVrsta = porodica(queryPor) ? istaPorodica(queryPor, rows).rows : rows;
           dostupneMjere = [
             ...new Set(
               (istaVrsta.length ? istaVrsta : rows)
@@ -1075,7 +1093,7 @@ export async function executeTool(
         const pool = poRijeci();
         // Predlažemo samo artikle iz ISTE VRSTE (ormar → ormar, sto → sto).
         // Ako kupac traži veš mašinu, ne nudi mu ormarić za veš mašinu.
-        const ista = istaPorodica(query, pool).rows;
+        const ista = istaPorodica(queryPor, pool).rows;
         const kandidati = ista
           .map((r) => ({ r, o: ocjena(query, r.title, r.product_type) }))
           .filter((x) => x.o.matched.length > 0)
@@ -1125,6 +1143,13 @@ export async function executeTool(
           sigurnost = 'visoka';
           log.info(`Pretraga "${query}": veličina ${velicina} -> ${rows.length} artikala.`);
         }
+      }
+
+      // SETOVI SAMO AKO KUPAC TRAŽI SET: „gaming stolica" je vraćala setove
+      // (stolica + sto) umjesto samih stolica (20.12.2026).
+      const traziSet = /set/i.test(query);
+      if (!traziSet && rows.length > 0 && rows.some((r) => !/^set/i.test(r.title))) {
+        rows = rows.filter((r) => !/^set/i.test(r.title));
       }
 
       // DOSTUPNO PRVO: kupcu je beskorisno slušati spisak artikala kojih nema.

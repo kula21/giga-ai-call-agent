@@ -596,7 +596,16 @@ export class Store {
       const tokens = tokenize(query);
       // Ako upit nema nijednu upotrebljivu riječ, ne sastavljaj SQL sa praznim
       // uslovom (to je rušilo pretragu: „near ORDER: syntax error").
-      if (tokens.length === 0 && where.length === 0) return [];
+      if (tokens.length === 0) {
+        // Nema riječi za pretragu — koristi samo filtere (cijena, dostupno, kategorija).
+        if (where.length === 0) return [];
+        const sqlBezRijeci = `
+          SELECT p.* FROM products p
+          WHERE ${where.join(' AND ')}
+          ORDER BY p.available DESC, p.price ASC
+          LIMIT ?`;
+        return this.db.prepare(sqlBezRijeci).all(...args, limit) as unknown as ProductRow[];
+      }
       const likes: string[] = [];
       for (const t of tokens) {
         likes.push('(lower(p.title) LIKE ? OR lower(p.description) LIKE ? OR lower(p.product_type) LIKE ? OR lower(p.tags) LIKE ? OR lower(p.vendor) LIKE ?)');
