@@ -229,6 +229,39 @@ function ispraviBrendove(
   return { upit: izlaz.join(' '), ispravke };
 }
 
+/**
+ * SETOVI UZ ARTIKAL — ako proizvod postoji i u setu, kupcu to treba ponuditi.
+ * npr. „FURY GAMING STOLICA" ima „SET FURY STOLICA + CHADO GAMING STOL".
+ */
+function nadjiSetove(
+  store: {
+    searchProducts: (p: { query: string; limit?: number }) => Array<{
+      title: string;
+      price: number | null;
+      available: number;
+      handle: string;
+    }>;
+  },
+  naslov: string,
+): Array<{ naziv: string; cijena: string; cijena_izgovor: string; dostupno: string }> {
+  const brend = naslov.trim().split(/\s+/)[0] ?? '';
+  if (brend.length < 3) return [];
+  const out: Array<{ naziv: string; cijena: string; cijena_izgovor: string; dostupno: string }> = [];
+  for (const r of store.searchProducts({ query: `SET ${brend}`, limit: 24 })) {
+    if (!/^set\b/i.test(r.title)) continue;
+    if (!fold(r.title).includes(fold(brend))) continue;
+    if (out.some((x) => x.naziv === r.title)) continue;
+    out.push({
+      naziv: r.title,
+      cijena: formatPrice(r.price, 'BAM'),
+      cijena_izgovor: cijenaRijecima(r.price),
+      dostupno: r.available === 1 ? 'da' : 'nije na stanju',
+    });
+    if (out.length >= 2) break;
+  }
+  return out;
+}
+
 /** Cifre kako se izgovaraju (za broj telefona). */
 const DESETICE_RIJECI: Record<string, number> = {
   dvadeset: 20, trideset: 30, cetrdeset: 40, cetrdesetpet: 45, pedeset: 50,
@@ -1340,6 +1373,16 @@ export async function executeTool(
               // 19.12.2026: „sve boje modela" je miješalo boje stolica iz SETOVA
               // (stol je „dobio" plavu, sivu i smeđu koju nikad nije imao).
               boje,
+              // Set uz artikal — kupcu ponudi i kompletniji paket
+              ...((() => {
+                const setovi = nadjiSetove(ctx.store, r.title);
+                return setovi.length
+                  ? {
+                      kompleti_setovi: setovi,
+                      uputa_set: 'Ovaj artikal postoji i u setu. Ponudi kupcu set kao opciju (naziv i cijena).',
+                    }
+                  : {};
+              })()),
               ...(boje.length === 0
                 ? {
                     napomena_boje:
