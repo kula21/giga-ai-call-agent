@@ -37,6 +37,10 @@ Faze 2–4: **[docs/ROADMAP.md](docs/ROADMAP.md)**
 
 Detaljan checklist šta treba od vlasnika 3CX (koji nije naš): [`docs/3CX-PRISTUP.md`](docs/3CX-PRISTUP.md).
 
+- [`docs/RAZGOVOR-S-DIREKTOROM.md`](docs/RAZGOVOR-S-DIREKTOROM.md) — tačan scenario razgovora sa direktorom i sa 3CX timom
+- [`docs/IT-ZAHTJEV-3CX.md`](docs/IT-ZAHTJEV-3CX.md) — tehnički zahtjev koji se predaje 3CX administratoru
+- [`artifacts/uprava/ai-call-agent-sazetak.html`](artifacts/uprava/ai-call-agent-sazetak.html) — jednostranica za štampu
+
 ## Šta trenutno treba dostaviti
 
 | Šta | Zašto | Gdje |
