@@ -1536,6 +1536,15 @@ export async function executeTool(
         }
       }
 
+      // KUĆNI LJUBIMCI NISU NAMJEŠTAJ: „krevet" za mačke ne smije doći prije
+      // ljudskog kreveta (20.12.2026 — nudila je korpe za mačke).
+      if (!/(mack|pas|ljubimac|akvarij|ptic)/i.test(fold(String(ctx.lastUserText ?? '')))) {
+        const bezKucnih = rows.filter(
+          (r) => !/(mack|ljubimac|korpa za|akvarij|ptic|kucica za)/i.test(fold(r.title)),
+        );
+        if (bezKucnih.length >= 2) rows = bezKucnih;
+      }
+
       // OČISTI ŠUM: ako ima dovoljno jakih poklapanja, isključi slaba
       // („gaming stolica" ne smije vratiti ventilator i baštensku stolicu).
       // Ocjena po KORIJENU riječi (jednina/množina): „trpezarijske stolice" == „TRPEZARIJSKA STOLICA".
@@ -1641,14 +1650,23 @@ export async function executeTool(
       }
 
       // --- RAZUMIJEVANJE KUPČEVE REČENICE ------------------------------
-      // Kad pretraga ne nađe ništa ili je nesigurna, pitamo jezički model da
-      // rečenicu pretvori u strukturu (vrsta, brend, boja, cijena) i tražimo
-      // ponovo po tome. Kupci govore nerazgovijetno — server se mora snaći.
+      // Jezički model pretvara kupčevu rečenicu u strukturu (vrsta, brend, boja,
+      // cijena). Rezultat se KORISTI da dopuni pretragu (nikad da je pokvari):
+      //  • ako pretraga nije našla traženu VRSTU — traži po vrsti iz razumijevanja;
+      //  • ako nije našla BREND — traži po brendu iz razumijevanja;
+      //  • boja i cijena se primjenjuju kao filteri.
       let namjera: Namjera | null = null;
-      // Razumijevanje se poziva SAMO kad stvarno nemamo ništa upotrebljivo —
-      // inače bi pregazilo dobre rezultate (20.12.2026 — izgubio se KODU 75 KM).
-      const nejasno = rows.length === 0 || (sigurnost === 'niska' && rows.length < 2);
-      if (nejasno && String(ctx.lastUserText ?? '').trim()) {
+      // Jezički model zovemo samo kad pretraga nije jasna — inače bi svaki upit
+      // čekao ~0,8 s (telefonski razgovor to ne trpi).
+      const brendTacan =
+        brendIspravke.length > 0 ||
+        rijeciUpita.some((t) => {
+          const v = t.toUpperCase();
+          return porodica(t) === null && ctx.store.brands().includes(v);
+        });
+      const jasno = imaVrstu && rows.length >= 2 && sigurnost !== 'niska';
+      const trebaRazumijevanje = !jasno && !brendTacan;
+      if (trebaRazumijevanje && String(ctx.lastUserText ?? '').trim()) {
         const cfg = konfiguracija();
         if (cfg?.gemini.apiKey) {
           namjera = await razumijNamjeru(
@@ -1660,23 +1678,76 @@ export async function executeTool(
             ZADNJI_KONTEKST.get(ctx.callId)?.upit ?? '',
           );
         }
-        if (namjera) {
-          const upit2 = [namjera.brend ?? '', namjera.vrsta ?? ''].join(' ').trim() || query;
-          let novi = ctx.store.searchProducts({ query: upit2, limit: 12 });
+      }
+      if (namjera) {
+        const imaVrstuURezultatu =
+          !namjera.vrsta ||
+          rows.some((r) => fold(r.title).includes(fold(namjera!.vrsta!).slice(0, 5)));
+        const imaBrendURezultatu =
+          !namjera.brend || rows.some((r) => fold(r.title).includes(fold(namjera!.brend!)));
+        if (!imaVrstuURezultatu || !imaBrendURezultatu || rows.length === 0) {
+          const upit2 =
+            [namjera.brend ?? '', namjera.vrsta ?? ''].join(' ').trim() || query;
+          let novi = ctx.store.searchProducts({ query: upit2, limit: 16 });
+          // Zadrži samo pravu VRSTU (krevet nije „korpa za mačke" ni „krevetić za bebe"
+          // ako kupac traži krevet sa ladicama).
+          if (namjera.vrsta) {
+            const korenV = fold(namjera.vrsta).slice(0, 5);
+            const bezKucnih = novi.filter(
+              (r) => !/(mack|pas|ljubimac|korpa za|akvarij|ptic)/i.test(fold(r.title)),
+            );
+            const ista = bezKucnih.filter((r) => fold(r.title).includes(korenV));
+            if (ista.length >= 2) novi = ista;
+            else if (bezKucnih.length >= 2) novi = bezKucnih;
+          }
+          // Ako je kupac pomenuo detalj („sa ladicama"), on ide na prvo mjesto.
+          const detalj = fold(String(ctx.lastUserText ?? ''))
+            .split(/\s+/)
+            .find((w) => w.length >= 4 && /^(ladic|fiok|polic|nogar|naslon|točk|tock)/.test(w));
+          if (detalj) {
+            const korenD = detalj.slice(0, 5);
+            novi = [...novi].sort((a, b) => {
+              const ka = fold(a.title).includes(korenD) ? 1 : 0;
+              const kb = fold(b.title).includes(korenD) ? 1 : 0;
+              return kb - ka;
+            });
+          }
           if (namjera.boja) {
             const koren = fold(namjera.boja).slice(0, 4);
             const saBojom = novi.filter((r) => fold(r.title).includes(koren));
             if (saBojom.length > 0) novi = saBojom;
           }
           if (namjera.cijena) {
-            const blizu = novi.filter((r) => Math.abs(Number(r.price ?? 0) - namjera!.cijena!) < 1);
+            const blizu = novi.filter(
+              (r) => Math.abs(Number(r.price ?? 0) - namjera!.cijena!) < 1,
+            );
             if (blizu.length > 0) novi = blizu;
           }
           if (novi.length > 0) {
-            rows = novi;
-            sigurnost = 'srednja';
-            log.info(`Razumijevanje: "${String(ctx.lastUserText).slice(0, 60)}" -> ${upit2} (${rows.length}).`);
+            const spojeno = new Map<string, (typeof rows)[number]>();
+            for (const r of [...novi, ...rows]) spojeno.set(r.handle, r);
+            rows = [...spojeno.values()];
+            sigurnost = 'visoka';
+            log.info(
+              `Razumijevanje: "${String(ctx.lastUserText).slice(0, 60)}" -> ${upit2} (${rows.length}).`,
+            );
           }
+        }
+        // Prvo ono što odgovara RAZUMIJEVANJU (kupac traži krevet -> kreveti prvi).
+        if (namjera.vrsta) {
+          const korenV = fold(namjera.vrsta).slice(0, 5);
+          rows = [...rows].sort((a, b) => {
+            const ka = fold(a.title).includes(korenV) ? 1 : 0;
+            const kb = fold(b.title).includes(korenV) ? 1 : 0;
+            if (ka !== kb) return kb - ka;
+            return (b.available ?? 0) - (a.available ?? 0);
+          });
+        }
+        // Boja i cijena važe i kad je pretraga sama nešto našla.
+        if (namjera.boja) {
+          const koren = fold(namjera.boja).slice(0, 4);
+          const saBojom = rows.filter((r) => fold(r.title).includes(koren));
+          if (saBojom.length > 0) rows = saBojom;
         }
       }
 
