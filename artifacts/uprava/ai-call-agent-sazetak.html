@@ -1,0 +1,212 @@
+<!doctype html>
+<html lang="bs">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>AI Call Agent — sažetak za upravu</title>
+<style>
+  :root {
+    --red: #E9242E;
+    --ink: #14161a;
+    --muted: #5c626b;
+    --line: #e3e5e8;
+    --bg: #ffffff;
+    --soft: #f6f7f8;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--ink);
+    font-family: "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    font-variant-numeric: tabular-nums;
+    line-height: 1.5;
+    -webkit-font-smoothing: antialiased;
+  }
+  .page { max-width: 1040px; margin: 0 auto; padding: 40px 32px 56px; }
+  header { border-bottom: 3px solid var(--red); padding-bottom: 18px; margin-bottom: 28px; }
+  .kicker {
+    font-size: 12px; letter-spacing: .14em; text-transform: uppercase;
+    color: var(--red); font-weight: 700; margin: 0 0 6px;
+  }
+  h1 { font-size: 30px; line-height: 1.15; margin: 0 0 8px; letter-spacing: -.01em; }
+  .lead { margin: 0; color: var(--muted); font-size: 15px; max-width: 62ch; }
+  h2 {
+    font-size: 13px; letter-spacing: .1em; text-transform: uppercase;
+    color: var(--muted); margin: 34px 0 12px; font-weight: 700;
+  }
+  .grid { display: grid; gap: 14px; }
+  .grid.k4 { grid-template-columns: repeat(4, 1fr); }
+  .grid.k2 { grid-template-columns: repeat(2, 1fr); }
+  .card { border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px; }
+  .card .n { font-size: 26px; font-weight: 700; letter-spacing: -.02em; }
+  .card .l { font-size: 12px; color: var(--muted); text-transform: uppercase; letter-spacing: .06em; }
+  table { width: 100%; border-collapse: collapse; font-size: 14px; }
+  th, td { text-align: left; padding: 9px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { font-size: 11px; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); font-weight: 700; }
+  tr:last-child td { border-bottom: none; }
+  .ok { color: #157347; font-weight: 600; }
+  .no { color: var(--red); font-weight: 600; }
+  ul { margin: 0; padding-left: 18px; }
+  li { margin: 4px 0; }
+  .box { background: var(--soft); border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px; }
+  .box strong { display: block; margin-bottom: 4px; }
+  .quote {
+    border-left: 3px solid var(--red); padding: 6px 0 6px 14px;
+    color: var(--ink); font-size: 15px;
+  }
+  footer { margin-top: 36px; border-top: 1px solid var(--line); padding-top: 12px; color: var(--muted); font-size: 12px; }
+  @media print {
+    .page { padding: 0 8mm; max-width: none; }
+    h2 { margin-top: 20px; }
+    .card, .box, table { break-inside: avoid; }
+    footer { position: fixed; bottom: 0; }
+  }
+  @media (max-width: 820px) {
+    .grid.k4 { grid-template-columns: repeat(2, 1fr); }
+    .grid.k2 { grid-template-columns: 1fr; }
+    h1 { font-size: 24px; }
+  }
+</style>
+</head>
+<body>
+<div class="page">
+  <header>
+    <p class="kicker">Giga.ba · AI Call Agent</p>
+    <h1>AI agent za telefonske pozive — pregled za upravu</h1>
+    <p class="lead">
+      Agent se javlja na pozive kupaca, razgovara bosanskim jezikom, izgovara stvarne cijene i stanje
+      iz ponude giga.ba, vodi narudžbu i prebacuje kupca na kolegu kad treba.
+    </p>
+  </header>
+
+  <section>
+    <h2>Dokazi iz stvarnog rada</h2>
+    <div class="grid k4">
+      <div class="card"><div class="n">163</div><div class="l">obrađenih poziva</div></div>
+      <div class="card"><div class="n">8:10</div><div class="l">najduži razgovor</div></div>
+      <div class="card"><div class="n">3.706</div><div class="l">proizvoda u katalogu</div></div>
+      <div class="card"><div class="n">1,9 s</div><div class="l">do prvog glasa</div></div>
+    </div>
+  </section>
+
+  <section>
+    <h2>Šta agent zna</h2>
+    <div class="grid k2">
+      <div class="box">
+        <strong>Prodaja</strong>
+        <ul>
+          <li>pita šta kupcu treba, predlaže 2–3 modela</li>
+          <li>nudi dodatke uz glavni artikal</li>
+          <li>koristi popust kao motiv: 2–4 kom. 5 %, 5–9 kom. 7 %, 10+ 10 %</li>
+          <li>zatvara alternativom: „crnu ili bijelu?"</li>
+        </ul>
+      </div>
+      <div class="box">
+        <strong>Podaci</strong>
+        <ul>
+          <li>cijena i dostupnost uvijek iz baze giga.ba</li>
+          <li>ne izmišlja naziv, boju ni cijenu</li>
+          <li>razumije nespretan govor („kodu", „chado", „ono za spavanje")</li>
+          <li>ako ne razumije — pita, ne pogađa</li>
+        </ul>
+      </div>
+      <div class="box">
+        <strong>Narudžba</strong>
+        <ul>
+          <li>ime → prezime → telefon → adresa → poštanski broj</li>
+          <li>ne pita dva puta isto</li>
+          <li>ponovi narudžbu na kraju</li>
+          <li>svaki poziv ima transkript i snimku</li>
+        </ul>
+      </div>
+      <div class="box">
+        <strong>Pravila razgovora</strong>
+        <ul>
+          <li>nikada ne prekida razgovor prvi — uvijek „Možemo li još pomoći?"</li>
+          <li>odmah utihne kad kupac upadne u riječ</li>
+          <li>dostava: min. 10 KM po težini, tačan iznos potvrđuje operater</li>
+          <li>žalba ili zahtjev za čovjeka → prebacuje kolegi</li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <h2>Šta nam treba od firme — 5 podataka</h2>
+    <table>
+      <thead><tr><th>#</th><th>Podatak</th><th>Primjer</th></tr></thead>
+      <tbody>
+        <tr><td>1</td><td>broj nove ekstenzije za AI (tip: Generic SIP Phone)</td><td>9001</td></tr>
+        <tr><td>2</td><td>Auth ID i lozinka te ekstenzije</td><td>9001 / (lozinka)</td></tr>
+        <tr><td>3</td><td>FQDN centrale i SIP port</td><td>giga.3cx.hr / 5060</td></tr>
+        <tr><td>4</td><td>broj reda u koji AI prebacuje poziv</td><td>800</td></tr>
+        <tr><td>5</td><td>gdje se AI javlja (noć / prva IVR opcija / član reda)</td><td>odluka</td></tr>
+      </tbody>
+    </table>
+    <p class="quote" style="margin-top:12px">
+      Ne treba nam: admin pristup 3CX-u, lozinke drugih ekstenzija, pristup snimcima, izmjena
+      BH Telecom trunka.
+    </p>
+  </section>
+
+  <section>
+    <h2>Test bez rizika za call centar</h2>
+    <table>
+      <thead><tr><th>#</th><th>Korak</th><th>Rizik za kupce</th></tr></thead>
+      <tbody>
+        <tr><td>1</td><td>ekstenzija 9001 postoji, ali nije u nijednoj ruti</td><td class="ok">nema</td></tr>
+        <tr><td>2</td><td>testni poziv sa interne ekstenzije na 9001</td><td class="ok">nema</td></tr>
+        <tr><td>3</td><td>provjera: zvuk oba smjera, cijena, prekidanje govorom</td><td class="ok">nema</td></tr>
+        <tr><td>4</td><td>„želim čovjeka" → transfer u red call centra</td><td class="ok">nema</td></tr>
+        <tr><td>5</td><td>noćna ruta (van radnog vremena)</td><td>samo noćni pozivi</td></tr>
+        <tr><td>6</td><td>IVR prva opcija na glavnom broju</td><td>svi pozivi — uz odobrenje</td></tr>
+      </tbody>
+    </table>
+    <div class="box" style="margin-top:12px">
+      <strong>Sigurnosna mreža</strong>
+      Ako nešto ne radi, u 3CX-u se ukloni ruta i pozivi se vraćaju ljudima u roku od minute.
+      BH Telecom trunk se ne dira nikada.
+    </div>
+  </section>
+
+  <section>
+    <h2>Šta je potrebno s naše strane</h2>
+    <table>
+      <thead><tr><th>Korak</th><th>Vrijeme</th></tr></thead>
+      <tbody>
+        <tr><td>upis podataka + pokretanje skripte <code>scripts/3cx-enable.sh</code></td><td>5 min</td></tr>
+        <tr><td>provjera registracije u 3CX-u</td><td>5 min</td></tr>
+        <tr><td>mreža: VPN (preporučeno) ili portovi UDP 5160 + 12000–12199</td><td>15–60 min</td></tr>
+        <tr><td>testni poziv i transfer</td><td>30 min</td></tr>
+        <tr><td><strong>ukupno do prvog 3CX poziva</strong></td><td><strong>~1 sat</strong></td></tr>
+      </tbody>
+    </table>
+  </section>
+
+  <section>
+    <h2>Efekat</h2>
+    <div class="grid k2">
+      <div class="box"><strong>Call centar</strong> dobija samo kupce koji stvarno žele razgovarati s čovjekom</div>
+      <div class="box"><strong>Noć i vikend</strong> više ne propadaju — agent radi 24/7</div>
+      <div class="box"><strong>Nema izgubljenih narudžbi</strong> — svaka je zapisana u dashboardu</div>
+      <div class="box"><strong>Cijene iz baze</strong> — nema „provjerit ću pa se javim"</div>
+    </div>
+  </section>
+
+  <section>
+    <h2>Ograničenja</h2>
+    <ul>
+      <li>agent ne izvršava plaćanje ni rezervaciju — narudžbu zapisuje, operater potvrđuje</li>
+      <li>tačan iznos dostave potvrđuje operater (po težini pošiljke)</li>
+      <li>kvalitet prepoznavanja zavisi od mikrofona i veze; kad nije razumljivo, agent traži ponavljanje</li>
+      <li>potrošnja Gemini servisa se prati po pozivu u dashboardu</li>
+    </ul>
+  </section>
+
+  <footer>
+    AI Call Agent · interno · 20.12.2026 · detalji: docs/ZA-DIREKTORA.md i docs/3CX-PRISTUP.md
+  </footer>
+</div>
+</body>
+</html>
