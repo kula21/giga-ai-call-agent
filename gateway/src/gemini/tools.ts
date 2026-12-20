@@ -1452,8 +1452,16 @@ export async function executeTool(
       // koji sadrži riječ SET (npr. „MEZZON SET 6X STOLICA + STO").
       const jeSet = (t: string): boolean => /(^|\s)set(\s|$)/i.test(t);
       const traziSet = /(^|\s)set(\s|$)/i.test(query);
+      let setoviSaStrane: typeof rows = [];
       if (!traziSet) {
+        setoviSaStrane = rows.filter((r) => jeSet(r.title));
         rows = rows.filter((r) => !jeSet(r.title));
+        // Ako je JEDINI pogodak set (npr. „OMNIQUAD SET 4 OGLEDALA"), kupac ga
+        // očigledno traži — vrati ga uz napomenu.
+        if (rows.length === 0 && setoviSaStrane.length > 0) {
+          rows = setoviSaStrane;
+          setoviSaStrane = [];
+        }
       }
       // Ako poslije toga nema ničeg upotrebljivog (npr. ostao samo jastuk za
       // stolice), traži ponovo po SAMOJ vrsti artikla — nikad ne reci da nema stolica.

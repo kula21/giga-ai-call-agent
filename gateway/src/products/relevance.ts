@@ -176,6 +176,9 @@ export function varijante(t: string): string[] {
       out.add(t.slice(0, -1) + 'i');
     } else if (t.endsWith('u')) {
       out.add(t.slice(0, -1) + 'a');
+    } else if (t.endsWith('o')) {
+      // srednji rod: „ogledalo" -> „ogledala" (katalog često piše množinu)
+      out.add(t.slice(0, -1) + 'a');
     }
   }
   return [...out];

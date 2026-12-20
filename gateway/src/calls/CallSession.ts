@@ -755,7 +755,9 @@ export class CallSession extends EventEmitter {
     // Audio koji je model pripremio PRIJE rezultata alata je zastario — ali SAMO
     // ako ga ima mnogo (dulji odgovor). Kratka najava („Momenat.") mora da se
     // izgovori do kraja; ranije je brisanje seklo riječ na pola (19.12.2026).
-    const kratkaNajava = this.cfg.audio.sipRate * 1.2; // ~1,2 s zvuka
+    // 20.12.2026: 1,2 s je bilo prekratko — sjeklo je „Momenat, samo da provjerim
+    // tu informaciju" na pola riječi. Kratimo samo stvarno dug, zastario govor.
+    const kratkaNajava = this.cfg.audio.sipRate * 6; // ~6 s zvuka
     if (this.outQueue.length > kratkaNajava) {
       log.info(`Poziv ${this.id}: gasim ${this.outQueue.length} B zastarjelog audija prije odgovora alata.`);
       this.ugasiMekano(30);
