@@ -230,6 +230,47 @@ function ispraviBrendove(
 }
 
 /**
+ * SLIČNI NAZIVI U REZULTATIMA — brana od miješanja (CHADO / CHAHO).
+ *
+ * Ako su u rezultatima dva različita proizvoda čiji se nazivi razlikuju za jedno
+ * slovo, model ne smije sam odabrati — mora pitati kupca koji od njih traži.
+ */
+function nadjiSlicneNazive(rows: Array<{ title: string }>): Array<{ a: string; b: string }> {
+  // Skupljaj SVE riječi iz svih naslova, ali zapamti u kojem se proizvodu javljaju.
+  const rijeci = new Map<string, Set<number>>();
+  rows.forEach((r, idx) => {
+    for (const w of r.title.match(/[A-Za-zČĆŽŠĐčćžšđ]{4,}/g) ?? []) {
+      const k = w.toUpperCase();
+      if (!rijeci.has(k)) rijeci.set(k, new Set());
+      rijeci.get(k)!.add(idx);
+    }
+  });
+  const lista = [...rijeci.keys()];
+  const parovi: Array<{ a: string; b: string }> = [];
+  for (let i = 0; i < lista.length; i++) {
+    for (let j = i + 1; j < lista.length; j++) {
+      const a = lista[i]!;
+      const b = lista[j]!;
+      if (a === b) continue;
+      if (Math.abs(a.length - b.length) > 1) continue;
+      if (rastojanje(a, b) > 1) continue;
+      // Mora se javiti u različitim proizvodima (inače je ista stvar).
+      const uA = rijeci.get(a)!;
+      const uB = rijeci.get(b)!;
+      const razliciti = [...uA].some((x) => !uB.has(x));
+      if (!razliciti) continue;
+      if (!parovi.some((p) => (p.a === a && p.b === b) || (p.a === b && p.b === a))) {
+        parovi.push({ a, b });
+      }
+    }
+  }
+  // Prioritet: parovi koji liče na brendove (prva riječ naslova) — CHADO/CHAHO.
+  const brendovi = new Set(rows.map((r) => ((r.title.match(/[A-Za-zČĆŽŠĐčćžšđ]{4,}/g) ?? [])[0] ?? '').toUpperCase()));
+  parovi.sort((p, q) => Number(!(brendovi.has(p.a) && brendovi.has(p.b))) - Number(!(brendovi.has(q.a) && brendovi.has(q.b))));
+  return parovi.slice(0, 2);
+}
+
+/**
  * SETOVI UZ ARTIKAL — ako proizvod postoji i u setu, kupcu to treba ponuditi.
  * npr. „FURY GAMING STOLICA" ima „SET FURY STOLICA + CHADO GAMING STOL".
  */
@@ -1324,6 +1365,23 @@ export async function executeTool(
           ...(rows.length > 2 && tokeniUpita(query).length <= 2
             ? { sve_vrste: true }
             : {}),
+          // Ako su u rezultatu slični nazivi (CHADO/CHAHO), model MORA pitati kupca.
+          ...(() => {
+            const slicni = nadjiSlicneNazive(rows);
+            return slicni.length > 0
+              ? {
+                  slicni_nazivi: slicni,
+                  potrebna_potvrda:
+                    'U rezultatima su slični nazivi: ' +
+                    slicni.map((p) => `${p.a} / ${p.b}`).join(', ') +
+                    '. NE biraj sam. Pitaj kupca: „Mislite li na ' +
+                    slicni[0]!.a +
+                    ' ili na ' +
+                    slicni[0]!.b +
+                    '?" pa nastavi sa onim što potvrdi.',
+                }
+              : {};
+          })(),
           // SAŽETA LISTA ZA DIKTIRANJE — sve varijante sa mjerom, cijenom i stanjem.
           // Model je znao preskočiti dostupne artikle; ovako mu je lista pred nosom.
           ...(rows.length > 1
