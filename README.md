@@ -33,6 +33,10 @@ Faze 2–4: **[docs/ROADMAP.md](docs/ROADMAP.md)**
 
 ---
 
+## Integracija sa 3CX
+
+Detaljan checklist šta treba od vlasnika 3CX (koji nije naš): [`docs/3CX-PRISTUP.md`](docs/3CX-PRISTUP.md).
+
 ## Šta trenutno treba dostaviti
 
 | Šta | Zašto | Gdje |
