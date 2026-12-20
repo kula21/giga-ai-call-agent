@@ -155,6 +155,33 @@ export function normalizuj(t: string): string {
 }
 
 /**
+ * OBLICI RIJEČI (jednina/množina) — za pretragu po djelovima.
+ *
+ * Zašto: kupac kaže „trpezarijske stolice", a u katalogu piše „TRPEZARIJSKA
+ * STOLICA". FTS traži prefiks, pa „stolice" ne nađe „stolica" i agent kaže
+ * da nemamo stolica (20.12.2026). Zato se uz riječ šalje i njen drugi oblik.
+ */
+export function varijante(t: string): string[] {
+  const out = new Set<string>([t]);
+  if (t.length >= 4) {
+    if (t.endsWith('e')) {
+      out.add(t.slice(0, -1) + 'a');
+      out.add(t.slice(0, -1));
+    } else if (t.endsWith('i')) {
+      out.add(t.slice(0, -1) + 'a');
+      out.add(t.slice(0, -1) + 'e');
+      out.add(t.slice(0, -1));
+    } else if (t.endsWith('a')) {
+      out.add(t.slice(0, -1) + 'e');
+      out.add(t.slice(0, -1) + 'i');
+    } else if (t.endsWith('u')) {
+      out.add(t.slice(0, -1) + 'a');
+    }
+  }
+  return [...out];
+}
+
+/**
  * Razdvoji dimenzije na brojeve: „153x40" -> ["153", "40"].
  *
  * Kupac i katalog pišu isto drugačije: „153x40" prema „153 X 40". Bez ovoga
@@ -326,6 +353,11 @@ export function porodica(tekst: string): Porodica | null {
  * (sjedište). Ranije se gledala samo PRVA riječ, pa se proizvod odbacivao kao
  * pogrešna vrsta iako je tačan (20.12.2026 — „repose stolice" nije našao).
  */
+/** Riječi koje pripadaju vrsti (npr. "sjediste" -> stolica, fotelja, tabure...). */
+export function clanoviPorodice(naziv: string): string[] {
+  return PORODICE[naziv] ?? [naziv];
+}
+
 export function porodice(tekst: string): Set<string> {
   const out = new Set<string>();
   for (const r of rijeciTeksta(tekst)) {

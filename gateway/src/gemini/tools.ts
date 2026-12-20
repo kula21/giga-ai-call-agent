@@ -13,7 +13,17 @@ import { formatPrice } from '../products/gigaCatalog.ts';
 import { logger } from '../util/logger.ts';
 import { cijenaRijecima, dimenzijeRijecima, izvuciBrojeve, brojeviIzNaslova } from '../util/brojevi.ts';
 import { obracunaj, type Stavka } from '../products/pricing.ts';
-import { filtriraj, fold, istaPorodica, normalizuj, ocjena, porodica } from '../products/relevance.ts';
+import {
+  clanoviPorodice,
+  filtriraj,
+  fold,
+  istaPorodica,
+  normalizuj,
+  ocjena,
+  porodica,
+  porodice,
+  varijante,
+} from '../products/relevance.ts';
 
 /**
  * PAMĆENJE TOKA RAZGOVORA po pozivu.
@@ -155,7 +165,7 @@ function nadjiBojeSrodnih(
   for (const r of store.searchProducts({ query: osnova, limit: 40 })) {
     // SETOVI i druga vrsta ne smiju davati boje: „SET ... + COMFORT stolica CRNA-PLAVA"
     // je dao plavu boju stolu koji nikad nije bio plav (19.12.2026).
-    if (/^set/i.test(r.title)) continue;
+    if (/^set\b/i.test(r.title)) continue;
     if (tipOsnove && porodica(r.title)?.naziv !== tipOsnove) continue;
     const boje = nadjiBoje(r.title);
     for (const b of boje) {
@@ -1102,7 +1112,15 @@ export async function executeTool(
           .slice(0, 6);
         // Traži i po izvornoj i po normalizovanoj riječi: „fioke" -> „ladica",
         // „tri" -> „3". Bez toga se promaši tačan artikal (AURA LADIČAR 3 LADICE).
-        const rijeci = [...new Set([...sirove, ...sirove.map(normalizuj)])];
+        const rijeci = [
+          ...new Set([
+            ...sirove,
+            ...sirove.map(normalizuj),
+            // jednina/množina: „trpezarijske stolice" -> „trpezarijska stolica"
+            ...sirove.flatMap((t) => varijante(t)),
+            ...sirove.flatMap((t) => varijante(normalizuj(t))),
+          ]),
+        ];
         const mapa = new Map<string, (typeof rows)[number]>();
         for (const r of rijeci) {
           for (const row of ctx.store.searchProducts({ ...params, query: r, limit: 8 })) {
@@ -1267,16 +1285,93 @@ export async function executeTool(
         }
       }
 
-      // SETOVI SAMO AKO KUPAC TRAŽI SET: „gaming stolica" je vraćala setove
-      // (stolica + sto) umjesto samih stolica (20.12.2026).
-      const traziSet = /set/i.test(query);
-      if (!traziSet && rows.length > 0 && rows.some((r) => !/^set/i.test(r.title))) {
-        rows = rows.filter((r) => !/^set/i.test(r.title));
+      // SETOVI SAMO AKO KUPAC TRAŽI SET (20.12.2026). Set je svaki naslov
+      // koji sadrži riječ SET (npr. „MEZZON SET 6X STOLICA + STO").
+      const jeSet = (t: string): boolean => /(^|\s)set(\s|$)/i.test(t);
+      const traziSet = /(^|\s)set(\s|$)/i.test(query);
+      if (!traziSet) {
+        rows = rows.filter((r) => !jeSet(r.title));
+      }
+      // Ako poslije toga nema ničeg upotrebljivog (npr. ostao samo jastuk za
+      // stolice), traži ponovo po SAMOJ vrsti artikla — nikad ne reci da nema stolica.
+      const vrstaUpita = rijeciUpita.map((t) => porodica(t)).find((p) => p);
+      const imaPravu = rows.some(
+        (r) => !vrstaUpita || porodice(r.title).has(vrstaUpita.naziv),
+      );
+      if (!traziSet && rows.length < 2) {
+        // Isti upit sa većim uzorkom — limit je presjekao prave artikle.
+        const sire = ctx.store.searchProducts({ ...params, query, limit: 40 }).filter((r) => !jeSet(r.title));
+        if (sire.length > rows.length) {
+          rows = sire;
+          log.info(`Pretraga "${query}": uzet širi uzorak (${rows.length}).`);
+        }
+      }
+      if (!traziSet && rows.length < 8 && rijeciUpita.length > 0) {
+        // Malo rezultata — pojačaj pojedinačnim riječima (jednina/množina).
+        const spojeno = new Map<string, (typeof rows)[number]>();
+        for (const r of rows) spojeno.set(r.handle, r);
+        for (const t of rijeciUpita.flatMap((w) => varijante(normalizuj(w)))) {
+          for (const r of ctx.store.searchProducts({ query: t, limit: 15 })) {
+            if (jeSet(r.title)) continue;
+            if (!spojeno.has(r.handle)) spojeno.set(r.handle, r);
+          }
+        }
+        if (spojeno.size > rows.length) {
+          rows = [...spojeno.values()];
+          log.info(`Pretraga "${query}": dopunjeno po riječima (${rows.length}).`);
+        }
+      }
+      if (!traziSet && vrstaUpita && (!imaPravu || rows.length < 2)) {
+        const poVrsti = new Map<string, (typeof rows)[number]>();
+        const clanovi = [
+          ...clanoviPorodice(vrstaUpita.naziv),
+          ...rijeciUpita.filter((t) => porodica(t)),
+        ];
+        for (const t of clanovi.flatMap((w) => varijante(normalizuj(w)))) {
+          for (const r of ctx.store.searchProducts({ query: t, limit: 20 })) {
+            if (jeSet(r.title)) continue;
+            if (!porodice(r.title).has(vrstaUpita.naziv)) continue;
+            if (!poVrsti.has(r.handle)) poVrsti.set(r.handle, r);
+          }
+        }
+        if (poVrsti.size > 0) {
+          // DODAJ, ne zamijeni: tačan pogodak (FURY GAMING STOLICA) mora ostati.
+          const spojeno = new Map<string, (typeof rows)[number]>();
+          for (const r of [...rows, ...poVrsti.values()]) spojeno.set(r.handle, r);
+          rows = [...spojeno.values()];
+          sigurnost = 'srednja';
+          log.info(`Pretraga "${query}": nema pogotka, uzeta vrsta "${vrstaUpita.naziv}" (${rows.length}).`);
+        }
+      }
+
+      // OČISTI ŠUM: ako ima dovoljno jakih poklapanja, isključi slaba
+      // („gaming stolica" ne smije vratiti ventilator i baštensku stolicu).
+      // Ocjena po KORIJENU riječi (jednina/množina): „trpezarijske stolice" == „TRPEZARIJSKA STOLICA".
+      const skor = (naslov: string): number => {
+        const n = fold(naslov);
+        return rijeciUpita.filter((w) =>
+          varijante(normalizuj(w)).some((v) => n.includes(fold(v).slice(0, 6))),
+        ).length;
+      };
+      if (rows.length > 3 && query) {
+        const ocijenjeno = rows.map((r) => ({ r, s: skor(r.title) }));
+        const najbolja = Math.max(...ocijenjeno.map((o) => o.s));
+        const jaki = ocijenjeno.filter((o) => o.s >= Math.max(1, najbolja - 1)).map((o) => o.r);
+        if (jaki.length >= 2 && jaki.length < rows.length) {
+          rows = jaki;
+          log.info(`Pretraga "${query}": uklonjeno ${ocijenjeno.length - jaki.length} slabih poklapanja.`);
+        }
       }
 
       // DOSTUPNO PRVO: kupcu je beskorisno slušati spisak artikala kojih nema.
       // (19.12.2026 — na pitanje o jelkama nabrojala je uglavnom nedostupne.)
-      rows = [...rows].sort((a, b) => (b.available ?? 0) - (a.available ?? 0));
+      rows = [...rows].sort((a, b) => {
+        const razlika = skor(b.title) - skor(a.title);
+        return razlika !== 0 ? razlika : (b.available ?? 0) - (a.available ?? 0);
+      });
+      // Konačan rez: najviše 8 najboljih (dovoljno za sve boje jednog modela).
+      const najvise = Math.max(params.limit, 8);
+      if (rows.length > najvise) rows = rows.slice(0, najvise);
 
       // BOJA IZ UPITA: ako kupac kaže „u crnoj", ostavi crne ako ih ima.
       const bojeTraze = rijeciUpita
