@@ -306,7 +306,7 @@ export function filtriraj<T extends { title: string; product_type?: string | nul
 // =============================================================================
 
 const PORODICE: Record<string, string[]> = {
-  traka: ['traka', 'trake', 'treadmill', 'walking'],
+  traka: ['traka', 'trake', 'treadmill', 'walking', 'trcanje', 'trcanja', 'hodanje', 'hodanja', 'fitness'],
   ormar: [
     'ormar', 'ormaric', 'ormari', 'komoda', 'komode', 'polica', 'police', 'garderoba',
     'plakar', 'vitrina', 'nocni', 'kredenac', 'konzola', 'fioka', 'ladica',

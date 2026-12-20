@@ -733,6 +733,25 @@ export class Store {
    * Vraća dostupne proizvode čiji naziv sadrži bar jednu dužu riječ iz upita.
    */
   /**
+   * PRETRAGA CIJELOG KATALOGA po korijenima riječi (LIKE), bez FTS rangiranja.
+   *
+   * Zašto: FTS traži SVE riječi i ne pravi razliku jednina/množina, pa se tačan
+   * artikal lako izgubi („omniquad ogledalo" nije našao OMNIQUAD SET).
+   */
+  katalogPretraga(rijeci: string[], limit = 60): ProductRow[] {
+    const korijeni = [...new Set(rijeci.map((r) => r.toLowerCase().slice(0, 5)).filter((r) => r.length >= 3))];
+    if (korijeni.length === 0) return [];
+    const uslovi = korijeni.map(() => 'lower(p.title) LIKE ?');
+    const args: Array<string | number> = korijeni.map((k) => `%${k}%`);
+    args.push(limit);
+    return this.db
+      .prepare(
+        `SELECT p.* FROM products p WHERE ${uslovi.join(' OR ')} ORDER BY p.available DESC, p.price ASC LIMIT ?`,
+      )
+      .all(...args) as unknown as ProductRow[];
+  }
+
+  /**
    * Proizvodi TAČNO u rasponu cijene, uz riječi iz upita (korijen riječi).
    *
    * Zašto: FTS rangiranje zakopa tačan model (KODU 40X60, 75 KM) iza 40 drugih

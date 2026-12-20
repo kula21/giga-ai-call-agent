@@ -1461,6 +1461,20 @@ export async function executeTool(
         if (rows.length === 0 && setoviSaStrane.length > 0) {
           rows = setoviSaStrane;
           setoviSaStrane = [];
+        } else if (setoviSaStrane.length > 0) {
+          // Brend se javlja SAMO u setu („EGELEV KLUB") — set je pravi pogodak.
+          const kljucne = rijeciUpita.filter((t) => t.length >= 4 && porodica(t) === null);
+          const uSetu = setoviSaStrane.filter((r) =>
+            kljucne.some((k) => fold(r.title).includes(fold(k))),
+          );
+          const uRedovnim = rows.some((r) =>
+            kljucne.some((k) => fold(r.title).includes(fold(k))),
+          );
+          if (uSetu.length > 0 && (!uRedovnim || uSetu.length > 0)) {
+            const spojeno = new Map<string, (typeof rows)[number]>();
+            for (const r of [...uSetu, ...rows]) spojeno.set(r.handle, r);
+            rows = [...spojeno.values()];
+          }
         }
       }
       // Ako poslije toga nema ničeg upotrebljivog (npr. ostao samo jastuk za
@@ -1756,6 +1770,59 @@ export async function executeTool(
           const koren = fold(namjera.boja).slice(0, 4);
           const saBojom = rows.filter((r) => fold(r.title).includes(koren));
           if (saBojom.length > 0) rows = saBojom;
+        }
+      }
+
+      // --- ZAVRŠNA PROVJERA: DA LI REZULTATI SADRŽE ONO ŠTO JE KUPAC REKAO? ---
+      // Ako nijedan rezultat ne sadrži neku bitnu riječ iz upita (obično BREND),
+      // pretražujemo CIJELI katalog po korijenima riječi. Tako nijedan artikal
+      // koji stvarno postoji ne može biti promašen zbog FTS-a.
+      const bitneRijeci = rijeciUpita.filter(
+        (t) => t.length >= 4 && porodica(t) === null && !KORIJENI_BOJA.some((b) => fold(t).startsWith(b)),
+      );
+      const imaSveBitne = bitneRijeci.every((t) =>
+        rows.some((r) => {
+          const n = fold(r.title);
+          return [t, ...varijante(normalizuj(t))].some((v) => n.includes(fold(v).slice(0, 5)));
+        }),
+      );
+      // Jedna obična riječ („okrugla") nije dovoljna da pokrene pretragu cijelog
+      // kataloga — inače izbaci LED lampe za „klub sto dva okrugla".
+      const jednaRijecDovoljna = bitneRijeci.length === 1 && (rows.length === 0 || imaSveBitne === false);
+      if (
+        bitneRijeci.length > 0 &&
+        (!imaSveBitne || rows.length === 0) &&
+        (bitneRijeci.length >= 2 || jednaRijecDovoljna)
+      ) {
+        const kandidati = ctx.store.katalogPretraga(
+          [...bitneRijeci, ...rijeciUpita].flatMap((t) => [t, ...varijante(normalizuj(t))]),
+          60,
+        );
+        const skorK = (naslov: string): number => {
+          const n = fold(naslov);
+          return bitneRijeci.filter((t) =>
+            [t, ...varijante(normalizuj(t))].some((v) => n.includes(fold(v).slice(0, 5))),
+          ).length;
+        };
+        const ocijenjeni = kandidati
+          .map((r) => ({ r, s: skorK(r.title) }))
+          .filter((o) => o.s > 0);
+        const najbolji = Math.max(0, ...ocijenjeni.map((o) => o.s));
+        // Prihvati samo jake pogotke: sve bitne riječi, ili bar jedna ako je jedina.
+        const jaki = ocijenjeni
+          .filter((o) => o.s === najbolji && (bitneRijeci.length === 1 || o.s >= 2 || najbolji >= 2))
+          .map((o) => o.r)
+          // Kad je samo jedna riječ, prihvati je samo ako je RIJETKA (brend),
+          // a ne opisna riječ koju ima 50 proizvoda.
+          .filter((r) => (bitneRijeci.length === 1 ? kandidati.length <= 8 : true));
+        if (jaki.length > 0) {
+          const spojeno = new Map<string, (typeof rows)[number]>();
+          for (const r of [...jaki, ...rows]) spojeno.set(r.handle, r);
+          rows = [...spojeno.values()];
+          sigurnost = 'visoka';
+          log.info(
+            `Katalog pretraga: "${query}" -> ${jaki.length} pogodaka (bitne: ${bitneRijeci.join(', ')}).`,
+          );
         }
       }
 
