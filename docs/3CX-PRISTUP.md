@@ -122,3 +122,57 @@ kontekst `from-3cx` → `Stasis(giga-voice)`. Kod gateway-a se **ne mijenja niš
 | Testni poziv | mi | 10 min |
 | Transfer na čovjeka | mi | 1–2 h |
 | **Ukupno do prvog 3CX poziva** | | **~1 h** |
+
+---
+
+## 9. Kako je Giga.ba objasnio svoju postavku (20.12.2026)
+
+> „Centrala 3CX, SIP trunk BH Telecom. Kad neko nazove, ide preko SIP trunka na centralu,
+> a onda ide na browser."
+
+To znači:
+
+```
+kupac → BH Telecom SIP trunk → 3CX centrala → red/IVR → agent u BROWSERU (3CX Web Client)
+```
+
+Bitno:
+
+- **BH Telecom trunk ne diramo.** On ostaje kako jeste; mijenja se samo unutar 3CX-a kome se poziv šalje.
+- Agenti rade u **browseru** (WebRTC), pa je 3CX već naviknut da mu se agent pridružuje kao
+  mrežni endpoint — isto možemo i mi sa AI-jem.
+- Zato je za njih **najjednostavnija varijanta B (ekstenzija)**: AI dobije jednu ekstenziju u 3CX-u
+  i ponaša se kao još jedan agent. Transfer na čovjeka je tada običan 3CX transfer u red.
+
+### Šta tražimo od njihovog 3CX administratora (tačno)
+
+1. **Nova ekstenzija za AI**, tip: *Generic SIP Phone* (ne „3CX Client"), npr. `9001`.
+   - Pošalji nam: **broj ekstenzije, Auth ID, lozinku, FQDN 3CX-a, SIP port** (5060 ili 5061).
+   - Transport: **UDP** (najjednostavnije) ili **TCP**; ako je obavezno TLS — javi, podržavamo i to.
+   - SRTP/šifrovanje: javi da li je obavezno za tu ekstenziju.
+2. **Red ili ring grupa** u koju AI prebacuje poziv kad kupac traži čovjeka — pošalji **broj reda**.
+3. **Ruta:** gdje AI treba da se javlja:
+   - IVR opcija („za prodaju pritisnite 1") → ekstenzija AI-ja, ili
+   - red u kojem su i ljudi i AI, ili
+   - vremensko pravilo (van radnog vremena → AI).
+4. Potvrda da **snimanje** smije da radi AI-jeva linija i ko čuva snimke.
+
+### Šta mi radimo (kod)
+
+| Stavka | Detalj |
+|---|---|
+| Registracija na 3CX | `asterisk/pjsip.conf`: novi `endpoint`/`aor`/`auth` (`register =>`), konto = naša ekstenzija |
+| Ulaz iz 3CX-a | kontekst `from-3cx` → `Stasis(giga-voice)` — gateway se ne mijenja |
+| Transfer na čovjeka | ARI `redirect`/`originate` na **broj reda** unutar 3CX-a (običan transfer, 3CX dalje radi svoj posao) |
+| Mreža | 3CX mora doći do našeg SIP i RTP porta: **VPN (preporučeno)** ili port forward UDP 5160 + 12000–12199 |
+| Kod/šifrovanje | ako 3CX zahtijeva TLS/SRTP — dodajemo `transport-tls` i `media_encryption=sdes`/`dtls` |
+
+### Redoslijed puštanja (bez rizika za call centar)
+
+```
+1. ekstenzija 9001 (AI) postoji u 3CX-u, ali NIJE u rutama
+2. testni poziv direktno na 9001 → AI se javlja, zvuk oba smjera
+3. dodati transfer na red → test: „želim čovjeka" → prebaci u call centar
+4. van radnog vremena → AI (ako se ide na C)
+5. tek onda IVR/prva linija na glavni broj (ako se ide na A)
+```
