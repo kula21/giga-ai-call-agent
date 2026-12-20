@@ -234,7 +234,10 @@ function cijenaIzRecenice(
   const t = fold(String(tekst ?? ''));
   if (!t || t.length < 3) return null;
   const izgovoreno = /\b(mara|marak|maraka|marke|km)\b/.test(t);
-  // 1) „do 200", „ispod 100", „najviše 150"
+  // 1) TAČNO: „tačno 50 maraka", „baš 50", „točno pedeset"
+  const basMatch = t.match(/(?:tacno|točno|tocno|bas|baš|upravo)\s*(\d{2,5})/);
+  if (basMatch) return { vrsta: 'tacno', vrijednost: Number(basMatch[1]) };
+  // 2) „do 200", „ispod 100", „najviše 150"
   const doMatch = t.match(/(?:do|ispod|manje od|najvise|najviše|budzet od|budžet od)\s*(\d{2,5})/);
   if (doMatch) return { vrsta: 'do', vrijednost: Number(doMatch[1]) };
   // 2) „60 maraka", „po 60 km", „iznosi 60 maraka", „za 60"
@@ -1415,7 +1418,14 @@ export async function executeTool(
       // (19.12.2026 — na pitanje o jelkama nabrojala je uglavnom nedostupne.)
       rows = [...rows].sort((a, b) => {
         const razlika = skor(b.title) - skor(a.title);
-        return razlika !== 0 ? razlika : (b.available ?? 0) - (a.available ?? 0);
+        if (razlika !== 0) return razlika;
+        // Kupac je rekao TAČNU cijenu — prvo ono što je tačno te cijene.
+        if (cijenaFilter && cijenaFilter.vrsta === 'tacno') {
+          const da = Math.abs((a.price ?? 0) - cijenaFilter.vrijednost);
+          const db = Math.abs((b.price ?? 0) - cijenaFilter.vrijednost);
+          if (da !== db) return da - db;
+        }
+        return (b.available ?? 0) - (a.available ?? 0);
       });
       // Konačan rez: najviše 8 najboljih (dovoljno za sve boje jednog modela).
       const najvise = Math.max(params.limit, 8);
