@@ -651,13 +651,14 @@ export class CallSession extends EventEmitter {
       this.emit('tool', { name: call.name, args: call.args });
     }
 
-    // Audio koji je model pripremio PRIJE rezultata alata više nije tačan
-    // (npr. pitao je podatak koji je kupac već dao). Odbacujemo ga da se ne
-    // čuje odgovor „jedan korak iza" — čest simptom „zaboravila je gdje smo stali".
-    if (this.outQueue.length > 0) {
+    // Audio koji je model pripremio PRIJE rezultata alata je zastario — ali SAMO
+    // ako ga ima mnogo (dulji odgovor). Kratka najava („Momenat.") mora da se
+    // izgovori do kraja; ranije je brisanje seklo riječ na pola (19.12.2026).
+    const kratkaNajava = this.cfg.audio.sipRate * 1.2; // ~1,2 s zvuka
+    if (this.outQueue.length > kratkaNajava) {
       log.info(`Poziv ${this.id}: brišem ${this.outQueue.length} B zastarjelog audija prije odgovora alata.`);
       this.outQueue = Buffer.alloc(0);
-      this.suppressOutUntil = Date.now() + 150;
+      this.suppressOutUntil = Date.now() + 120;
     }
     this.gemini.sendToolResponse(responses);
     this.emit('update', this.snapshot());

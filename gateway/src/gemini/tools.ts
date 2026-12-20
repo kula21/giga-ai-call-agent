@@ -1266,6 +1266,23 @@ export async function executeTool(
           ...(rows.length > 2 && tokeniUpita(query).length <= 2
             ? { sve_vrste: true }
             : {}),
+          // SAŽETA LISTA ZA DIKTIRANJE — sve varijante sa mjerom, cijenom i stanjem.
+          // Model je znao preskočiti dostupne artikle; ovako mu je lista pred nosom.
+          ...(rows.length > 1
+            ? {
+                lista_sve: rows.slice(0, 10).map((r) => ({
+                  dimenzija: r.dims || (r.title.match(/\d+(?:[.,]\d+)?\s*[xX×]\s*\d+(?:[.,]\d+)?/) ?? [''])[0],
+                  boja: nadjiBoje(r.title)[0] ?? null,
+                  naziv: r.title,
+                  cijena: formatPrice(r.price, r.currency),
+                  cijena_izgovor: cijenaRijecima(r.price),
+                  dostupno: r.available === 1 ? 'da' : 'nije na stanju',
+                })),
+                uputa_lista:
+                  'Kad kupac pita koje dimenzije/modeli postoje: IZDIKTIRAJ SVE REDOM iz lista_sve — mjeru i cijenu, ' +
+                  'a za nedostupne reci samo „trenutno nije na stanju". NE preskači nijedan red.',
+              }
+            : {}),
           proizvodi: rows.slice(0, 10).map((r) => {
             const vs = parseVariants(r.variants);
             const dostupne = vs.filter((v) => v.dostupno === 1);
