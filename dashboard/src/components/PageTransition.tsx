@@ -1,10 +1,5 @@
 'use client';
 
-/**
- * PRELAZ SA STRANICE NA STRANICU — sadržaj ulazi mekim "blur + podizanje",
- * a na vrhu preleti tanka crvena linija (kao loading traka).
- */
-
 import { usePathname } from 'next/navigation';
 import { AnimatePresence, motion } from 'motion/react';
 

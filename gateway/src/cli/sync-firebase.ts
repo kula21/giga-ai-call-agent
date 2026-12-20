@@ -1,12 +1,3 @@
-/**
- * Sync kataloga u Firebase Realtime Database.
- *
- * Pokretanje:
- *   wsl bash -lc "cd /mnt/e/giga-ai-voice && bash scripts/firebase-sync.sh"
- *
- * Šalje SAMO namještaj i kućne potrepštine (catalogFilter.ts).
- * Tehnika, auto dijelovi, kablovi, hard diskovi i sl. se preskaču.
- */
 
 import { loadConfig } from '../config/index.ts';
 import { Store } from '../store/db.ts';

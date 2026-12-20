@@ -1,11 +1,5 @@
 'use client';
 
-/**
- * Mobilna traka — na ekranima manjim od `lg` sidebar se skriva, a navigacija
- * ide u vodoravnu traku na vrhu. Bez ovoga je sadržaj bio stisnut na 140 px
- * jer je sidebar od 248 px ostajao na telefonu.
- */
-
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { BrandLogo, GigaMark } from './BrandLogo';

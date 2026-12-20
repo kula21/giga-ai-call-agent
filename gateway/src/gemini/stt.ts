@@ -1,14 +1,3 @@
-/**
- * TAČAN TRANSKRIPT — posebno prepoznavanje onoga što je KUPAC rekao.
- *
- * Zašto: Gemini Live uz native-audio model daje loš transkript bosanskog
- * ("Reci mi mám tedanš" umjesto "Recite mi malo detalja"). Glas razumije dobro,
- * ali tekst u transkriptu je bio neupotrebljiv.
- *
- * Rješenje: snimljeni govor kupca (16 kHz PCM, isti onaj koji smo poslali modelu)
- * šaljemo tekst-modelu na tačnu transkripciju i prepisujemo unos u bazi.
- * Radi ASINKRONO — ne dodaje kašnjenje u razgovor.
- */
 
 import { logger } from '../util/logger.ts';
 import { pcm16WavHeader } from '../audio/wav.ts';
@@ -28,10 +17,6 @@ const PROMPT =
   'Ako je snimka tišina, šum ili nerazumljiv govor, vrati prazan string. ' +
   'Vrati SAMO transkript, bez navodnika i bez opisa.';
 
-/**
- * Ćirilica, arapsko pismo i sl. — ako model ipak odgovori na drugom pismu,
- * takav transkript je gori od Live-ovog i odbacuje se.
- */
 const NELATINICNO =
   /[\u0400-\u04FF\u0500-\u052F\u0600-\u06FF\u0590-\u05FF\u4E00-\u9FFF\u0900-\u097F\u0E00-\u0E7F\u1200-\u137F\u10A0-\u10FF\uAC00-\uD7AF\u3040-\u30FF\u0530-\u058F]/;
 
@@ -39,7 +24,7 @@ function ocistiTranskript(tekst: string): string | null {
   const t = tekst.replace(/\s+/g, ' ').trim();
   if (!t) return null;
   const nelatinicnih = (t.match(new RegExp(NELATINICNO, 'g')) ?? []).length;
-  // Ako je više od petine znakova iz drugog pisma — odbaci (model je pogodio jezik).
+
   if (nelatinicnih > Math.max(1, t.length * 0.2)) {
     log.warn(`STT vratio drugo pismo (${nelatinicnih}/${t.length}): odbacujem.`);
     return null;
@@ -49,12 +34,6 @@ function ocistiTranskript(tekst: string): string | null {
 
 const GEMINI_BASE = 'https://generativelanguage.googleapis.com/v1beta/models';
 
-/**
- * Prepiši PCM16 monofoni snimak u tekst.
- * @param pcm 16-bit little-endian mono
- * @param sampleRate Hz (16 kHz ili 24 kHz)
- * @returns tačan tekst ili null ako nije uspjelo
- */
 const PROMPT_IME =
   'U snimci osoba izgovara SVOJE IME I PREZIME (možda i nadimak). ' +
   'Vrati samo ime i prezime, latinicom, sa našim slovima (č, ć, š, ž, đ). ' +
@@ -68,7 +47,7 @@ export async function transcribeAccurate(
   pcm: Buffer,
   sampleRate = 16000,
   timeoutMs = 12000,
-  /** „ime" = snimka u kojoj kupac kaže ime i prezime (poseban upit za tačnost). */
+
   namjena?: 'ime',
 ): Promise<string | null> {
   if (!apiKey || !pcm.length) return null;
@@ -86,17 +65,14 @@ export async function transcribeAccurate(
         ],
       },
     ],
-    // Napomena: gemini-3.5-flash-lite odbija (400) thinkingConfig — zato ga NE šaljemo.
+
     generationConfig: { temperature: 0, maxOutputTokens: 512 },
   };
 
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), timeoutMs);
   try {
-    /**
-     * Jedan ponovni pokušaj na privremene greške (503 preopterećenje, 429 limit).
-     * Bez ovoga jedan „model overloaded" obriše transkript cijele rečenice.
-     */
+
     const posalji = () =>
       fetch(`${GEMINI_BASE}/${model}:generateContent`, {
         method: 'POST',

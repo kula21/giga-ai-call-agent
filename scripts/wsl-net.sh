@@ -1,8 +1,4 @@
 #!/usr/bin/env bash
-# Ispisuje na koju adresu softphone treba da se registruje (SIP server).
-#
-#  - Ako je uključen WSL "mirrored" networking -> 127.0.0.1
-#  - Ako je NAT (zadano) -> WSL IP adresa (mijenja se nakon reboot-a!)
 set -uo pipefail
 
 MODE=$(grep -iE "^\s*networkingMode" "${HOME}/.wslconfig" 2>/dev/null | tr -d ' ' | cut -d= -f2 | tr -d '\r' || true)

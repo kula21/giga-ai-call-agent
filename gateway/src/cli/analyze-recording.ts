@@ -1,16 +1,7 @@
-/**
- * ANALIZA SNIMKE POZIVA — traži "rupe" u govoru (proguta slova/riječi).
- *
- * Čita µ-law WAV koji je gateway snimio (AUDIO_RECORD_CALLS=1), računa nivo
- * svakih 20 ms i traži prekide unutar govora (tišina > 120 ms usred rečenice).
- *
- * Pokretanje: bash scripts/analyze-recording.sh .runtime/recordings/<id>-out.wav
- */
 
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 
-/** µ-law -> linearni (16-bit skala). */
 function ulawToPcm(byte: number): number {
   const u = ~byte & 0xff;
   const sign = u & 0x80;
@@ -42,7 +33,7 @@ function analyze(path: string): void {
   }
   const audio = buf.subarray(44);
   const rate = 8000;
-  const frame = Math.round(rate * 0.02); // 20 ms = 160 uzoraka
+  const frame = Math.round(rate * 0.02);
   const levels: number[] = [];
 
   for (let i = 0; i + frame <= audio.length; i += frame) {
@@ -51,10 +42,9 @@ function analyze(path: string): void {
     levels.push(rmsDb(samples));
   }
 
-  const SPEECH = -42; // dBFS — ispod ovoga je tišina
-  const GAP_MIN_MS = 120; // prekid duži od ovoga usred govora = sumnjivo
+  const SPEECH = -42;
+  const GAP_MIN_MS = 120;
 
-  // nađi prvi i zadnji govor
   const firstSpeech = levels.findIndex((l) => l > SPEECH);
   let lastSpeech = levels.length - 1;
   while (lastSpeech > 0 && levels[lastSpeech] <= SPEECH) lastSpeech--;

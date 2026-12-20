@@ -1,16 +1,9 @@
-# =============================================================================
-# AI CALL AGENT - pali sve (Asterisk + gateway) i otvara dashboard.
-#   powershell -ExecutionPolicy Bypass -File scripts\start.ps1
-# Radi bez obzira gdje je projekat (C:, D:, E: ...) - putanje se racunaju same.
-# Fajl je namjerno cist ASCII (PowerShell 5.1).
-# =============================================================================
 
 $ErrorActionPreference = 'Continue'
 $root = Split-Path -Parent $PSScriptRoot
 Write-Host ""
 Write-Host "=== AI CALL AGENT - pokretanje ===" -ForegroundColor Cyan
 
-# Windows putanja -> WSL putanja (E:\giga-ai-voice -> /mnt/e/giga-ai-voice)
 $wslRoot = ($root -replace '\\', '/')
 if ($wslRoot -match '^([A-Za-z]):/(.*)$') {
     $wslRoot = "/mnt/" + $matches[1].ToLower() + "/" + $matches[2]

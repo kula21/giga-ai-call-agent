@@ -1,20 +1,4 @@
-/**
- * Javni katalog giga.ba — ISKLJUČIVO javno dostupni podaci.
- *
- * giga.ba je Shopify storefront, pa koristimo njegov **javni JSON endpoint**
- * `/products.json` (i `/collections.json` za kategorije). To je dio javnog
- * storefront API-ja, dozvoljen robots.txt-om ("Allow: /" za proizvode) i
- * mnogo pouzdaniji od parsiranja HTML-a (nema lomljenja pri promjeni šablona).
- *
- * Pravila kojih se držimo (Faza 1):
- *  - sekvencijalni zahtjevi, pauza između stranica (nema paralelnog bombardovanja)
- *  - identifikujući User-Agent
- *  - timeout po zahtjevu
- *  - bilježimo source_url i fetched_at za SVAKI podatak
- *  - nikad ne izmišljamo polja koja ne postoje u odgovoru
- *
- * NIKAKO se ne koriste GigaHub, interne baze, 3CX ni narudžbe kupaca.
- */
+
 import type { GatewayConfig } from '../config/index.ts';
 import type { ProductRow, Store } from '../store/db.ts';
 import { logger } from '../util/logger.ts';
@@ -69,7 +53,6 @@ export interface SyncResult {
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
-/** HTML -> čitljiv tekst (opis proizvoda zadržava smisao, ne tagove). */
 export function htmlToText(html: string | null): string {
   if (!html) return '';
   let s = html;
@@ -107,7 +90,6 @@ function normalizeTags(tags: ShopifyProduct['tags']): string {
 
 const DIM_RE = /(\d{2,4})\s*[xX×*]\s*(\d{2,4})/;
 
-/** Dimenzije iz naziva ili iz opcije varijante: "153 X 40" -> "153x40". */
 function extractDims(...parts: (string | null | undefined)[]): string | null {
   const found = new Set<string>();
   for (const part of parts) {
@@ -127,7 +109,6 @@ function toRow(p: ShopifyProduct, cfg: GatewayConfig['catalog'], fetchedAt: stri
   const available = variants.some((v) => v.available);
   const sku = variants.find((v) => v.sku)?.sku ?? null;
 
-  // Sve varijante sa svojom cijenom i DOSTUPNOŠĆU (boja, dimenzija, paket...).
   const optionNames = (p.options ?? []).map((o) => o.name).filter((n) => n && n !== 'Title');
   const variantRows = variants.map((v, i) => {
     const opts = [v.option1, v.option2, v.option3].filter(
@@ -147,7 +128,6 @@ function toRow(p: ShopifyProduct, cfg: GatewayConfig['catalog'], fetchedAt: stri
     };
   });
 
-  // Dimenzije: naziv -> varijante -> opis (opisi često imaju "Dimenzije: 153 x 40 cm").
   const text = htmlToText(p.body_html) ?? '';
   const dims =
     extractDims(p.title) ??
@@ -164,7 +144,7 @@ function toRow(p: ShopifyProduct, cfg: GatewayConfig['catalog'], fetchedAt: stri
     tags: normalizeTags(p.tags) || null,
     description: htmlToText(p.body_html) || null,
     price,
-    // Shopify storefront valuta je KM (BAM); ne izmišljamo druge valute.
+
     currency: price !== null ? 'BAM' : null,
     available: available ? 1 : 0,
     sku,
@@ -179,10 +159,6 @@ function toRow(p: ShopifyProduct, cfg: GatewayConfig['catalog'], fetchedAt: stri
   };
 }
 
-/**
- * Preuzme cijeli javni katalog i upiše ga u lokalnu bazu.
- * Namjerno sekvencijalno + pauza, da ne opterećujemo giga.ba.
- */
 export async function syncCatalog(store: Store, cfg: GatewayConfig['catalog']): Promise<SyncResult> {
   const started = Date.now();
   const fetchedAt = new Date().toISOString();
@@ -212,7 +188,7 @@ export async function syncCatalog(store: Store, cfg: GatewayConfig['catalog']): 
       for (const p of products) collected.push(toRow(p, cfg, fetchedAt));
       total += products.length;
       if (products.length < cfg.pageSize) break;
-      await sleep(500); // pristojna pauza između stranica
+      await sleep(500);
     }
 
     if (collected.length === 0) {
@@ -233,7 +209,6 @@ export async function syncCatalog(store: Store, cfg: GatewayConfig['catalog']): 
   }
 }
 
-/** Koliko često osvježavati katalog (0 = samo ručno). */
 export function scheduleCatalogRefresh(store: Store, cfg: GatewayConfig): void {
   const minutes = cfg.catalog.refreshMinutes;
   if (!minutes || minutes <= 0) return;
@@ -244,7 +219,6 @@ export function scheduleCatalogRefresh(store: Store, cfg: GatewayConfig): void {
   log.info(`Automatsko osvježavanje kataloga: svakih ${Math.max(minutes, 5)} min.`);
 }
 
-/** Formatiranje cijene za govor (KM = konvertibilna marka). */
 export function formatPrice(price: number | null, currency: string | null): string {
   if (price === null || !Number.isFinite(price)) return 'cijena nije navedena';
   const formatted = price.toLocaleString('bs-BA', { minimumFractionDigits: 2, maximumFractionDigits: 2 });

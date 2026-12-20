@@ -81,14 +81,13 @@ export function Sidebar() {
 
   return (
     <aside className="relative z-[3] hidden h-full w-[272px] shrink-0 flex-col border-r lg:flex border-line/[0.07] bg-ink-950/40 backdrop-blur-xl">
-      {/* brend — centrirano u traci */}
+
       <div className="flex items-center gap-2.5 border-b border-line/[0.08] px-4 py-3">
         <BrandLogo className="h-11 w-auto max-w-[150px] shrink-0" />
         <span className="h-7 w-px shrink-0 bg-line/[0.12]" />
         <GigaMark className="h-10 w-auto shrink-0 opacity-90" />
       </div>
 
-      {/* navigacija */}
       <nav className="mt-2 flex-1 space-y-0.5 px-2">
         {NAV.map((item, i) => {
           const active = item.href === '/' ? pathname === '/' : pathname.startsWith(item.href);
@@ -127,7 +126,6 @@ export function Sidebar() {
         })}
       </nav>
 
-      {/* status */}
       <div className="px-4 pb-3">
         <div className="border-t border-line/[0.08] pt-3">
           <div className="flex items-center justify-between">
@@ -153,7 +151,6 @@ export function Sidebar() {
         </div>
       </div>
 
-      {/* akcije */}
       <div className="space-y-1 border-t border-line/[0.08] px-3 py-3">
         <button
           type="button"

@@ -1,10 +1,4 @@
 #!/usr/bin/env bash
-# =============================================================================
-# GIGA AI VOICE — pokretanje gateway-a (Node 22, bez build koraka)
-#   bash scripts/gateway-start.sh         -> pokreni u pozadini
-#   bash scripts/gateway-start.sh stop    -> zaustavi
-#   bash scripts/gateway-start.sh fg      -> pokreni u prvom planu (vidi logove)
-# =============================================================================
 set -uo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"

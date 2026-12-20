@@ -1,14 +1,3 @@
-/**
- * MATRICA PREPOZNAVANJA BOSANSKOG — koji model i koji jezički kod najbolje razumiju.
- *
- * Postupak:
- *   1. Gemini izgovori rečenicu sa nazivima i cijenama (kao kupac preko telefona)
- *   2. spusti na 8 kHz (telefon), pa vrati na 16 kHz (kao u pravom pozivu)
- *   3. pusti isto snimak kroz više modela i jezičkih kodova
- *   4. uporedi šta je svaki prepoznao
- *
- * Pokretanje: bash scripts/test-asr-matrix.sh
- */
 
 import { loadConfig } from '../config/index.ts';
 import { GeminiLiveSession } from '../gemini/live.ts';
@@ -17,12 +6,10 @@ import { PcmResampler } from '../audio/resampler.ts';
 const cfg = loadConfig();
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
-/** Rečenica kakvu kupac stvarno izgovori (nazivi + brojevi + cijena). */
 const SENTENCE =
   'Dobar dan, zanima me pulsar ormaric komoda bijela sto pedeset tri puta cetrdeset, ' +
   'i koliko kosta dostava do trideset kila?';
 
-/** Riječi koje MORAJU biti prepoznate da bi razgovor imao smisla. */
 const KEY = ['pulsar', 'ormaric', 'komoda', 'bijela', 'dostava', 'trideset', 'kila'];
 
 function norm(s: string): string {
@@ -34,7 +21,6 @@ function norm(s: string): string {
     .replace(/đ/g, 'd');
 }
 
-/** Snimi govor (24 kHz). */
 async function speak(text: string): Promise<Buffer> {
   const chunks: Buffer[] = [];
   await new Promise<void>((resolve) => {
@@ -63,12 +49,10 @@ async function speak(text: string): Promise<Buffer> {
   return Buffer.concat(chunks);
 }
 
-/** Telefonski put: 24k -> 8k -> 16k. */
 function toPhone(input: Buffer): Buffer {
   return new PcmResampler(8000, 16000).process(new PcmResampler(24000, 8000).process(input));
 }
 
-/** Pusti audio kroz model i uzmi šta je prepoznao. */
 async function transcribe(
   pcm16: Buffer,
   model: string,
@@ -106,7 +90,7 @@ async function transcribe(
       },
     })
       .then(async (session) => {
-        const frame = 3200; // 100 ms @16k
+        const frame = 3200;
         for (let i = 0; i < pcm16.length; i += frame) {
           session.sendAudio(pcm16.subarray(i, Math.min(i + frame, pcm16.length)));
           await sleep(75);

@@ -1,19 +1,11 @@
-/**
- * Konfiguracija gateway-a — čita .env, validira i izlaže tipiziran objekat.
- * NIKAD ne izlaže tajne prema frontendu (vidi publicView()).
- */
+
 import { dirname, isAbsolute, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
-/** E:\giga-ai-voice  (gateway/src/config -> gateway -> root) */
+
 export const PROJECT_ROOT = resolve(HERE, '..', '..', '..');
 
-/**
- * Modeli koji se spajaju ali NE DAJU ZVUK (provjereno 16–18.12.2026).
- * Ako neko u .env upiše jedan od njih, poziv se normalno podigne ali AI ćuti —
- * to je najteža greška za prepoznati, pa je ovdje tvrdo blokiramo.
- */
 const NEISPRAVNI_MODELI = new Set([
   'gemini-3.1-flash-live-preview',
   'gemini-3.8-live',
@@ -28,7 +20,7 @@ function odaberiModel(izEnv: string): string {
   const m = (izEnv || '').trim();
   if (!m) return ISPRAVAN_MODEL;
   if (NEISPRAVNI_MODELI.has(m)) {
-    // eslint-disable-next-line no-console
+
     console.warn(
       `[config] GEMINI_LIVE_MODEL=${m} ne vraća zvuk ni transkript. ` +
         `Koristim ${ISPRAVAN_MODEL} (ispravi .env da ovo upozorenje nestane).`,
@@ -69,9 +61,9 @@ export interface GatewayConfig {
     username: string;
     password: string;
     app: string;
-    /** Adresa koju Asterisk koristi da pošalje RTP do gateway-a (externalMedia). */
+
     externalHost: string;
-    /** Opseg lokalnih UDP portova za RTP gateway-a. */
+
     rtpPortStart: number;
     rtpPortEnd: number;
   };
@@ -81,11 +73,11 @@ export interface GatewayConfig {
     geminiOutRate: number;
     chunkMs: number;
     halfDuplex: boolean;
-    /** Lokalno prekidanje: kupac govori -> AI odmah ućuti (ne čeka Gemini). */
+
     bargeIn: boolean;
-    /** Nivo govora (dBFS) iznad kojeg se smatra da kupac govori. */
+
     bargeInDb: number;
-    /** Koliko ms govora mora trajati da bi se prekinulo (da kašalj ne prekida). */
+
     bargeInMs: number;
     recordCalls: boolean;
     recordDir: string;
@@ -93,7 +85,7 @@ export interface GatewayConfig {
   gemini: {
     apiKey: string;
     model: string;
-    /** Tekst-model za tačan transkript i za generisanje triggera pravila. */
+
     textModel: string;
     voice: string;
     languageCode: string;
@@ -145,20 +137,19 @@ export function loadConfig(): GatewayConfig {
       geminiInRate: num('AUDIO_SAMPLE_RATE_GEMINI_IN', 16000),
       geminiOutRate: num('AUDIO_SAMPLE_RATE_GEMINI_OUT', 24000),
       chunkMs: num('AUDIO_CHUNK_MS', 20),
-      // Ako zvuk iz zvučnika ulazi u mikrofon (AI sama sebe prekida) → postavi na 1.
+
       halfDuplex: bool('AUDIO_HALF_DUPLEX', false),
-      // Prekidanje AI-ja dok govori: rješava „neće da prestane kad je prekinem".
+
       bargeIn: bool('AUDIO_LOCAL_BARGE_IN', true),
       bargeInDb: num('AUDIO_BARGE_IN_DB', -30),
       bargeInMs: num('AUDIO_BARGE_IN_MS', 180),
-      // AUDIO_RECORD_CALLS=1 snima odlazni zvuk svakog poziva u .runtime/recordings
+
       recordCalls: bool('AUDIO_RECORD_CALLS', false),
       recordDir: str('AUDIO_RECORD_DIR', './.runtime/recordings'),
     },
     gemini: {
       apiKey: str('GEMINI_API_KEY'),
-      // 16.12.2026: 3.1-flash-live je brži (0.9 s vs 2.0 s), ali NE vraća transkript i slabije
-      // razumije bosanski — zato je default 2.5 native audio (tačnost prije brzine).
+
       model: odaberiModel(str('GEMINI_LIVE_MODEL', 'gemini-2.5-flash-native-audio-latest')),
       textModel: str('GEMINI_TEXT_MODEL', 'gemini-3.5-flash-lite'),
       voice: str('GEMINI_VOICE', 'Aoede'),
@@ -194,14 +185,12 @@ export function loadConfig(): GatewayConfig {
   return cfg;
 }
 
-/** Šta nedostaje da bi sve radilo — prikazuje se u dashboardu i logu. */
 export function missingConfig(cfg: GatewayConfig): string[] {
   const missing: string[] = [];
   if (!cfg.gemini.apiKey) missing.push('GEMINI_API_KEY');
   return missing;
 }
 
-/** Siguran prikaz konfiguracije (bez tajni) za dashboard/health endpoint. */
 export function publicView(cfg: GatewayConfig) {
   return {
     gemini: {

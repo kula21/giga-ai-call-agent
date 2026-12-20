@@ -1,12 +1,3 @@
-# =============================================================================
-# Uključuje WSL2 "mirrored" networking da Linphone na Windowsu može da se
-# registruje na 127.0.0.1:5160 (i da RTP ide preko loopback-a, bez firewall pravila).
-#
-# Ovo mijenja SAMO tvoj korisnički .wslconfig i pravi sigurnosnu kopiju.
-# Za povratak: vrati .wslconfig.bak i pokreni `wsl --shutdown`.
-#
-# Pokreni u PowerShellu:  powershell -ExecutionPolicy Bypass -File scripts\apply-wsl-config.ps1
-# =============================================================================
 $ErrorActionPreference = 'Stop'
 $wslConfig = Join-Path $env:USERPROFILE '.wslconfig'
 
@@ -20,7 +11,6 @@ if (Test-Path $wslConfig) {
     }
     Copy-Item $wslConfig "$wslConfig.bak" -Force
     Write-Host "Sigurnosna kopija: $wslConfig.bak" -ForegroundColor Yellow
-    # ukloni postojeći [wsl2] blok i dopiši naš
     $new = $existing
     if ($existing -notmatch '\[wsl2\]') {
         $new = $existing.TrimEnd() + "`r`n`r`n[wsl2]`r`nnetworkingMode=mirrored`r`n"

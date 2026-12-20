@@ -1,9 +1,3 @@
-/**
- * TEST TAČNOG TRANSKRIPTA — TTS izgovori bosanske rečenice, pa ih STT prepiše
- * i uporedi. Provjerava da transkript nije "upropašten" kao kod Gemini Live.
- *
- * Pokretanje: bash scripts/test-transcript.sh
- */
 
 import { loadConfig } from '../config/index.ts';
 import { transcribeAccurate } from '../gemini/stt.ts';
@@ -20,7 +14,6 @@ const RECENICE = [
   'Ne znam poštanski broj, ali znam da je grad Sarajevo.',
 ];
 
-/** Izgovori rečenicu preko Gemini TTS-a (isti glas kao u pozivu). */
 async function izgovori(text: string): Promise<Buffer> {
   const chunks: Buffer[] = [];
   await new Promise<void>((resolve) => {
@@ -56,7 +49,7 @@ for (const recenica of RECENICE) {
     console.log(`✗ nema zvuka za: ${recenica}`);
     continue;
   }
-  // Kao u telefonu: 24k -> 8k (prosjek 3 uzorka) -> 16k (linearno)
+
   const pcm8: number[] = [];
   for (let i = 0; i + 2 < pcm24.length / 2; i += 3) {
     const a = pcm24.readInt16LE(i * 2);

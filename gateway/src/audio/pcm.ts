@@ -1,4 +1,3 @@
-/** Pomoćne funkcije za PCM16 mono audio + mjerenje nivoa (za dashboard). */
 
 export const BYTES_PER_SAMPLE = 2;
 
@@ -14,7 +13,6 @@ export function silentPcm(ms: number, rate: number): Buffer {
   return Buffer.alloc(msToSamples(ms, rate) * BYTES_PER_SAMPLE);
 }
 
-/** RMS u dBFS (-100..0) — koristi se za "mic level" prikaz. */
 export function rmsDbfs(pcm: Buffer): number {
   const n = Math.floor(pcm.length / 2);
   if (n === 0) return -100;
@@ -28,12 +26,10 @@ export function rmsDbfs(pcm: Buffer): number {
   return Math.max(-100, 20 * Math.log10(rms));
 }
 
-/** Da li je buffer praktično tišina (koristi se za VAD/status). */
 export function isSilent(pcm: Buffer, thresholdDbfs = -55): boolean {
   return rmsDbfs(pcm) < thresholdDbfs;
 }
 
-/** Konverzija PCM16 -> WAV (za snimke/dijagnostiku). */
 export function pcmToWav(pcm: Buffer, rate: number, channels = 1): Buffer {
   const header = Buffer.alloc(44);
   header.write('RIFF', 0);

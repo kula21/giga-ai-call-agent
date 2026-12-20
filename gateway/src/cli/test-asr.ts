@@ -1,14 +1,3 @@
-/**
- * ASR TEST — "da li model razumije nazive artikala kroz telefonski zvuk".
- *
- * Put: Gemini izgovori rečenicu (24 kHz) -> spusti na 8 kHz (telefon) ->
- *      podigni na 16 kHz (staro: linearno / novo: FIR) -> model transkribuje.
- *
- * Transkripcija ide preko običnog generateContent poziva (deterministički), a ne
- * preko Live VAD-a, da mjerenje bude ponovljivo.
- *
- * Pokretanje: bash scripts/test-asr.sh
- */
 
 import { GoogleGenAI } from '@google/genai';
 import { loadConfig } from '../config/index.ts';
@@ -54,7 +43,6 @@ async function speak(text: string): Promise<Buffer> {
   return Buffer.concat(chunks);
 }
 
-/** 24k -> 8k (telefon) -> 16k (ulaz modela): 'staro' = linearno, 'novo' = FIR. */
 function toModelInput(pcm24: Buffer, mode: 'staro' | 'novo'): Buffer {
   const down = new PcmResampler(24000, 8000).process(pcm24);
   if (mode === 'novo') return new PcmResampler(8000, 16000).process(down);
@@ -70,7 +58,6 @@ function toModelInput(pcm24: Buffer, mode: 'staro' | 'novo'): Buffer {
   return out;
 }
 
-/** PCM16 -> WAV (da model dobije standardan format). */
 function toWav(pcm: Buffer, rate: number): Buffer {
   const h = Buffer.alloc(44);
   h.write('RIFF', 0);

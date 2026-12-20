@@ -1,26 +1,12 @@
-/**
- * FILTER KATALOGA — šta smije ići u bazu (Firebase / AI ponuda).
- *
- * Pravilo vlasnika: SAMO namještaj i kućne potrepštine.
- * NIKAKO: dijelovi za automobile, tehnika, kablovi, hard diskovi, računari,
- * telefoni, kamere, rasvjeta za auto, alati za auto, potrošni materijal za printere.
- *
- * Redoslijed provjere je namjerno ovakav:
- *   1. jaka TEH/AUTO oznaka  -> ODBACI (čak i ako naziv sadrži "komoda")
- *   2. kategorija na listi namještaja -> PRIHVATI
- *   3. naziv sadrži riječ namještaja  -> PRIHVATI
- *   4. sve ostalo -> ODBACI (sigurnije: bolje propustiti nego ubaciti tehniku)
- */
 
-/** Jake oznake tehnike/auto dijelova — provjeravaju se PRVE. */
 const TECH_AUTO = [
-  // auto dijelovi i oprema
+
   'auto', 'automobil', 'vozil', 'blenda', 'zmigavac', 'žmigavac', 'spojler', 'retrovizor',
   'auspuh', 'felne', 'felna', 'guma ', 'pragovi', 'difuzor', 'branik', 'karoseri', 'tojota', 'toyota',
   'kia ', 'bmw', 'audi ', 'golf', 'passat', 'tablice', 'far ', 'farovi', 'obd', 'akumulator',
   'parking senzor', 'off road', 'led bar', 'led reflektor', 'volan', 'sjediste auto',
   'tuning', 'kamion', 'motocikl', 'skuter', 'prikolica', 'gepek', 'celjusti', 'amortizer',
-  // računari i IT
+
   'racunar', 'računar', 'laptop', 'notebook', 'procesor', 'cpu', 'gpu', 'grafick', 'grafičk',
   'maticna', 'matična', 'ram memor', 'ssd', 'hdd', 'hard disk', 'memorij', 'usb', 'kuciste',
   'napajanje', 'napojna', 'monitor', 'tastatur', 'miš', 'mis za', 'podloga za mis', 'web kamera',
@@ -35,11 +21,10 @@ const TECH_AUTO = [
   'ventilator za', 'termalna pasta', 'baterij', 'polarizovan',
   'nosac za tv', 'nosac stalak za tv', 'stalak za tv', 'tv nosac', 'nosac za monitor',
   'nosac za laptop', 'drzac za tablet',
-  // rasvjeta koja nije kućna (auto/vanjska tehnička)
+
   'solarni led', 'reflektor sa senzorom', 'led reflektor',
 ];
 
-/** Kategorije koje su sigurno namještaj / kućne potrepštine. */
 const FURNITURE_CATEGORIES = [
   'komoda', 'komoda za tv', 'tv komoda', 'polica', 'police', 'metalna polica', 'ormar', 'ormaric',
   'ormarić', 'ladicar', 'noćni ormaric', 'noćni ormarić', 'cipler', 'cipelar', 'luster', 'plafonjera',
@@ -69,7 +54,6 @@ const FURNITURE_CATEGORIES = [
   'ostalo', 'kuhinjski pribor',
 ];
 
-/** Riječi koje u nazivu označavaju namještaj / kućnu potrepštinu. */
 const FURNITURE_WORDS = [
   'komoda', 'polica', 'police', 'ormar', 'ormaric', 'ormarić', 'ladicar', 'ladica', 'cipler',
   'stolica', 'stolic', 'stol', 'sto ', 'stola', 'tabure', 'fotelj', 'trosjed', 'dvosjed',
@@ -99,32 +83,27 @@ export interface ClassifyResult {
   reason: string;
 }
 
-/** Odluči da li proizvod pripada "namještaj i kućne potrepštine". */
 export function classifyProduct(p: ClassifiableProduct): ClassifyResult {
   const title = norm(p.title);
   const cat = norm(p.product_type ?? '');
   const haystack = `${cat} ${title}`;
 
-  // 1) tehnika/auto ima prioritet — odbacujemo čak i ako naziv sadrži "komoda"
   for (const bad of TECH_AUTO) {
     const b = norm(bad);
-    // "auto" i sl. tražimo kao cijelu riječ da ne bismo pogodili "automatski"
+
     const re = new RegExp(`(^|[^a-z0-9])${b.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}([^a-z0-9]|$)`);
     if (re.test(haystack)) return { keep: false, reason: `tehnika/auto: "${bad}"` };
   }
 
-  // 2) kategorija je poznati namještaj
   for (const good of FURNITURE_CATEGORIES) {
     const g = norm(good);
     if (cat === g || cat.startsWith(`${g} `) || cat.startsWith(`${g}/`)) return { keep: true, reason: `kategorija: ${good}` };
   }
 
-  // 3) naziv sadrži riječ namještaja
   for (const good of FURNITURE_WORDS) {
     const g = norm(good);
     if (title.includes(g)) return { keep: true, reason: `naziv: ${good}` };
   }
 
-  // 4) sve ostalo — ne ide u bazu
   return { keep: false, reason: 'nije namještaj/kućna potrepština' };
 }

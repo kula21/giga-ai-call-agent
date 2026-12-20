@@ -2,17 +2,6 @@
 
 import { BrandLogo, GigaMark } from './BrandLogo';
 
-/**
- * ZAVJESA — dvije crne ploče koje se otvaraju VERTIKALNO (gornja gore, donja dolje).
- *
- * Kada se igra:
- *   • prvi ulazak u sesiju (sessionStorage), ili
- *   • dio URL-a `?curtain=1`, ili
- *   • window.dispatchEvent(new Event('giga:curtain'))
- *
- * Sadrži giga.ba logo i crvenu liniju koja se "upali" prije otvaranja.
- */
-
 import { useEffect, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 
@@ -24,13 +13,13 @@ export function playCurtain(): void {
 
 export function Curtain() {
   const [open, setOpen] = useState(false);
-  // `closing` = ploče su preko ekrana; `revealing` = počinje otvaranje
+
   const [visible, setVisible] = useState(false);
 
   const start = () => {
     setVisible(true);
     setOpen(false);
-    // kratka pauza da se logo i linija vide, pa otvaranje
+
     window.setTimeout(() => setOpen(true), 520);
     window.setTimeout(() => setVisible(false), 1900);
   };
@@ -48,7 +37,7 @@ export function Curtain() {
     if (new URLSearchParams(window.location.search).has('curtain')) shouldPlay = true;
 
     if (shouldPlay) {
-      // malo odgode da se prvi frame naslika prije zavjese
+
       const t = window.setTimeout(start, 120);
       return () => window.clearTimeout(t);
     }
@@ -64,7 +53,7 @@ export function Curtain() {
     <AnimatePresence>
       {visible && (
         <div className="pointer-events-none fixed inset-0 z-[100]" aria-hidden="true">
-          {/* gornja ploča */}
+
           <motion.div
             className="absolute inset-x-0 top-0 h-1/2 bg-[#08080a]"
             initial={{ y: 0 }}
@@ -74,7 +63,6 @@ export function Curtain() {
             <div className="absolute inset-x-0 bottom-0 h-px bg-brand-600/70 shadow-[0_0_24px_4px_rgba(233,36,46,0.5)]" />
           </motion.div>
 
-          {/* donja ploča */}
           <motion.div
             className="absolute inset-x-0 bottom-0 h-1/2 bg-[#08080a]"
             initial={{ y: 0 }}
@@ -84,7 +72,6 @@ export function Curtain() {
             <div className="absolute inset-x-0 top-0 h-px bg-brand-600/70 shadow-[0_0_24px_4px_rgba(233,36,46,0.5)]" />
           </motion.div>
 
-          {/* logo + linija napretka */}
           <motion.div
             className="absolute inset-0 grid place-items-center"
             initial={{ opacity: 1, scale: 1 }}

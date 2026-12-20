@@ -1,12 +1,4 @@
 #!/usr/bin/env bash
-# =============================================================================
-# VRAĆANJE TAJNI iz šifrovanog paketa (na novom računaru).
-#
-#   bash scripts/secrets-unpack.sh secrets/backup-2026-12-17-0900.tar.gz.enc
-#
-# Vraća: .env  +  data/giga-voice.db  +  data/knowledge.json
-# Postojeći fajlovi se NE prepisuju — pravi se kopija sa sufiksom .pre-vracanja
-# =============================================================================
 set -euo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -31,7 +23,6 @@ fi
 PASS="$(printf '%s' "$PASS" | tr -d '\r\n')"
 if [ -z "${PASS:-}" ]; then echo "GREŠKA: prazna lozinka." >&2; exit 1; fi
 
-# Prvo u privremeni folder, pa tek onda u projekat (da loša lozinka nešto ne pokvari)
 TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT
 

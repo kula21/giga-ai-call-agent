@@ -2,11 +2,6 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 
-/**
- * Test mikrofona u browseru.
- * Provjerava da Windows vidi mikrofon i da nivo signala reaguje.
- * (Za SIP poziv mikrofon koristi softphone — ovo je kontrola ulaza zvuka na računaru.)
- */
 export function MicTest() {
   const [running, setRunning] = useState(false);
   const [level, setLevel] = useState(-100);

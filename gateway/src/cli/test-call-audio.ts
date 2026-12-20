@@ -1,10 +1,3 @@
-/**
- * SNIMI PRAVI RAZGOVOR — podigne poziv na 600, pusti tišinu kao "kupca",
- * pusti AI da odgovori nekoliko sekundi, spusti, pa ispiše gdje je snimka.
- *
- * Služi za mjerenje kvaliteta odlaznog zvuka (progutanih riječi):
- *   bash scripts/test-call-audio.sh          # pa: bash scripts/analyze-recording.sh
- */
 
 import { loadConfig } from '../config/index.ts';
 import { logger } from '../util/logger.ts';

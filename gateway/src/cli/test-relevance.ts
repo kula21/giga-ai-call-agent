@@ -1,18 +1,4 @@
-/**
- * TEST TAČNOSTI ARTIKLA — mora stati u 10 od 10.
- *
- * Provjerava da alat pretraži_proizvode nikada ne ponudi pogrešan artikal:
- *   1. „traka za trčanje pulsar"  -> 0 rezultata (ne smije vratiti ormarić)
- *   2. „pulsar ormaric 102"       -> tačno taj ormaric
- *   3. „traka za trcanje"         -> fitness traka, ne ormarić
- *   4. „bijela komoda"            -> komoda
- *   5. „ves masina"               -> 0 (nema u ponudi)
- *   6. „pulsar"                   -> samo Pulsar proizvodi
- *   7. „stride traka"             -> STRIDE traka
- *   8. „ormaric 153"              -> ormaric 153
- *   9. „kombinacija koje nema"    -> 0
- *  10. „komoda"                   -> komode, ne trake
- */
+
 import { Store } from '../store/db.ts';
 import { executeTool } from '../gemini/tools.ts';
 import { fold } from '../products/relevance.ts';
@@ -24,27 +10,25 @@ const ctx = { store, settings: () => ({}), countToolCall: () => {} } as never;
 
 interface Slucaj {
   upit: string;
-  /** riječ koja MORA biti u nazivu prvog rezultata (ili null = mora biti 0 rezultata) */
+
   mora: string | null;
-  /** riječi koje NE SMIJU biti u nazivu prvog rezultata */
+
   neSmi: string[];
 }
 
 const slucajevi: Slucaj[] = [
-  // Traži traku brenda Pulsar. Pulsar traka ne postoji, ali traka postoji —
-  // pravi odgovor je traka DRUGOG brenda, nikako ormarić.
+
   { upit: 'traka za trčanje pulsar', mora: 'traka', neSmi: ['ormar'] },
   { upit: 'pulsar ormaric 102', mora: 'ormaric', neSmi: [] },
   { upit: 'traka za trcanje', mora: 'traka', neSmi: ['ormar'] },
   { upit: 'bijela komoda', mora: 'komoda', neSmi: [] },
-  // Nema ves masine, ali kupac mora cuti PRIJEDLOG (nikad golo „nemamo").
+
   { upit: 'ves masina', mora: 'masin', neSmi: [] },
   { upit: 'pulsar', mora: 'pulsar', neSmi: [] },
   { upit: 'stride traka', mora: 'stride', neSmi: ['ormar'] },
   { upit: 'ormaric 153', mora: '153', neSmi: [] },
   { upit: 'zmijski akumulator 9000', mora: 'akumulator', neSmi: [] },
-  // Opisno trazenje: tacnog nema, ali AI mora dobiti PRIJEDLOG iste vrste
-  // (bolje predloziti nego reci „nemamo" i ne znati na sta je kupac mislio).
+
   { upit: 'veliki ormar za spavacu sobu', mora: 'ormar', neSmi: [] },
   { upit: 'klub sto dva okrugla', mora: 'sto', neSmi: [] },
   { upit: 'komoda', mora: 'komoda', neSmi: ['traka'] },

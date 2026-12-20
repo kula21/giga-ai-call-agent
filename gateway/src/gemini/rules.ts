@@ -1,13 +1,6 @@
-/**
- * Pravila administratora — pretvaranje u tekst za AI.
- *
- * Administrator u dashboardu piše pravilo (kada se primjenjuje + šta se kaže),
- * a model ga dobije u sistemskom promptu. Pravila su iznad opštih uputstava.
- */
 
 import type { AiRuleRow } from '../store/db.ts';
 
-/** Dio sistemskog prompta sa svim uključenim pravilima. */
 export function buildRulesBlock(rules: AiRuleRow[]): string {
   if (rules.length === 0) return '';
 
@@ -42,7 +35,6 @@ export function buildRulesBlock(rules: AiRuleRow[]): string {
   return lines.join('\n');
 }
 
-/** Kratak podsjetnik koji se šalje modelu tokom poziva kada se okidač pojavi. */
 export function buildRuleReminder(rule: AiRuleRow): string {
   return (
     `[PRAVILO] Kupac je pomenuo temu iz pravila "${rule.title}". ` +

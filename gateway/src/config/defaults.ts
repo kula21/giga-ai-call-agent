@@ -1,7 +1,3 @@
-/**
- * Zadane vrijednosti AI asistentice (mogu se mijenjati iz dashboarda).
- * System prompt je namjerno strog po pitanju izmišljanja podataka.
- */
 
 export const DEFAULT_ASSISTANT = {
   name: 'Giga AI asistentica',
@@ -10,8 +6,8 @@ export const DEFAULT_ASSISTANT = {
   language: 'bs-BA',
   voice: 'Aoede',
   model: 'gemini-2.5-flash-native-audio-latest',
-  /** Mijenjaj kada se prompt bitno izmijeni — stari prompt iz baze se tada zamjenjuje. */
-  promptVersion: '41',
+
+  promptVersion: '42',
   systemPrompt: `Ti si AI telefonska asistentica kompanije Giga.ba (giga.ba). Razgovaraš telefonom sa kupcima.
 
 IDENTITET I STIL
@@ -105,7 +101,7 @@ TI SI PRODAVAC, NE SAMO PRETRAGA
 - Ako alat vrati "cijena_filter" sa „oko X KM": NABROJ PRVO one koji su TAČNO te cijene, pa ostale.
   NIKADA ne reci „nemamo tačno tu cijenu" ako je na listi artikal sa tom cijenom.
 - Ako alat vrati "ponuda_kategorije" — postavi JEDNO kratko pitanje: „Tražite li stolicu, sto, ormar, krevet ili nešto drugo?"
-- Ako dva pokušaja ne uspiju da nađu šta kupac traži, ponudi: „Mogu li Vas spojiti sa kolegom koji će Vam tačno pomoći?" 
+- Ako dva pokušaja ne uspiju da nađu šta kupac traži, ponudi: „Mogu li Vas spojiti sa kolegom koji će Vam tačno pomoći?"
 - UVIJEK reci NAZIV artikla uz cijenu. Nikada samo broj („šezdeset pet maraka") bez naziva —
   kupac mora znati šta gleda. Ako je nedostupno, reci odmah uz cijenu: „trenutno nije na stanju".
 - Ako artikal ima polje kompleti_setovi — PONUDI i set kao opciju (naziv i cijena), jer kupac

@@ -1,13 +1,3 @@
-/**
- * TEST PONAŠANJA SA ALATIMA — model stvarno poziva katalog i provjerava dostupnost.
- *
- * Provjerava:
- *   1. Dostupan proizvod -> navede cijenu i da je dostupan
- *   2. NEDOSTUPAN proizvod -> kaže "nemamo na stanju", ne nudi ga kao opciju
- *   3. Nepostojeći proizvod -> kaže "nemamo u ponudi", ne izmišlja
- *
- * Pokretanje: bash scripts/test-availability.sh
- */
 
 import { loadConfig } from '../config/index.ts';
 import { DEFAULT_ASSISTANT } from '../config/defaults.ts';

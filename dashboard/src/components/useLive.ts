@@ -23,7 +23,6 @@ export interface LiveState {
 
 const LEVEL_MAX = 100;
 
-/** WebSocket veza prema gateway-u + lokalno stanje za live prikaz. */
 export function useLive(): LiveState {
   const [state, setState] = useState<LiveState>({
     connected: false,
@@ -149,7 +148,6 @@ export function useLive(): LiveState {
     };
   }, []);
 
-  // Nivo iz posljednjeg događaja "izblijedi" ako nema novih
   useEffect(() => {
     if (!state.level) return;
     const t = setTimeout(() => setState((s) => ({ ...s, level: null })), 1200);

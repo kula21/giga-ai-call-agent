@@ -1,9 +1,3 @@
-/**
- * AUDICIJA GLASOVA — istu bosansku rečenicu izgovori svaki dostupni glas Gemini Live.
- * Snimke idu u .runtime/voices/*.wav — poslušaj i izaberi u Postavkama (polje Glas).
- *
- * Pokretanje: bash scripts/voice-audition.sh
- */
 
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';

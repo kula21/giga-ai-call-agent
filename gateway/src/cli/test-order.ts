@@ -1,11 +1,3 @@
-/**
- * TEST NARUČIVANJA TELEFONOM — vodi razgovor kao kupac i provjerava:
- *   1. AI traži podatke PO REDU: ime -> prezime -> telefon (nikad dva u istoj rečenici)
- *   2. Zapisuje TAČNO kako je kupac rekao (uključujući č/ć/š/ž/đ)
- *   3. Pravi narudžbu koja se vidi u /api/orders
- *
- * Pokretanje: bash scripts/test-order.sh
- */
 
 import { loadConfig } from '../config/index.ts';
 import { DEFAULT_ASSISTANT } from '../config/defaults.ts';
@@ -37,7 +29,7 @@ function waitTurn(text: string): Promise<string> {
       }
     };
     const timer = setInterval(() => {
-      // prekid čekanja ako stigne odgovor kroz onOutputTranscript
+
     }, 500);
     setTimeout(() => {
       clearInterval(timer);
@@ -99,8 +91,7 @@ async function main(): Promise<void> {
     'Hodžić',
     'Broj je nula šezdeset jedan, sto dvadeset tri, četiri pedeset šest.',
     'Da, tačno je.',
-    // Adresa i poštanski broj — dio gdje je asistentica znala „zaboraviti"
-    // da nastavi sa podacima. Test mora proći do kraja.
+
     'Zmaja od Bosne dvanaest.',
     'Sedamsto deset nula nula.',
     'Da, u redu je.',
@@ -113,7 +104,6 @@ async function main(): Promise<void> {
     console.log(`      AI:    ${answer || '(bez odgovora)'}`);
   }
 
-  // provjeri šta je zapisano
   const orders = store.listOrders(20).filter((o) => o.call_id === CALL_ID);
   console.log('\n════════ ZAPISANO U BAZI ════════');
   if (orders.length === 0) {
@@ -138,7 +128,6 @@ async function main(): Promise<void> {
     for (const [name, ok] of checks) console.log(`${ok ? 'OK  ' : 'FAIL'}  ${name}`);
   }
 
-  // očisti test
   for (const o of orders) store.deleteOrder(o.id);
   store.close();
   session?.close();

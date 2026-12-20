@@ -1,15 +1,5 @@
 'use client';
 
-/**
- * TABOVI — segmentni prekidač, ne "pilula koja lebdi".
- *
- * Pravila (vidi docs/FRONTEND-2026.md):
- *   • sjedi u redu sa naslovom strane (desno), da ne visi sam iznad sadržaja
- *   • bez blur-a, bez sjena — samo tanka linija i jedna aktivna površina
- *   • broj je tih: mono, mala veličina, bez obojenog "badge" balona
- *   • aktivni indikator klizne (jedina animacija, 180 ms)
- */
-
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { motion } from 'motion/react';

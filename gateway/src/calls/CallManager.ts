@@ -1,7 +1,4 @@
-/**
- * Upravljanje pozivima: sluša Stasis događaje i vodi CallSession instance.
- * Jedno mjesto gdje se zna koji pozivi su aktivni i koji RTP portovi su zauzeti.
- */
+
 import { EventEmitter } from 'node:events';
 import type { AriClient, AriEvent, AriChannel } from '../ari/client.ts';
 import type { GatewayConfig } from '../config/index.ts';
@@ -40,10 +37,6 @@ export class CallManager extends EventEmitter {
     this.ari.on('event', (event: AriEvent) => this.onAriEvent(event));
   }
 
-  /**
-   * Počišći kanale koji su ostali od prethodnog rada gateway-a (pad/restart).
-   * Zaostali `externalMedia` kanali drže RTP portove i kvare zvuk novih poziva.
-   */
   async cleanupStaleMedia(): Promise<number> {
     try {
       const channels = await this.ari.listChannels();
@@ -100,7 +93,6 @@ export class CallManager extends EventEmitter {
     const channel = event.channel;
     if (!channel) return;
 
-    // External media kanal takođe ulazi u Stasis — ignorišemo ga.
     if (channel.name?.startsWith('UnicastRTP') || channel.name?.startsWith('RTP/')) {
       log.debug(`Ignorišem media kanal ${channel.name}.`);
       return;
@@ -113,7 +105,7 @@ export class CallManager extends EventEmitter {
         await this.ari.play(channel.id, 'sound:im-sorry');
         await this.ari.hangup(channel.id, 'congestion');
       } catch {
-        /* ignore */
+
       }
       return;
     }
@@ -124,7 +116,7 @@ export class CallManager extends EventEmitter {
       try {
         await this.ari.hangup(channel.id, 'congestion');
       } catch {
-        /* ignore */
+
       }
       return;
     }
@@ -169,7 +161,6 @@ export class CallManager extends EventEmitter {
     await session.stop(reason);
   }
 
-  /** Završi poziv iz dashboarda. */
   async hangup(callId: string): Promise<boolean> {
     for (const session of this.sessions.values()) {
       if (session.id === callId) {
@@ -190,7 +181,6 @@ export class CallManager extends EventEmitter {
     return null;
   }
 
-  /** Testni izlazni poziv prema softphone-u (opciono, iz dashboarda). */
   async originate(endpoint: string, callerId = 'GIGA AI'): Promise<string> {
     const res = await this.ari.request<{ id: string }>('POST', '/channels', {
       endpoint,

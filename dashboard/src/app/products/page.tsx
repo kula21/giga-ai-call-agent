@@ -158,7 +158,6 @@ export default function ProductsPage() {
             <article key={p.id} className="panel flex gap-3 p-3">
               <div className="h-16 w-16 shrink-0 overflow-hidden rounded-lg bg-white/[0.04]">
                 {p.image_url ? (
-                  // eslint-disable-next-line @next/next/no-img-element
                   <img src={p.image_url} alt="" className="h-full w-full object-cover" loading="lazy" />
                 ) : null}
               </div>

@@ -1,7 +1,4 @@
-/**
- * Dijagnostika pretrage — pokazuje svaki korak filtera za dati upit.
- * Pokretanje: node --no-warnings --env-file-if-exists=.env gateway/src/cli/_probe-filter.ts "upit"
- */
+
 import { Store } from '../store/db.ts';
 import { filtriraj, istaPorodica, ocjena, tokeni, porodica } from '../products/relevance.ts';
 import { PROJECT_ROOT } from '../config/index.ts';

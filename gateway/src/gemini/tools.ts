@@ -1,10 +1,4 @@
-/**
- * Alati (function calling) koje AI asistentica smije koristiti.
- *
- * Pravilo: svaki alat vraća SAMO podatke iz lokalnog kataloga (koji je kopija
- * javnog giga.ba) ili iz data/knowledge.json (provjereni javni tekstovi).
- * Nijedan alat ne mijenja stanje i ne pristupa internim sistemima.
- */
+
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { loadConfig, PROJECT_ROOT } from '../config/index.ts';
@@ -26,15 +20,8 @@ import {
   varijante,
 } from '../products/relevance.ts';
 
-/**
- * PAMĆENJE TOKA RAZGOVORA po pozivu.
- *
- * Kupac tokom razgovora kaže „a u crnoj?", „koliko komada?", „a jeftinije?" —
- * takav upit nema naziv artikla, pa ga bez ovoga alat ne može razumjeti.
- */
 const ZADNJI_KONTEKST = new Map<string, { upit: string; naslovi: string[] }>();
 
-/** Vrste proizvoda koje razumijevanje smije da vrati (ljudski nazivi). */
 const VRSTE_PROIZVODA = [
   'stolica',
   'stol',
@@ -60,7 +47,6 @@ const VRSTE_PROIZVODA = [
   'tv komoda',
 ];
 
-/** Konfiguracija se čita jednom (env se ne mijenja u toku rada). */
 let kesKonfiguracija: ReturnType<typeof loadConfig> | null = null;
 function konfiguracija(): ReturnType<typeof loadConfig> | null {
   if (kesKonfiguracija) return kesKonfiguracija;
@@ -72,14 +58,11 @@ function konfiguracija(): ReturnType<typeof loadConfig> | null {
   }
 }
 
-/** Korijeni naziva boja — za prepoznavanje „u crnoj", „bijelu"... */
 const KORIJENI_BOJA = ['crn', 'bijel', 'bel', 'siv', 'smed', 'plav', 'zelen', 'crven', 'zut', 'roza', 'bez', 'krem', 'zlat', 'srebr'];
 
-/** Riječi koje NISU naziv artikla — boja, količina, cijena, pokazne zamjenice. */
 const SVE_OSOBINE =
   /^(u|a|i|li|je|jos|još|ima|imate|koliko|kom|komad|komada|crn|crna|crne|crnoj|bijel|bijela|bijele|bijeloj|siv|siva|sive|sivoj|smed|smedj|smeđ|smeđa|smeđe|plav|plava|plave|zelen|zelena|zelene|crven|crvena|crvene|zut|žut|žuta|roza|bez|bež|krem|zlatn|zlatna|srebrn|srebrna|jeftin|jeftinije|jeftinija|skuplj|skuplje|skuplja|cijena|cijenu|cijene|popust|dostupno|dostupna|dostupne|drugi|druga|drugo|drugom|isti|ista|isto|taj|ta|to|onaj|ona|ono|veci|veći|veca|veća|manji|manja|manje|velicina|veličina|opcija|model|tajmodel)$/;
 
-/** Riječi upita bez kratkih riječi i bez brojeva. */
 function rijeciUpitaBezBrojeva(q: string): string[] {
   return q
     .toLowerCase()
@@ -98,7 +81,6 @@ interface VariantInfo {
   opcije: string[];
 }
 
-/** Sigurno parsiranje JSON kolone sa varijantama. */
 function parseVariants(raw: string | null | undefined): VariantInfo[] {
   if (!raw) return [];
   try {
@@ -109,7 +91,6 @@ function parseVariants(raw: string | null | undefined): VariantInfo[] {
   }
 }
 
-/** Izvuče materijal i boju iz opisa, da AI ima "specifikacije" i kad ih nema u varijantama. */
 const MATERIJALI = [
   'iverica',
   'iveral',
@@ -151,7 +132,6 @@ function nadjiMaterijal(...tekstovi: (string | null | undefined)[]): string[] {
   return [...new Set(MATERIJALI.filter((m) => low.includes(m)))];
 }
 
-/** Boje iz naziva i opisa: "TAPLEY SOFA SIVA" -> ["siva"]; "KOMODA BIJELA" -> ["bijela"] */
 const BOJE: { kanon: string; re: RegExp }[] = [
   { kanon: 'bijela', re: /\bbijel\w*/i },
   { kanon: 'crna', re: /\bcrn\w*/i },
@@ -182,11 +162,6 @@ function nadjiBoje(...tekstovi: (string | null | undefined)[]): string[] {
   return [...new Set(BOJE.filter((b) => b.re.test(text)).map((b) => b.kanon))];
 }
 
-/**
- * SVE BOJE ISTOG MODELA — giga.ba drži svaku boju kao ZASEBAN proizvod
- * (npr. „SPECTRA NOĆNI ORMARIĆ ... BIJELI" i „... BEŽ"), pa jedan proizvod
- * ima samo jednu boju. Kupac pita „koje boje imate" — tada moramo naći braću.
- */
 function nadjiBojeSrodnih(
   store: { searchProducts: (p: { query: string; limit?: number }) => Array<{ title: string; available: number }> },
   naslov: string,
@@ -202,8 +177,7 @@ function nadjiBojeSrodnih(
   const tipOsnove = porodica(naslov)?.naziv ?? null;
   const out: Array<{ boja: string; dostupno: boolean }> = [];
   for (const r of store.searchProducts({ query: osnova, limit: 40 })) {
-    // SETOVI i druga vrsta ne smiju davati boje: „SET ... + COMFORT stolica CRNA-PLAVA"
-    // je dao plavu boju stolu koji nikad nije bio plav (19.12.2026).
+
     if (/^set\b/i.test(r.title)) continue;
     if (tipOsnove && porodica(r.title)?.naziv !== tipOsnove) continue;
     const boje = nadjiBoje(r.title);
@@ -216,12 +190,6 @@ function nadjiBojeSrodnih(
 
 const log = logger('tools');
 
-/**
- * ARTIKLI KOJE JE KUPAC VIDIO U OVOM POZIVU (po callId).
- *
- * Zašto: kad kupac traži ukupno za DVA artikla, jedna pretraga vidi samo jedan od
- * njih, pa bi iznos bio djelimičan. Ovako obračun uzima sve što je već viđeno.
- */
 const VIDJENI = new Map<string, Map<string, { title: string; price: number | null; handle: string }>>();
 
 function zapamtiArtikle(
@@ -238,13 +206,6 @@ function zapamtiArtikle(
   for (const r of rows.slice(0, 20)) if (!m.has(r.handle)) m.set(r.handle, r);
 }
 
-/**
- * ISPRAVI POGREŠNO PREPOZNAT BREND.
- *
- * Zašto: govor pretvori „NAELIS" u „nalis", „nealis", „naelis". Ako brend
- * ne prepoznamo, kupac dobije potpuno drugi artikal. Ovdje se riječ iz upita
- * poredi sa stvarnim brendovima iz kataloga i zamijeni najbližim.
- */
 function rastojanje(a: string, b: string): number {
   const m = a.length;
   const n = b.length;
@@ -261,40 +222,34 @@ function rastojanje(a: string, b: string): number {
   return d[n]!;
 }
 
-/**
- * CIJENA IZ KUPČEVE REČENICE — „iznosi 60 maraka", „do sto maraka", „po pedeset".
- *
- * Vraća null ako kupac nije rekao cijenu. Brojevi izgovoreni riječima se
- * pretvaraju preko izvuciBrojeve („šezdeset" -> 60).
- */
 function cijenaIzRecenice(
   tekst: string,
 ): { vrsta: 'do' | 'tacno' | 'raspon'; vrijednost: number; do?: number } | null {
   const t = fold(String(tekst ?? ''));
   if (!t || t.length < 3) return null;
   const izgovoreno = /\b(mara|marak|maraka|marke|km)\b/.test(t);
-  // 0) RASPON samo kad kupac IZRIČITO kaže „od 50 do 100"
+
   const raspon = t.match(/od\s*(\d{2,5})\s*do\s*(\d{2,5})/);
   if (raspon) {
     const a = Number(raspon[1]);
     const b = Number(raspon[2]);
     return { vrsta: 'raspon', vrijednost: Math.min(a, b), do: Math.max(a, b) };
   }
-  // 1) TAČNO: „tačno 50 maraka", „baš 50", „točno pedeset"
+
   const basMatch = t.match(/(?:tacno|točno|tocno|bas|baš|upravo)\s*(\d{2,5})/);
   if (basMatch) return { vrsta: 'tacno', vrijednost: Number(basMatch[1]) };
-  // 2) BUDŽET samo sa IZRIČITOM riječi: „ispod 100", „najviše 150".
+
   const doMatch = t.match(/(?:ispod|manje od|najvise|najviše|budzet od|budžet od)\s*(\d{2,5})/);
   if (doMatch) return { vrsta: 'do', vrijednost: Number(doMatch[1]) };
-  // „od 75", „do 75" — kupci tako kažu TAČNU cijenu (20.12.2026).
+
   const odDo = t.match(/(?:od|do)\s*(\d{2,5})/);
   if (odDo) return { vrsta: 'tacno', vrijednost: Number(odDo[1]) };
-  // 2) „60 maraka", „po 60 km", „iznosi 60 maraka", „za 60"
+
   const tacno = t.match(/(?:po|za|iznosi|kosta|kosta|kostaju|cijena je|cijena)\s*(\d{2,5})/);
   if (tacno) return { vrsta: 'tacno', vrijednost: Number(tacno[1]) };
   const uzValutu = t.match(/(\d{2,5})\s*(?:km|maraka|marke|marak|maraka)/);
   if (uzValutu) return { vrsta: 'tacno', vrijednost: Number(uzValutu[1]) };
-  // 2b) SAM BROJ bez valute: „noćni ormarić 40" — ako nije dimenzija ni količina.
+
   const sam = t.match(/(?:^|\s)(\d{2,4})(?:\s|$)/);
   if (sam) {
     const n = Number(sam[1]);
@@ -302,7 +257,7 @@ function cijenaIzRecenice(
     const dimenzija = /(cm|x|puta|metar|metra|m\b|mm|ladic|komad|kom\b|inc)/.test(okolina);
     if (!dimenzija && n >= 20 && n <= 3000) return { vrsta: 'tacno', vrijednost: n };
   }
-  // 3) broj izgovoren riječima uz riječ o novcu
+
   if (izgovoreno) {
     const brojevi = izvuciBrojevi(t).filter((n) => n >= 20 && n <= 5000);
     if (brojevi.length === 1) return { vrsta: 'do', vrijednost: brojevi[0]! };
@@ -331,25 +286,22 @@ function ispraviBrendove(
   const izlaz = rijeci.map((r) => {
     const veliko = r.toUpperCase();
     if (r.length < 4 || lista.includes(veliko) || /^\d+$/.test(r)) return r;
-    // NIKAD ne „ispravljaj" opšte riječi (jelka, ormar, komoda...) u brend —
-    // „jelka" je blizu „JALSA" i tako je pretraga vraćala stolice umjesto jelki.
+
     if (porodica(r) !== null) return r;
-    // Isto važi za BOJE i osobine: „crnoj" je blizu brendu „CRONOS" i pretraga
-    // bi vratila nadstrešnicu umjesto crne stolice (20.12.2026).
+
     if (SVE_OSOBINE.test(r.toLowerCase())) return r;
-    // Ostale riječi upita — po njima biramo između dva jednako bliska brenda.
+
     const ostaleRijeci = rijeci.filter((x) => x !== r);
     let najbolji: { brend: string; d: number; m: number } | null = null;
     for (const b of lista) {
       if (Math.abs(b.length - veliko.length) > 2) continue;
       const d = rastojanje(veliko, b);
-      // Duži brendovi: 2 slova razlike. Kratki (4–5): 2 samo ako se razlikuju
-      // prvo ili zadnje slovo — klasična greška govora („codul" -> KODU, „uniq" -> UNIQ).
+
       const duzina = najboljiKandidatDuzina(b);
       const rub = veliko[0] !== b[0] || veliko[veliko.length - 1] !== b[b.length - 1];
       const dozvoljeno = duzina >= 6 ? 2 : rub ? 2 : 1;
       if (d > dozvoljeno) continue;
-      // Kandidat koji ima proizvode sa ostalim riječima upita je bolji izbor.
+
       const m = store.brandMatches ? store.brandMatches(b, ostaleRijeci) : 0;
       if (!najbolji || d < najbolji.d || (d === najbolji.d && m > najbolji.m)) {
         najbolji = { brend: b, d, m };
@@ -364,20 +316,13 @@ function ispraviBrendove(
   return { upit: izlaz.join(' '), ispravke };
 }
 
-/**
- * SLIČNI NAZIVI U REZULTATIMA — brana od miješanja (CHADO / CHAHO).
- *
- * Ako su u rezultatima dva različita proizvoda čiji se nazivi razlikuju za jedno
- * slovo, model ne smije sam odabrati — mora pitati kupca koji od njih traži.
- */
 function nadjiSlicneNazive(rows: Array<{ title: string }>): Array<{ a: string; b: string }> {
-  // Gledamo samo BRENDOVE (prva riječ naziva). Ranije se poredila svaka riječ,
-  // pa su „LADICA" i „LADICE" (ista stvar, drugi padež) tražili potvrdu kupca.
+
   const brend = (naslov: string): string => {
     for (const w of naslov.match(/[A-Za-zČĆŽŠĐčćžšđ]{3,}/g) ?? []) {
       const f = fold(w).toUpperCase();
-      if (f === 'SET') continue; // „SET CHAHO ..." -> brend je CHAHO
-      if (porodica(w) !== null) continue; // preskoči „STOLICA", „STO"...
+      if (f === 'SET') continue;
+      if (porodica(w) !== null) continue;
       if (KORIJENI_BOJA.some((b) => fold(w).startsWith(b))) continue;
       return f;
     }
@@ -399,12 +344,6 @@ function nadjiSlicneNazive(rows: Array<{ title: string }>): Array<{ a: string; b
   return parovi.slice(0, 2);
 }
 
-/**
- * BRENOVI KOJI SE RAZLIKUJU JEDNO SLOVO — iz samog upita.
- *
- * Zašto: kupac kaže „chado" a u katalogu postoje CHADO i CHAHO. Ako oba
- * odgovaraju onome što je rekao (razlika jedno slovo), agent MORA pitati.
- */
 function bliznaciBrendova(
   store: { brands: () => string[] },
   rijeci: string[],
@@ -432,10 +371,6 @@ function bliznaciBrendova(
   return parovi.slice(0, 2);
 }
 
-/**
- * SETOVI UZ ARTIKAL — ako proizvod postoji i u setu, kupcu to treba ponuditi.
- * npr. „FURY GAMING STOLICA" ima „SET FURY STOLICA + CHADO GAMING STOL".
- */
 function nadjiSetove(
   store: {
     searchProducts: (p: { query: string; limit?: number }) => Array<{
@@ -465,7 +400,6 @@ function nadjiSetove(
   return out;
 }
 
-/** Cifre kako se izgovaraju (za broj telefona). */
 const DESETICE_RIJECI: Record<string, number> = {
   dvadeset: 20, trideset: 30, cetrdeset: 40, cetrdesetpet: 45, pedeset: 50,
   sezdeset: 60, sedamdeset: 70, osamdeset: 80, devedeset: 90,
@@ -481,20 +415,12 @@ const CIFRE_RIJECI: Record<string, string> = {
   osam: '8', devet: '9', deset: '10',
 };
 
-/**
- * Izvuci broj telefona iz kupčeve rečenice.
- * „nula šest jedan, sto dvadeset tri, četiri pet šest" -> "061123456"
- */
 function telefonIzRecenice(tekst: string): string {
   const t = tekst.toLowerCase();
 
-  // 1) Broj napisan ciframa: „061 123 456" ili „061123456"
   const cifreTekst = (t.match(/\d/g) ?? []).join('');
   if (cifreTekst.length >= 6) return cifreTekst.slice(0, 12);
 
-  // 2) Broj izgovoren riječima — čita se CIFRA PO CIFRA, kako se diktira telefon:
-  //    „nula šest jedan, sto dvadeset tri, četiri pedeset šest" -> 061 123 456
-  //    (sto = 1, dvadeset = 2, tri = 3 — pozicije stotice/desetice/jedinice)
   const rijeci = t.replace(/[^a-zčćžšđ\s]/g, ' ').split(/\s+/).filter(Boolean);
   const cifre: string[] = [];
   for (const r of rijeci) {
@@ -502,12 +428,12 @@ function telefonIzRecenice(tekst: string): string {
       cifre.push(...CIFRE_RIJECI[r].split(''));
       continue;
     }
-    const des = DESETICE_RIJECI[r]; // dvadeset -> 20 (uzimamo prvu cifru: 2)
+    const des = DESETICE_RIJECI[r];
     if (des !== undefined) {
       cifre.push(String(des)[0]);
       continue;
     }
-    const stot = STOTINE_RIJECI[r]; // sto -> 100 (prva cifra: 1)
+    const stot = STOTINE_RIJECI[r];
     if (stot !== undefined) {
       cifre.push(String(stot)[0]);
     }
@@ -515,12 +441,6 @@ function telefonIzRecenice(tekst: string): string {
   return cifre.join('').slice(0, 12);
 }
 
-/**
- * NAĐI PROIZVOD PO NAZIVU — tolerantno.
- *
- * Zašto: tačno ime iz razgovora često ne prolazi FTS („GORM ORMAR 140X220CM"
- * nije isto što i tokeni u indeksu), pa je cijena ostajala prazna i ukupno 0 KM.
- */
 function nadjiPoNazivu(
   store: {
     getProduct: (q: { title: string }) => { title: string; price: number | null; handle: string; available: number } | null;
@@ -546,13 +466,12 @@ function nadjiPoNazivu(
       const r = p();
       if (r) return r;
     } catch {
-      /* probaj sljedeći način */
+
     }
   }
   return null;
 }
 
-/** Brojevi kako se izgovaraju u razgovoru. */
 const KOLICINE: Record<string, number> = {
   jedan: 1, jednu: 1, jedna: 1, jedno: 1, 1: 1,
   dva: 2, dvije: 2, dve: 2, dvaju: 2, 2: 2,
@@ -566,20 +485,13 @@ const KOLICINE: Record<string, number> = {
   deset: 10, 10: 10,
 };
 
-/**
- * OBRAČUN IZ KUPČEVE REČENICE — server pronalazi „dvije SPECTRA" i slično.
- *
- * Zašto: model je znao preskočiti alat za obračun kad kupac u istoj rečenici
- * traži i artikle i ukupno. Tada je ili ćutao ili pogrešno sabirao. Ovako tačan
- * iznos postoji i prije nego što model odluči šta će pozvati.
- */
 function obracunajIzRecenice(
   recenica: string,
   rows: Array<{ title: string; price: number | null; handle: string }>,
   callId?: string,
 ): { ukupno_km: number; popust_ukupno_km: number; stavke: string[] } | null {
   if (!recenica.trim()) return null;
-  // Kandidati: rezultati ove pretrage + sve što je kupac već vidio u pozivu.
+
   const svi = new Map<string, { title: string; price: number | null; handle: string }>();
   for (const r of rows) svi.set(r.handle, r);
   for (const r of VIDJENI.get(callId ?? '')?.values() ?? []) svi.set(r.handle, r);
@@ -592,19 +504,17 @@ function obracunajIzRecenice(
     .filter(Boolean);
 
   const stavke: Stavka[] = [];
-  // Koliko je količina kupac pomenuo i koliko smo uspjeli da povežemo sa artiklom.
-  // Ako ne povežemo SVE, ne vraćamo ukupno — djelimičan iznos je gori od nikakvog.
+
   let pomenutih = 0;
   let povezanih = 0;
   for (let i = 0; i < rijeci.length; i++) {
     const kol = KOLICINE[rijeci[i]!];
     if (kol === undefined) continue;
-    // Uzmi samo prve 2 riječi poslije broja: tako „dvije SPECTRA" pogađa ormarić,
-    // a „tri ladice" (detalj, ne količina) ne uhvati pogrešan artikal.
+
     const opis = rijeci.slice(i + 1, i + 3).join(' ');
     if (!opis) continue;
     let najbolji: { r: (typeof rows)[number]; score: number } | null = null;
-    // Prvo 2 riječi (tačnije), pa 3 ako ništa ne prođe („nocne" vs „nocni").
+
     for (const sirina of [3, 4]) {
       const opis2 = rijeci.slice(i + 1, i + sirina).join(' ');
       for (const r of kandidati) {
@@ -615,7 +525,7 @@ function obracunajIzRecenice(
       }
       if (najbolji) break;
     }
-    // Broj bez artikla iza sebe je detalj („tri ladice"), ne količina — preskačemo ga.
+
     if (!najbolji || (najbolji.r.price ?? null) === null) continue;
     if (stavke.some((s) => s.kljuc === najbolji!.r.handle)) continue;
     pomenutih++;
@@ -627,7 +537,7 @@ function obracunajIzRecenice(
       kljuc: najbolji.r.handle,
     });
   }
-  // Ukupno samo ako su SVE pomenute količine povezane sa artiklima (nema djelimičnog iznosa).
+
   if (stavke.length === 0 || povezanih !== pomenutih) return null;
   const o = obracunaj(stavke);
   return {
@@ -637,13 +547,6 @@ function obracunajIzRecenice(
   };
 }
 
-/**
- * IZVUCI SPECIFIKACIJE iz opisa proizvoda.
- *
- * Zašto: kupac pita „koje su dimenzije, dubina, širina, visina" i „koji materijal",
- * a odgovor je često samo u tekstu opisa („Dimenzije: 32x48 cm, Materijal: MDF").
- * Ovako model dobije strukturirane podatke umjesto da ih traži u rečenici.
- */
 function izvuciSpecifikacije(opis: string, naslov: string): Record<string, string> {
   const tekst = `${naslov}\n${opis}`;
   const out: Record<string, string> = {};
@@ -667,9 +570,9 @@ function izvuciSpecifikacije(opis: string, naslov: string): Record<string, strin
 export interface ToolContext {
   store: Store;
   callId: string;
-  /** Zadnja rečenica kupca — da alat prepozna šta kupac traži (npr. „koliko ukupno"). */
+
   lastUserText?: string;
-  /** javlja dashboardu da je korisnik tražio razgovor sa zaposlenikom */
+
   onTransferRequested: (reason: string) => void;
   countToolCall: () => void;
 }
@@ -846,10 +749,7 @@ export async function executeTool(
 
   switch (name) {
     case 'zapisi_narudzbu': {
-      // --- SPAJANJE SA RADNOM VERZIJOM ---------------------------------
-      // Model u svakom koraku pošalje samo podatak koji je upravo dobio, pa se
-      // raniji gube. Zato svaki poziv dopunjuje radnu verziju vezanu za ovaj
-      // poziv: ništa se ne prepisuje praznim vrijednostima.
+
       const radna = ctx.callId ? ctx.store.getOrderDraft(ctx.callId) : {};
       const spoji = (novo: unknown, staro: unknown): unknown => {
         if (novo === undefined || novo === null) return staro;
@@ -868,9 +768,6 @@ export async function executeTool(
       let telefon = telefonRaw.replace(/[^\d+]/g, '');
       let cifre = telefon.replace(/\D/g, '');
 
-      // TELEFON IZ KUPČEVE REČENICE: ako model nije prenio broj (ili je prenio
-      // samo dio), uzimamo ga iz onoga što je kupac stvarno izgovorio.
-      // (19.12.2026 — kupac dao broj, model ga izgubio i pitao ponovo.)
       if (cifre.length < 6) {
         const izRecenice = telefonIzRecenice(String(ctx.lastUserText ?? ''));
         if (izRecenice.length >= 6) {
@@ -881,8 +778,6 @@ export async function executeTool(
         }
       }
 
-      // KORPA SE PUNI, NE PREPISUJE: ako je kupac prije tražio jedan artikal, a
-      // sada drugi, oba moraju ostati u narudžbi (19.12.2026 — prvi artikal se gubio).
       const stariArtikli = Array.isArray(radna.proizvodi)
         ? (radna.proizvodi as Array<Record<string, unknown>>)
         : [];
@@ -913,14 +808,11 @@ export async function executeTool(
         })
         .filter((x): x is { naziv: string; kolicina: number; cijena: number | null } => x !== null);
 
-      // ADRESA + (POŠTANSKI BROJ ili GRAD) — pravilo za dostavu.
       const adresa = String(podaci.adresa ?? '').trim();
       const postanskiRaw = String(podaci.postanski_broj ?? '').trim();
       const postanski = postanskiRaw.replace(/[^\d]/g, '');
       const grad = String(podaci.grad ?? '').trim();
 
-      // Sačuvaj radnu verziju (spojene podatke) prije provjere — da sljedeći
-      // poziv alata nastavi odavde, a ne ispočetka.
       if (ctx.callId) {
         ctx.store.saveOrderDraft(ctx.callId, {
           ime,
@@ -942,8 +834,7 @@ export async function executeTool(
       if (proizvodi.length === 0) manjkavosti.push('bar jedan proizvod');
 
       if (manjkavosti.length > 0) {
-        // Tačno pitanje za prvi podatak koji fali — da model ne mora sam da
-        // zaključuje šta je sljedeće (tu je znao „zaboraviti" da nastavi).
+
         const prvo = String(manjkavosti[0] ?? '');
         const pitanje =
           /ime/i.test(prvo) && !/prezime/i.test(prvo)
@@ -963,7 +854,7 @@ export async function executeTool(
           ok: false,
           nedostaje: manjkavosti,
           sljedece_pitanje: pitanje,
-          // ŠTA JE VEĆ PRIKUPLJENO — da model nikad ne pita ponovo isto.
+
           prikupljeno: {
             ime: ime || null,
             prezime: prezime || null,
@@ -973,7 +864,7 @@ export async function executeTool(
             grad: grad || null,
           },
           pravilo: 'Podatke iz polja prikupljeno NIKADA ne traži ponovo. Pitaj samo ono što je u sljedece_pitanje.',
-          // Korpa: sve što je kupac do sada tražio (da ništa ne „zaboravi").
+
           korpa: proizvodi.map((p) => ({ naziv: p.naziv, kolicina: p.kolicina })),
           poruka:
             'Narudžba JOS NIJE zapisana (to je normalno — podaci se skupljaju). Nedostaje: ' +
@@ -983,9 +874,9 @@ export async function executeTool(
             '" i ništa više. Kad ti odgovori, odmah ponovo pozovi ovaj alat sa svim podacima koje imaš.',
         };
       } else {
-        // Dopuni cijenu i stanje iz kataloga (model ne mora sve da prenese tačno).
+
         const nedostupno: string[] = [];
-        /** Ključ artikla za popust: isti proizvod (ista boja i dimenzije dolaze iz istog artikla). */
+
         const kljuc = (naziv: string): string => {
           const found = nadjiPoNazivu(ctx.store, naziv);
           return (found?.handle ?? naziv).toLowerCase().trim();
@@ -997,8 +888,6 @@ export async function executeTool(
           if (found && found.available !== 1) nedostupno.push(found.title);
         }
 
-        // ── KOLIČINSKI POPUST ────────────────────────────────────────────
-        // Računa se u products/pricing.ts (2–4: 5%, 5–9: 7%, 10+: 10%). Ništa drugo.
         const obracun = obracunaj(
           proizvodi.map((p) => ({ naziv: p.naziv, kolicina: p.kolicina, cijena: p.cijena, kljuc: kljuc(p.naziv) })),
         );
@@ -1024,7 +913,7 @@ export async function executeTool(
           proizvodi,
           napomena: args.napomena ? String(args.napomena) : null,
         });
-        // Narudžba je zapisana — radna verzija više ne treba.
+
         if (ctx.callId) ctx.store.clearOrderDraft(ctx.callId);
         result = {
           ok: true,
@@ -1062,8 +951,7 @@ export async function executeTool(
     }
 
     case 'izracunaj_ukupno': {
-      // Model ponekad pošalje drugačiji oblik (stavke, JSON tekst, jedno ime).
-      // Umjesto da obračun padne, prihvatamo sve razumne oblike.
+
       let rawItems: unknown[] = [];
       if (Array.isArray(args.proizvodi)) rawItems = args.proizvodi;
       else if (Array.isArray(args.stavke)) rawItems = args.stavke;
@@ -1072,7 +960,7 @@ export async function executeTool(
           const parsed = JSON.parse(args.proizvodi);
           if (Array.isArray(parsed)) rawItems = parsed;
         } catch {
-          /* nije JSON — tretiraj kao jedno ime */
+
         }
       }
       if (rawItems.length === 0 && (args.naziv || args.artikal || args.ime)) {
@@ -1126,7 +1014,7 @@ export async function executeTool(
           popust_ukupno_izgovor: o.ima_popusta ? cijenaRijecima(o.popust_ukupno_km) : null,
           ukupno_km: o.ukupno_km,
           ukupno_izgovor: cijenaRijecima(o.ukupno_km),
-          // Privremeno pravilo vlasnika: dostava min 10 KM i po težini; tačan iznos — operater.
+
           dostava: {
             minimum_km: 10,
             obracun: 'po težini pošiljke',
@@ -1144,19 +1032,14 @@ export async function executeTool(
     }
 
     case 'pretrazi_proizvode': {
-      // Ispravi pogrešno prepoznat brend prije pretrage („nalis" -> „NAELIS").
+
       const sirovUpit = String(args.upit ?? '').trim();
       let { upit: query, ispravke: brendIspravke } = ispraviBrendove(ctx.store, sirovUpit);
 
-      // --- PAMĆENJE TOKA RAZGOVORA -------------------------------------
-      // Kupac nastavlja o ISTOM artiklu („a u crnoj?", „koliko komada ima?",
-      // „a jeftinije?"). Tada upit nema nijednu vrstu artikla — ranije bi alat
-      // tražio bukvalno „u crnoj" i vratio ništa. Sada se vraćamo na prethodni upit.
       const rijeciUpita = rijeciUpitaBezBrojeva(query);
       const imaVrstu = rijeciUpita.some((t) => porodica(t) !== null);
       const zadnji = ZADNJI_KONTEKST.get(ctx.callId);
-      // Nastavak je SAMO ako su sve riječi osobine (boja, količina, cijena, „taj").
-      // Inače bi brend („pulsar") bio shvaćen kao nastavak prethodne pretrage.
+
       const nastavakRazgovora =
         Boolean(zadnji) &&
         query.length > 0 &&
@@ -1173,20 +1056,14 @@ export async function executeTool(
       }
       const limit = Number(args.limit ?? 5);
 
-      // --- CIJENA IZ KUPČEVE REČENICE -----------------------------------
-      // „Trpezarijske stolice iznose 60 maraka" — model često ne pošalje
-      // max_cijena, pa se budžet izgubi i agent kaže „nemamo po toj cijeni"
-      // iako artikal od 60 KM postoji. Zato server sam izvuče cijenu.
       const tekstKupca = String(ctx.lastUserText ?? '');
   const cijenaRecenice = cijenaIzRecenice(tekstKupca);
-  // Ako je kupac rekao samo „50 maraka" (bez „do/ispod"), to je TAČNA cijena —
-  // čak i ako je model poslao max_cijena (tada bi filter bio preširok).
+
   const budzetRijec = /\b(do|ispod|manje od|najvise|najviše|budzet|budžet|do\s*\d)/i.test(
     fold(tekstKupca),
   );
       const cijenaArg = args.max_cijena !== undefined ? Number(args.max_cijena) : undefined;
-      // Kupac NIJE rekao „do/ispod" — onda je to TAČNA cijena, bez obzira što je
-      // model poslao max_cijena (tada je lista bila „do 75" i tačan model se izgubi).
+
       const cijenaFilter = cijenaRecenice
         ? budzetRijec
           ? cijenaRecenice
@@ -1213,22 +1090,20 @@ export async function executeTool(
               : undefined
           : undefined,
         availableOnly: Boolean(args.samo_dostupno),
-        // Kad filtriramo po cijeni, uzimamo ŠIRI uzorak: inače limit presiječe
-        // tačan model prije nego se cijena uopšte provjeri (20.12.2026 — KODU 75).
+
         limit: cijenaFilter ? Math.max(40, Number.isFinite(limit) ? limit : 8) : Number.isFinite(limit) ? limit : 5,
       };
-      // Mjere iz upita — ALI samo kad upit stvarno govori o mjerama.
-      // Inače riječ „sto" (stol) bude pročitana kao broj 100 i pokvari pretragu.
+
       const upitKazeMjere =
         /dimenzij|visin|širin|sirin|dubin|cm\b|puta|\d+\s*[x*×]\s*\d+/i.test(query);
       const mjere = upitKazeMjere ? izvuciBrojeve(query).filter((n) => n >= 20) : [];
-      // Prevedi engleske riječi u naše prije pretrage („gaming chair" -> „gaming stolica").
+
       const queryPrevod = query
         .split(/\s+/)
         .map((t) => normalizuj(t.toLowerCase()))
         .join(' ');
       const prevodPromijenjen = queryPrevod !== query.toLowerCase();
-      // Porodicu artikla traži na PREVEDENOM upitu („coffee table" -> „klub sto").
+
       const queryPor = prevodPromijenjen ? queryPrevod : query;
 
       let rows = ctx.store.searchProducts(params);
@@ -1245,14 +1120,6 @@ export async function executeTool(
       let opusteno = false;
       let predlogSlicnog = false;
 
-      /**
-       * OPUŠTENA PRETRAGA — traži po svakoj riječi upita ponaosob.
-       *
-       * Zašto: FTS zahtijeva SVE riječi („klub sto dva okrugla" = 0), a kupac
-       * opisno govori („neki sto, dva okrugla, za dnevni boravak"). Zato se ovdje
-       * skupljaju kandidati po pojedinim riječima, a rangira ih provjera relevantnosti.
-       */
-      /** Riječi upita bez kratkih riječi — za prijavu nepotvrđenih detalja. */
       const tokeniUpita = (q: string): string[] =>
         q
           .toLowerCase()
@@ -1260,7 +1127,6 @@ export async function executeTool(
           .split(/\s+/)
           .filter((t) => t.length >= 3);
 
-      /** Prepoznaj namjeru „koliko ukupno" iz kupčeve rečenice. */
       const zelisUkupno = (): boolean =>
         /\b(ukupno|sve skupa|sve ukupno|ukupna cijena|ukupnu cijenu|sa popustom|s popustom|koliko (me |mi )?(sve )?(ko|koš|kos)ta sve|koliko sve)\b/i.test(
           String(ctx.lastUserText ?? ''),
@@ -1273,13 +1139,12 @@ export async function executeTool(
           .split(/\s+/)
           .filter((t) => t.length >= 3)
           .slice(0, 6);
-        // Traži i po izvornoj i po normalizovanoj riječi: „fioke" -> „ladica",
-        // „tri" -> „3". Bez toga se promaši tačan artikal (AURA LADIČAR 3 LADICE).
+
         const rijeci = [
           ...new Set([
             ...sirove,
             ...sirove.map(normalizuj),
-            // jednina/množina: „trpezarijske stolice" -> „trpezarijska stolica"
+
             ...sirove.flatMap((t) => varijante(t)),
             ...sirove.flatMap((t) => varijante(normalizuj(t))),
           ]),
@@ -1293,9 +1158,6 @@ export async function executeTool(
         return [...mapa.values()];
       };
 
-      // --- TVRDA PROVJERA RELEVANTNOSTI --------------------------------
-      // Red koji ne odgovara upitu odbacuje se PRIJE nego ga model vidi, pa model
-      // ne može progovoriti o pogrešnom artiklu („traka za trčanje Pulsar ormarić").
       let odbaceno = 0;
       let sigurnost: 'visoka' | 'srednja' | 'niska' = 'visoka';
       let nedostaje: string[] = [];
@@ -1317,8 +1179,6 @@ export async function executeTool(
 
       primijeniFilter();
 
-      // Pretraga nije dala ništa upotrebljivo (FTS je vratio šum ili ništa) —
-      // probaj po svakoj riječi ponaosob, pa ponovo filtriraj.
       if (rows.length === 0 && query) {
         rows = poRijeci();
         opusteno = rows.length > 0;
@@ -1327,7 +1187,6 @@ export async function executeTool(
         primijeniFilter();
       }
 
-      // I dalje ništa — probaj približno (pogrešno prepoznat govor: "pulsar" -> "pull star").
       if (rows.length === 0 && query) {
         rows = ctx.store.fuzzySearch(query, params.limit);
         fuzzyUsed = rows.length > 0;
@@ -1335,14 +1194,12 @@ export async function executeTool(
         primijeniFilter();
       }
 
-      // --- MJERE: prvo probaj po mjerama, pa po tekstu ------------------
       let mjereNadene: number[] = [];
       let dostupneMjere: string[] = [];
       if (mjere.length >= 2 || (mjere.length === 1 && upitKazeMjere)) {
         const rijeciTipa = tokeniUpita(query).filter((t) => !/^\d+$/.test(t));
         let poMjerama = ctx.store.searchByDimensions(mjere, rijeciTipa, 40);
-        // BREND IMA PREDNOST: ako upit ima brend („NAELIS"), mjere samo sužavaju
-        // taj brend — ne smiju dovesti drugi artikal sa istim mjerama.
+
         const brendRijeci = rijeciTipa.filter(
           (t) => t.length >= 4 && !/^\d+$/.test(t) && porodica(t) === null,
         );
@@ -1352,14 +1209,13 @@ export async function executeTool(
             return brendRijeci.some((b) => naslov.includes(fold(b)));
           });
           if (saBrendom.length > 0) poMjerama = saBrendom;
-          else poMjerama = []; // brend nema te mjere — ne nudi drugi brend
+          else poMjerama = [];
         }
         if (poMjerama.length > 0) {
-          // Ako upit kaže i vrstu („ormar"), zadrži samo tu vrstu.
+
           const istaVrsta = porodica(queryPor) ? istaPorodica(queryPor, poMjerama).rows : [];
           const izbor = istaVrsta.length > 0 ? istaVrsta : poMjerama;
-          // Prvo artikli čiji naziv sadrži ono što je kupac rekao („ormar", „gorm"),
-          // pa tek onda ostali sa istim mjerama (npr. polica 180 kad traži ormar 180).
+
           const poklapanja = (naslov: string): number => {
             const n = fold(naslov);
             return rijeciTipa.filter((t) => n.includes(fold(normalizuj(t)))).length;
@@ -1371,7 +1227,7 @@ export async function executeTool(
           sigurnost = 'visoka';
           log.info(`Pretraga "${query}": mjere ${mjere.join('x')} -> ${rows.length} artikala.`);
         } else {
-          // Mjere ne postoje — javi koje mjere imamo (za tu vrstu).
+
           const istaVrsta = porodica(queryPor) ? istaPorodica(queryPor, rows).rows : rows;
           dostupneMjere = [
             ...new Set(
@@ -1388,14 +1244,9 @@ export async function executeTool(
         log.info(`Pretraga "${query}": ukupno odbačeno ${odbaceno} rezultata koji ne odgovaraju upitu.`);
       }
 
-      // --- TREĆI STEPEN: predloži slično umjesto „nemamo" ------------------
-      // Ako i poslije opuštanja nijedan red nije dovoljno dobar, uzimamo najbliže
-      // po djelimičnom poklapanju i vraćamo ih OZNAČENE kao slične. Kupcu je
-      // korisnije da čuje šta imamo nego golu riječ „nemamo".
       if (rows.length === 0 && query) {
         const pool = poRijeci();
-        // Predlažemo samo artikle iz ISTE VRSTE (ormar → ormar, sto → sto).
-        // Ako kupac traži veš mašinu, ne nudi mu ormarić za veš mašinu.
+
         const ista = istaPorodica(queryPor, pool).rows;
         const kandidati = ista
           .map((r) => ({ r, o: ocjena(query, r.title, r.product_type) }))
@@ -1409,7 +1260,7 @@ export async function executeTool(
           sigurnost = 'niska';
           log.info(`Pretraga "${query}": nema tačnog, predlažem ${kandidati.length} sličnih.`);
           predlogSlicnog = true;
-          // Preračunaj šta od upita nije potvrđeno — u ovom koraku su redovi novi.
+
           const potvrdjeno = new Set<string>();
           for (const r of rows) {
             for (const m of ocjena(query, r.title, r.product_type).matched) {
@@ -1422,13 +1273,10 @@ export async function executeTool(
         }
       }
 
-      // --- VELIČINA (npr. „jelka od 2.4 visine") ------------------------
-      // Gola cifra „2.4" se u pretrazi izgubi; ovdje je prepoznajemo kao visinu
-      // i stavljamo tačan model na prvo mjesto (19.12.2026 — „ne znam" za jelku 2.4).
       const tekstUpita = query.toLowerCase().replace(/,/g, '.');
       const mV =
         tekstUpita.match(/(\d+(?:\.\d+)?)\s*(?:m\b|met|metra|metar)/) ??
-        // Gola decimala („jelka 2.4") — u govoru o namještaju to je skoro uvijek visina/dužina.
+
         tekstUpita.match(/(?<![\d.])(\d+\.\d+)(?![\d])/);
       const visinaV = tekstUpita.match(/(?:visin[aeu]\s*(\d+(?:\.\d+)?))|((\d+(?:\.\d+)?)\s*visin)/);
       const velicina = mV?.[1] ?? visinaV?.[1] ?? visinaV?.[3] ?? null;
@@ -1448,21 +1296,18 @@ export async function executeTool(
         }
       }
 
-      // SETOVI SAMO AKO KUPAC TRAŽI SET (20.12.2026). Set je svaki naslov
-      // koji sadrži riječ SET (npr. „MEZZON SET 6X STOLICA + STO").
       const jeSet = (t: string): boolean => /(^|\s)set(\s|$)/i.test(t);
       const traziSet = /(^|\s)set(\s|$)/i.test(query);
       let setoviSaStrane: typeof rows = [];
       if (!traziSet) {
         setoviSaStrane = rows.filter((r) => jeSet(r.title));
         rows = rows.filter((r) => !jeSet(r.title));
-        // Ako je JEDINI pogodak set (npr. „OMNIQUAD SET 4 OGLEDALA"), kupac ga
-        // očigledno traži — vrati ga uz napomenu.
+
         if (rows.length === 0 && setoviSaStrane.length > 0) {
           rows = setoviSaStrane;
           setoviSaStrane = [];
         } else if (setoviSaStrane.length > 0) {
-          // Brend se javlja SAMO u setu („EGELEV KLUB") — set je pravi pogodak.
+
           const kljucne = rijeciUpita.filter((t) => t.length >= 4 && porodica(t) === null);
           const uSetu = setoviSaStrane.filter((r) =>
             kljucne.some((k) => fold(r.title).includes(fold(k))),
@@ -1477,14 +1322,13 @@ export async function executeTool(
           }
         }
       }
-      // Ako poslije toga nema ničeg upotrebljivog (npr. ostao samo jastuk za
-      // stolice), traži ponovo po SAMOJ vrsti artikla — nikad ne reci da nema stolica.
+
       const vrstaUpita = rijeciUpita.map((t) => porodica(t)).find((p) => p);
       const imaPravu = rows.some(
         (r) => !vrstaUpita || porodice(r.title).has(vrstaUpita.naziv),
       );
       if (!traziSet && rows.length < 2) {
-        // Isti upit sa većim uzorkom — limit je presjekao prave artikle.
+
         const sire = ctx.store.searchProducts({ ...params, query, limit: 40 }).filter((r) => !jeSet(r.title));
         if (sire.length > rows.length) {
           rows = sire;
@@ -1492,7 +1336,7 @@ export async function executeTool(
         }
       }
       if (!traziSet && rijeciUpita.length > 0 && rows.length < 40) {
-        // Malo rezultata — pojačaj pojedinačnim riječima (jednina/množina).
+
         const spojeno = new Map<string, (typeof rows)[number]>();
         for (const r of rows) spojeno.set(r.handle, r);
         for (const t of rijeciUpita.flatMap((w) => varijante(normalizuj(w)))) {
@@ -1520,7 +1364,7 @@ export async function executeTool(
           }
         }
         if (poVrsti.size > 0) {
-          // DODAJ, ne zamijeni: tačan pogodak (FURY GAMING STOLICA) mora ostati.
+
           const spojeno = new Map<string, (typeof rows)[number]>();
           for (const r of [...rows, ...poVrsti.values()]) spojeno.set(r.handle, r);
           rows = [...spojeno.values()];
@@ -1529,9 +1373,6 @@ export async function executeTool(
         }
       }
 
-      // TAČNA CIJENA: kupac je rekao „noćni ormarić za 40 maraka" — pokaži SAMO
-      // modele od 40 KM, ne sve do 40 (20.12.2026 — nabrajala je 35 KM).
-      // Dopuni SVE što ima tu cijenu i traženu vrstu (FTS to često zakopa).
       if (cijenaFilter) {
         const minC = cijenaFilter.vrsta === 'tacno' ? cijenaFilter.vrijednost - 1 : cijenaFilter.vrijednost;
         const maxC =
@@ -1558,8 +1399,6 @@ export async function executeTool(
         }
       }
 
-      // KUĆNI LJUBIMCI NISU NAMJEŠTAJ: „krevet" za mačke ne smije doći prije
-      // ljudskog kreveta (20.12.2026 — nudila je korpe za mačke).
       if (!/(mack|pas|ljubimac|akvarij|ptic)/i.test(fold(String(ctx.lastUserText ?? '')))) {
         const bezKucnih = rows.filter(
           (r) => !/(mack|ljubimac|korpa za|akvarij|ptic|kucica za)/i.test(fold(r.title)),
@@ -1567,9 +1406,6 @@ export async function executeTool(
         if (bezKucnih.length >= 2) rows = bezKucnih;
       }
 
-      // OČISTI ŠUM: ako ima dovoljno jakih poklapanja, isključi slaba
-      // („gaming stolica" ne smije vratiti ventilator i baštensku stolicu).
-      // Ocjena po KORIJENU riječi (jednina/množina): „trpezarijske stolice" == „TRPEZARIJSKA STOLICA".
       const skor = (naslov: string): number => {
         const n = fold(naslov);
         return rijeciUpita.filter((w) =>
@@ -1586,12 +1422,10 @@ export async function executeTool(
         }
       }
 
-      // DOSTUPNO PRVO: kupcu je beskorisno slušati spisak artikala kojih nema.
-      // (19.12.2026 — na pitanje o jelkama nabrojala je uglavnom nedostupne.)
       rows = [...rows].sort((a, b) => {
         const razlika = skor(b.title) - skor(a.title);
         if (razlika !== 0) return razlika;
-        // Kupac je rekao TAČNU cijenu — prvo ono što je tačno te cijene.
+
         if (cijenaFilter && cijenaFilter.vrsta === 'tacno') {
           const da = Math.abs((a.price ?? 0) - cijenaFilter.vrijednost);
           const db = Math.abs((b.price ?? 0) - cijenaFilter.vrijednost);
@@ -1599,24 +1433,23 @@ export async function executeTool(
         }
         return (b.available ?? 0) - (a.available ?? 0);
       });
-      // Konačan rez: najviše 8 najboljih (dovoljno za sve boje jednog modela).
+
       const najvise = Math.max(params.limit, 8);
       if (rows.length > najvise) rows = rows.slice(0, najvise);
 
-      // BOJA IZ UPITA: ako kupac kaže „u crnoj", ostavi crne ako ih ima.
       const bojeTraze = rijeciUpita
         .map((t) => fold(t))
         .map((t) => KORIJENI_BOJA.find((b) => t.startsWith(b)))
         .filter((b): b is string => Boolean(b));
       if (bojeTraze.length > 0) {
-        // „crnoj" u upitu -> u nazivu piše „CRNA": poredi KORIJEN boje, ne cijelu riječ.
+
         const saBojom = rows.filter((r) =>
           bojeTraze.some((b) => fold(r.title).split(/\s+/).some((w) => w.startsWith(b))),
         );
         if (saBojom.length > 0) {
           rows = saBojom;
         } else {
-          // Te boje nema među prvih nekoliko — traži ponovo sa bojom u upitu.
+
           const ponovo = ctx.store.searchProducts({ ...params, query: `${query} ${bojeTraze[0]}`, limit: 10 });
           const filtrirano = ponovo.filter((r) =>
             bojeTraze.some((b) => fold(r.title).split(/\s+/).some((w) => w.startsWith(b))),
@@ -1625,7 +1458,6 @@ export async function executeTool(
         }
       }
 
-      // ZAVRŠNA PROVJERA CIJENE — dopuna po riječima zna ubaciti skuplje artikle.
       if (cijenaFilter) {
         const uBudzetu = rows.filter((r) => {
           const c = Number(r.price ?? 0);
@@ -1641,13 +1473,8 @@ export async function executeTool(
       const dostupnih = rows.filter((r) => r.available === 1).length;
       const nedostupnih = rows.length - dostupnih;
 
-      // Zapamti šta je kupac vidio — treba za obračun ukupne cijene.
       zapamtiArtikle(ctx.callId, rows);
 
-      // --- PROVJERA POKRIVENOSTI NAZIVA -------------------------------
-      // Ako kupac kaže pun naziv („REPOSE trpezarijska stolica"), a mi u
-      // rezultatima IMAMO te riječi, onda NEMA nagađanja i NEMA „ne znam na koji
-      // mislite". Ključne riječi upita moraju se naći u bar jednom nazivu.
       const kljucneRijeci = rijeciUpita.filter(
         (t) => t.length >= 4 && !KORIJENI_BOJA.some((b) => fold(t).startsWith(b)),
       );
@@ -1671,15 +1498,8 @@ export async function executeTool(
         log.info(`Pretraga "${query}": naziv potvrđen (${pokriveno.join(', ')}).`);
       }
 
-      // --- RAZUMIJEVANJE KUPČEVE REČENICE ------------------------------
-      // Jezički model pretvara kupčevu rečenicu u strukturu (vrsta, brend, boja,
-      // cijena). Rezultat se KORISTI da dopuni pretragu (nikad da je pokvari):
-      //  • ako pretraga nije našla traženu VRSTU — traži po vrsti iz razumijevanja;
-      //  • ako nije našla BREND — traži po brendu iz razumijevanja;
-      //  • boja i cijena se primjenjuju kao filteri.
       let namjera: Namjera | null = null;
-      // Jezički model zovemo samo kad pretraga nije jasna — inače bi svaki upit
-      // čekao ~0,8 s (telefonski razgovor to ne trpi).
+
       const brendTacan =
         brendIspravke.length > 0 ||
         rijeciUpita.some((t) => {
@@ -1711,8 +1531,7 @@ export async function executeTool(
           const upit2 =
             [namjera.brend ?? '', namjera.vrsta ?? ''].join(' ').trim() || query;
           let novi = ctx.store.searchProducts({ query: upit2, limit: 16 });
-          // Zadrži samo pravu VRSTU (krevet nije „korpa za mačke" ni „krevetić za bebe"
-          // ako kupac traži krevet sa ladicama).
+
           if (namjera.vrsta) {
             const korenV = fold(namjera.vrsta).slice(0, 5);
             const bezKucnih = novi.filter(
@@ -1722,7 +1541,7 @@ export async function executeTool(
             if (ista.length >= 2) novi = ista;
             else if (bezKucnih.length >= 2) novi = bezKucnih;
           }
-          // Ako je kupac pomenuo detalj („sa ladicama"), on ide na prvo mjesto.
+
           const detalj = fold(String(ctx.lastUserText ?? ''))
             .split(/\s+/)
             .find((w) => w.length >= 4 && /^(ladic|fiok|polic|nogar|naslon|točk|tock)/.test(w));
@@ -1755,7 +1574,7 @@ export async function executeTool(
             );
           }
         }
-        // Prvo ono što odgovara RAZUMIJEVANJU (kupac traži krevet -> kreveti prvi).
+
         if (namjera.vrsta) {
           const korenV = fold(namjera.vrsta).slice(0, 5);
           rows = [...rows].sort((a, b) => {
@@ -1765,7 +1584,7 @@ export async function executeTool(
             return (b.available ?? 0) - (a.available ?? 0);
           });
         }
-        // Boja i cijena važe i kad je pretraga sama nešto našla.
+
         if (namjera.boja) {
           const koren = fold(namjera.boja).slice(0, 4);
           const saBojom = rows.filter((r) => fold(r.title).includes(koren));
@@ -1773,10 +1592,6 @@ export async function executeTool(
         }
       }
 
-      // --- ZAVRŠNA PROVJERA: DA LI REZULTATI SADRŽE ONO ŠTO JE KUPAC REKAO? ---
-      // Ako nijedan rezultat ne sadrži neku bitnu riječ iz upita (obično BREND),
-      // pretražujemo CIJELI katalog po korijenima riječi. Tako nijedan artikal
-      // koji stvarno postoji ne može biti promašen zbog FTS-a.
       const bitneRijeci = rijeciUpita.filter(
         (t) => t.length >= 4 && porodica(t) === null && !KORIJENI_BOJA.some((b) => fold(t).startsWith(b)),
       );
@@ -1786,8 +1601,7 @@ export async function executeTool(
           return [t, ...varijante(normalizuj(t))].some((v) => n.includes(fold(v).slice(0, 5)));
         }),
       );
-      // Jedna obična riječ („okrugla") nije dovoljna da pokrene pretragu cijelog
-      // kataloga — inače izbaci LED lampe za „klub sto dva okrugla".
+
       const jednaRijecDovoljna = bitneRijeci.length === 1 && (rows.length === 0 || imaSveBitne === false);
       if (
         bitneRijeci.length > 0 &&
@@ -1808,12 +1622,11 @@ export async function executeTool(
           .map((r) => ({ r, s: skorK(r.title) }))
           .filter((o) => o.s > 0);
         const najbolji = Math.max(0, ...ocijenjeni.map((o) => o.s));
-        // Prihvati samo jake pogotke: sve bitne riječi, ili bar jedna ako je jedina.
+
         const jaki = ocijenjeni
           .filter((o) => o.s === najbolji && (bitneRijeci.length === 1 || o.s >= 2 || najbolji >= 2))
           .map((o) => o.r)
-          // Kad je samo jedna riječ, prihvati je samo ako je RIJETKA (brend),
-          // a ne opisna riječ koju ima 50 proizvoda.
+
           .filter((r) => (bitneRijeci.length === 1 ? kandidati.length <= 8 : true));
         if (jaki.length > 0) {
           const spojeno = new Map<string, (typeof rows)[number]>();
@@ -1826,13 +1639,20 @@ export async function executeTool(
         }
       }
 
-      // ZAPAMTI ŠTA JE KUPAC TRAŽIO — za sljedeći nastavak razgovora.
+      const promaseneRijeci = bitneRijeci.filter(
+        (t) =>
+          !rows.some((r) => {
+            const n = fold(r.title);
+            return [t, ...varijante(normalizuj(t))].some((v) => n.includes(fold(v).slice(0, 5)));
+          }),
+      );
+
       if (rows.length > 0) {
         ZADNJI_KONTEKST.set(ctx.callId, { upit: query, naslovi: rows.slice(0, 5).map((r) => r.title) });
       }
 
       if (rows.length === 0) {
-        // PAMETAN IZLAZ IZ ĆORSOKAKA — ostani prodavac, ne prekidaj razgovor.
+
         const kandidati = ctx.store.najblizi(rijeciUpitaBezBrojeva(sirovUpit), 5);
         const kategorijePonuda = ctx.store
           .kategorije(8)
@@ -1874,6 +1694,17 @@ export async function executeTool(
           upit: query,
           izvor: 'javna ponuda giga.ba',
           sigurnost,
+          ...(promaseneRijeci.length > 0 && promaseneRijeci.length === bitneRijeci.length
+            ? {
+                naziv_nije_nadjen: promaseneRijeci,
+                uputa_nema_naziva:
+                  'Riječi ' +
+                  promaseneRijeci.join(', ') +
+                  ' NE postoje ni u jednom artiklu u ponudi. NE nudi sličan artikal kao da je to taj. ' +
+                  'Reci kratko: „Tog naziva trenutno nemamo u ponudi" i pitaj kupca da ponovi naziv ili ' +
+                  'reci koje vrste imamo.',
+              }
+            : {}),
           ...(namjera
             ? {
                 razumijevanje: namjera.tumacenje || `${namjera.vrsta ?? ''} ${namjera.brend ?? ''}`.trim(),
@@ -1908,11 +1739,10 @@ export async function executeTool(
             : {}),
           dostupnih,
           nedostupnih,
-          // NIŠTA NIJE NA STANJU → ponudi dostupne alternative iz iste vrste.
+
           ...(dostupnih === 0
             ? (() => {
-                // Vrstu uzmi iz upita, a ako je nema — iz prvog nađenog artikla
-                // (kupac kaže samo brend „zen", a ZEN je noćni ormarić).
+
                 const vrsta =
                   porodica(queryPor)?.naziv ?? porodica(rows[0]?.title ?? '')?.naziv ?? null;
                 if (!vrsta) return {};
@@ -1973,8 +1803,7 @@ export async function executeTool(
           ...(nedostaje.length && !predlogSlicnog
             ? {
                 rijeci_bez_poklapanja: nedostaje,
-                // Artikli JESU te vrste, samo ne možemo potvrditi detalj (broj ladica,
-                // boja, dimenzija). Tada se NE smije reći „nemamo taj proizvod".
+
                 nije_potvrdjeno: nedostaje,
                 uputa_imenovanje:
                   'Ovi artikli SU vrsta koju kupac traži, ali nijedan naziv ne potvrđuje: ' +
@@ -1998,8 +1827,7 @@ export async function executeTool(
             : {}),
           ...(() => {
             if (!zelisUkupno()) return {};
-            // Server sam obračuna UKUPNO iz kupčeve rečenice — model ne mora ni da
-            // pozove alat, a i ako ga pozove, ovdje već ima tačan broj.
+
             const obracun = obracunajIzRecenice(String(ctx.lastUserText ?? ''), rows, ctx.callId);
             return {
               obavezno_sljedece: 'izracunaj_ukupno',
@@ -2047,12 +1875,11 @@ export async function executeTool(
                   'i, ako pomaže, ponudi najbliže što imamo (uz jasnu napomenu da je slično, ne isto).',
               }
             : {}),
-          // Kad kupac pita za VRSTU bez detalja („imate li jelke"), vrati sve što ima
-          // (do 10) da ih asistentica može izlistati, a ne samo prva dva.
+
           ...(rows.length > 2 && tokeniUpita(query).length <= 2
             ? { sve_vrste: true }
             : {}),
-          // Ako su u rezultatu slični nazivi (CHADO/CHAHO), model MORA pitati kupca.
+
           ...(() => {
             const slicni = nadjiSlicneNazive(rows);
             return slicni.length > 0
@@ -2069,8 +1896,7 @@ export async function executeTool(
                 }
               : {};
           })(),
-          // SAŽETA LISTA ZA DIKTIRANJE — sve varijante sa mjerom, cijenom i stanjem.
-          // Model je znao preskočiti dostupne artikle; ovako mu je lista pred nosom.
+
           ...(rows.length > 1
             ? {
                 lista_sve: rows.slice(0, 10).map((r) => ({
@@ -2090,18 +1916,17 @@ export async function executeTool(
             const vs = parseVariants(r.variants);
             const dostupne = vs.filter((v) => v.dostupno === 1);
             const dims = r.dims ?? [...new Set(vs.map((v) => v.dimenzija).filter(Boolean))].join(', ');
-            // BOJE SAMO IZ NAZIVA I VARIJANTI. Iz opisa se NE uzimaju: kod setova
-            // opis pominje boju stolice, pa je stol dobijao boju koju nema.
+
             const boje = [...new Set([...vs.map((v) => v.boja).filter((b): b is string => !!b), ...nadjiBoje(r.title)])];
             return {
               naziv: r.title,
               brend: r.vendor,
               kategorija: r.product_type,
               cijena: formatPrice(r.price, r.currency),
-              // kako se cijena izgovara (model OVO čita naglas, ne cifre)
+
               cijena_izgovor: cijenaRijecima(r.price),
               dostupno: r.available === 1 ? 'da' : 'trenutno nije dostupno',
-              // DOSTUPNOST po varijanti — obavezno prenijeti kupcu
+
               ...(vs.length > 1
                 ? {
                     varijanti: vs.length,
@@ -2114,11 +1939,9 @@ export async function executeTool(
                   }
                 : {}),
               ...(dims ? { dimenzije: dims, dimenzije_izgovor: dimenzijeRijecima(dims) } : {}),
-              // BOJE: samo ono što piše u nazivu ovog proizvoda.
-              // 19.12.2026: „sve boje modela" je miješalo boje stolica iz SETOVA
-              // (stol je „dobio" plavu, sivu i smeđu koju nikad nije imao).
+
               boje,
-              // Set uz artikal — kupcu ponudi i kompletniji paket
+
               ...((() => {
                 const setovi = nadjiSetove(ctx.store, r.title);
                 return setovi.length
@@ -2138,7 +1961,7 @@ export async function executeTool(
               ...(nadjiMaterijal(r.title, r.description).length
                 ? { materijal: nadjiMaterijal(r.title, r.description).join(', ') }
                 : {}),
-              // prva rečenica opisa — da AI može dati i kontekst, ne samo cijenu
+
               ...(r.description
                 ? { kratki_opis: r.description.split(/(?<=[.!?])\s/)[0]?.slice(0, 200) ?? '' }
                 : {}),
@@ -2149,7 +1972,6 @@ export async function executeTool(
         };
       }
 
-      // DVOJNIK BRENDA U UPITU: „chado" može biti CHADO ili CHAHO — pitaj kupca.
       const bliznaci = nazivPotvrdjen ? [] : bliznaciBrendova(ctx.store, rijeciUpita);
       if (bliznaci.length > 0) {
         result.slicni_nazivi = bliznaci;
@@ -2183,12 +2005,12 @@ export async function executeTool(
         const dimsList = [
           ...new Set([row.dims ?? '', ...vs.map((v) => v.dimenzija ?? '')].filter(Boolean)),
         ];
-        // Boje samo iz naziva/varijanti — opis zna pominjati boju drugog artikla (set).
+
         const boje = [
           ...new Set([...vs.map((v) => v.boja).filter((b): b is string => !!b), ...nadjiBoje(row.title)]),
         ];
         const materijal = nadjiMaterijal(row.title, row.description);
-        // Specifikacije iz opisa — često tu pišu dimenzije kojih nema u strukturiranim podacima.
+
         const spec = izvuciSpecifikacije(row.description ?? '', row.title);
         const dimsIzOpisa = [
           spec.dimenzije ||
@@ -2207,7 +2029,6 @@ export async function executeTool(
           cijena: formatPrice(row.price, row.currency),
           cijena_izgovor: cijenaRijecima(row.price),
 
-          // DOSTUPNOST — uvijek prvo reci kupcu
           dostupno: row.available === 1 ? 'da' : 'trenutno nije dostupno',
           dostupnost_detaljno:
             vs.length > 1
@@ -2216,14 +2037,12 @@ export async function executeTool(
                 ? 'dostupno'
                 : 'nema na stanju',
 
-          // SPECIFIKACIJE
           dimenzije: dimsKonacno.length ? dimsKonacno.join(', ') : 'nisu navedene u javnoj ponudi',
           dimenzije_izgovor: dimsKonacno.length ? dimenzijeRijecima(dimsKonacno.join(', ')) : null,
           izvor_dimenzija: dimsList.length ? 'strukturirani podaci' : dimsIzOpisa.length ? 'opis proizvoda' : null,
           boje: boje.length ? boje : 'nije navedeno',
           materijal: materijal.length ? materijal.join(', ') : 'nije navedeno',
 
-          // SVE VARIJANTE sa cijenom i dostupnošću
           varijante: vs.map((v) => ({
             naziv: v.naziv,
             sifra: v.sku,
@@ -2234,7 +2053,6 @@ export async function executeTool(
             dostupno: v.dostupno === 1 ? 'da' : 'ne',
           })),
 
-          // Specifikacije iz opisa (npr. „Materijal: MDF", „Dimenzije: 32x48 cm")
           specifikacije: spec,
           ...(Object.keys(spec).length === 0 && !dimsKonacno.length
             ? {

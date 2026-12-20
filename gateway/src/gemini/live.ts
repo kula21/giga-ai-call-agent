@@ -1,13 +1,4 @@
-/**
- * Gemini Live API sesija (bidirekcioni audio preko WebSocketa).
- *
- * Napomene:
- *  - Model, glas i jezik se NE hardkodiraju: dolaze iz .env / dashboarda.
- *  - SDK se koristi kroz tanki wrapper da bismo na jednom mjestu uhvatili
- *    razlike u imenima polja između verzija SDK-a (`audio` / `mediaChunks`).
- *  - Prekidanje AI-ja: `serverContent.interrupted` -> odmah javljamo pozivaocu
- *    (call session) da isprazni odlazni audio i prekine reprodukciju.
- */
+
 import { GoogleGenAI, Modality } from '@google/genai';
 import { clearGeminiError, setGeminiError } from './health.ts';
 import { logger } from '../util/logger.ts';
@@ -29,14 +20,14 @@ export interface GeminiLiveOptions {
   systemPrompt: string;
   inputTranscription: boolean;
   outputTranscription: boolean;
-  /** Koliko tišine čeka prije nego zaključi da je kupac završio rečenicu (ms). */
+
   vadSilenceMs?: number;
-  /** Koliko audio snimka prije početka govora zadržava (ms) — sprječava odsijecanje prvog sloga. */
+
   vadPrefixMs?: number;
-  /** 0 = model ne "razmišlja" prije govora (brži odgovor). */
+
   thinkingBudget?: number;
   tools: unknown[];
-  /** Stopa izlaznog audio PCM-a koju model vraća (24000 Hz). */
+
   outputSampleRate: number;
   callbacks: {
     onOpen?: () => void;
@@ -104,8 +95,6 @@ export class GeminiLiveSession {
     if (opts.inputTranscription) config.inputAudioTranscription = {};
     if (opts.outputTranscription) config.outputAudioTranscription = {};
 
-    // Detekcija govora: podrazumijevano model čeka predugo tišine prije odgovora,
-    // pa kupac osjeća "mrtav zrak". 300 ms je prirodno kao u ljudskom razgovoru.
     config.realtimeInputConfig = {
       automaticActivityDetection: {
         startOfSpeechSensitivity: 'START_SENSITIVITY_HIGH',
@@ -115,7 +104,6 @@ export class GeminiLiveSession {
       },
     };
 
-    // Bez "razmišljanja" prije govora — za telefonski razgovor je brzina važnija.
     if (opts.thinkingBudget !== undefined) {
       config.thinkingConfig = { thinkingBudget: opts.thinkingBudget };
     }
@@ -156,7 +144,7 @@ export class GeminiLiveSession {
 
   private handleMessage(msg: any): void {
     const cb = this.opts.callbacks;
-    // stigao stvarni audio -> veza i ključ rade, očisti zadnju grešku
+
     if (msg?.serverContent?.modelTurn) clearGeminiError();
 
     if (msg.setupComplete) {
@@ -164,7 +152,6 @@ export class GeminiLiveSession {
       log.debug('Gemini setupComplete.');
     }
 
-    // --- izlazni audio + transkript modela -------------------------------
     const serverContent = msg.serverContent;
     if (serverContent) {
       if (serverContent.interrupted) {
@@ -193,7 +180,6 @@ export class GeminiLiveSession {
       }
     }
 
-    // --- poziv alata ----------------------------------------------------
     const toolCalls = msg.toolCall?.functionCalls;
     if (Array.isArray(toolCalls) && toolCalls.length > 0) {
       const calls: GeminiToolCall[] = toolCalls.map((fc: any) => ({
@@ -208,7 +194,6 @@ export class GeminiLiveSession {
     if (msg.usageMetadata) cb.onUsage?.(msg.usageMetadata as Record<string, unknown>);
   }
 
-  /** Pošalji PCM16 16 kHz mono audio prema modelu. */
   sendAudio(pcm16k: Buffer): void {
     if (this._state !== 'open' || !this.session) return;
     if (pcm16k.length === 0) return;
@@ -216,14 +201,6 @@ export class GeminiLiveSession {
     this.rawSend({ audio: blob }, blob);
   }
 
-  /**
-   * Probaj slati audio; ako SDK ne prihvati primarni oblik, probaj `media`.
-   * Provjereno protiv @google/genai 1.52.0:
-   *   LiveSendRealtimeInputParameters = { media?, audio?, audioStreamEnd?, video?, text?, ... }
-   *   Blob = { data?, mimeType?, displayName? }
-   */
-
-  /** Pošalji tekst (koristi se za početni pozdrav i sistemske intervencije). */
   sendText(text: string): void {
     if (this._state !== 'open' || !this.session) return;
     try {
@@ -236,11 +213,6 @@ export class GeminiLiveSession {
     }
   }
 
-  /**
-   * Pošalji kontekst BEZ traženja odgovora (turnComplete: false).
-   * Koristi se za pravila administratora koja se aktiviraju usred razgovora,
-   * da model ne bi počeo novu repliku samo zbog napomene.
-   */
   sendContext(text: string): void {
     if (this._state !== 'open' || !this.session) return;
     try {
@@ -253,7 +225,6 @@ export class GeminiLiveSession {
     }
   }
 
-  /** Vrati rezultat alata modelu. */
   sendToolResponse(responses: Array<{ id: string; name: string; response: Record<string, unknown> }>): void {
     if (this._state !== 'open' || !this.session) return;
     try {
@@ -263,10 +234,6 @@ export class GeminiLiveSession {
     }
   }
 
-  /**
-   * SDK je mijenjao ime polja za realtime audio (`audio`, `mediaChunks`, `media`).
-   * Probamo poznate oblike jednom i zapamtimo onaj koji radi.
-   */
   private rawSend(primary: Record<string, unknown>, blob: { data: string; mimeType: string }): void {
     const shapes: Array<{ key: string; value: Record<string, unknown> }> = [
       { key: 'audio', value: primary },
@@ -285,19 +252,12 @@ export class GeminiLiveSession {
         }
         return;
       } catch {
-        // probaj sljedeći oblik
+
       }
     }
     log.warn('Nijedan poznati oblik sendRealtimeInput nije prihvaćen — audio se ne šalje.');
   }
 
-  /**
-   * Javi modelu da je kupac počeo govoriti — time prekida tekući odgovor.
-   *
-   * Zašto: Gemini nekad ne pošalje `interrupted` dok čita duži spisak proizvoda,
-   * pa asistentica nastavi pričati preko kupca. Ovo je aktivan prekid, ne čeka
-   * da server sam shvati da je kupac preuzeo riječ.
-   */
   interrupt(): void {
     if (this._state !== 'open' || !this.session) return;
     try {

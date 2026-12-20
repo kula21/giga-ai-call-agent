@@ -1,15 +1,4 @@
-/**
- * Jedan telefonski poziv = jedan CallSession.
- *
- * Tok:
- *  1. StasisStart -> answer -> bridge -> externalMedia (slin 8 kHz) -> RTP socket
- *  2. dolazni RTP 8k -> resample 16k -> Gemini Live
- *  3. Gemini 24k -> resample 8k -> paced queue (20 ms) -> RTP prema Asterisku
- *  4. interrupted -> prazni queue (prekidanje AI-ja)
- *  5. hangup -> zatvori sve, sačuvaj transkript
- *
- * Echo režim (bez Gemini ključa): 2 -> 3 bez modela (vrati isti audio).
- */
+
 import { EventEmitter } from 'node:events';
 import { createWriteStream, mkdirSync, openSync, writeSync, closeSync } from 'node:fs';
 import { join } from 'node:path';
@@ -51,7 +40,7 @@ export interface CallSnapshot {
     inboundLevel: number;
     lastAudioFromUserMs: number | null;
     lastAudioToUserMs: number | null;
-    /** 'waiting' = još nema RTP-a od Asteriska, 'ok' = audio put uspostavljen */
+
     audioPath: 'waiting' | 'ok';
   };
 }
@@ -80,8 +69,8 @@ export class CallSession extends EventEmitter {
   private mediaChannelId?: string;
   private gemini?: GeminiLiveSession;
 
-  private inResampler: PcmResampler; // 8k -> 16k
-  private outResampler: PcmResampler; // 24k -> 8k
+  private inResampler: PcmResampler;
+  private outResampler: PcmResampler;
 
   private outQueue: Buffer = Buffer.alloc(0);
   private paceTimer?: NodeJS.Timeout;
@@ -94,53 +83,53 @@ export class CallSession extends EventEmitter {
   private phase: CallPhase = 'starting';
   private turns = 0;
   private toolCallCount = 0;
-  /** ID-evi pravila koja su već poslata modelu u ovom pozivu. */
+
   private appliedRuleIds = new Set<number>();
-  /** Kada je kupac završio rečenicu — za mjerenje latencije odgovora. */
+
   private lastUserSpeechEndAt = 0;
-  /** Brojač za jednokratni log prvog ulaznog paketa. */
+
   private rtpInLogged = 0;
-  /** Snimanje odlaznog audija (kad je AUDIO_RECORD_CALLS=1). */
+
   private recordOut?: ReturnType<typeof createWriteStream>;
   private recordPath?: string;
   private recordedBytes = 0;
-  /** Statistika tempiranja odlaznog audija. */
+
   private paceTicks = 0;
   private paceLateTicks = 0;
   private paceMaxLateMs = 0;
-  /** Najveći red čekanja odlaznog audija (sekunde) — koliko je model bio ispred telefona. */
+
   private paceMaxQueueSec = 0;
-  /** Broj frame-ova sa visokim nivoom dok AI govori (dijagnostika eha). */
+
   private echoTicks = 0;
-  /** Kada je kupac počeo govoriti dok asistentica govori (0 = ne govori). */
+
   private bargeInStart = 0;
-  /** Koliko je alata pozvano u ovom krugu razgovora (0 = model odgovara bez podataka). */
+
   private toolsThisTurn = 0;
-  /** Koliko je puta uhvaćeno izmišljanje podataka u ovom pozivu. */
+
   private izmisljanja = 0;
-  /** Koliko je puta Gemini sesija ponovo otvorena u ovom pozivu. */
+
   private reconnects = 0;
   private reconnectInFlight = false;
   private pozdravljeno = false;
-  /** Zadnja rečenica kupca — alati je koriste da prepoznaju namjeru („koliko ukupno"). */
+
   private lastUserText = '';
-  /** Nivo sopstvenog odlaznog govora (dBFS) — za razlikovanje eha od kupca. */
+
   private outLevelDb = -60;
-  /** Do kada odbacujemo pristigli audio (rep prekinute rečenice). */
+
   private suppressOutUntil = 0;
-  /** Koliko je puta kupac prekinuo asistenticu u ovom pozivu. */
+
   private prekida = 0;
-  /** Brendovi iz kataloga — za provjeru da model ne pominje proizvod bez alata. */
+
   private brendovi = new Set<string>();
   private brendoviSkupljeni = false;
-  /** Nazivi koje je alat vratio u ovom krugu — ništa drugo se ne smije izgovoriti. */
+
   private dozvoljeniNazivi = new Set<string>();
   private transferRequested = false;
   private errorMessage: string | null = null;
   private ended = false;
 
   private liveInTranscript = '';
-  /** PCM16 16 kHz audio kupca od zadnjeg poteza — za TAČAN transkript. */
+
   private userAudio: Buffer[] = [];
   private userAudioBytes = 0;
   private sttInFlight = false;
@@ -159,7 +148,7 @@ export class CallSession extends EventEmitter {
 
     this.inResampler = new PcmResampler(opts.cfg.audio.sipRate, opts.cfg.audio.geminiInRate);
     this.outResampler = new PcmResampler(opts.cfg.audio.geminiOutRate, opts.cfg.audio.sipRate);
-    // Tišina u G.711 µ-law je 0xFF (dekodira se u 0)
+
     this.silenceFrame = Buffer.alloc(
       Math.round((opts.cfg.audio.sipRate * opts.cfg.audio.chunkMs) / 1000),
       0xff,
@@ -195,7 +184,6 @@ export class CallSession extends EventEmitter {
     };
   }
 
-  // ----------------------------------------------------------------- start ---
   async start(): Promise<void> {
     this.startRecording();
     const callerNumber = this.channel.caller?.number ?? null;
@@ -215,7 +203,6 @@ export class CallSession extends EventEmitter {
     });
     this.emit('update', this.snapshot());
 
-    // 1) RTP endpoint (mora slušati PRIJE nego Asterisk počne slati)
     this.rtp = new RtpEndpoint({
       port: this.rtpPort,
       sampleRate: this.cfg.audio.sipRate,
@@ -226,15 +213,12 @@ export class CallSession extends EventEmitter {
     this.rtp.on('error', (err: Error) => this.fail(`RTP: ${err.message}`));
     await this.rtp.start();
 
-    // 2) Odgovori na poziv prije nego napravimo bridge (brži pozdrav)
     await this.ari.answer(this.channel.id);
 
-    // 3) Bridge + external media
     const bridge = await this.ari.createBridge('mixing');
     this.bridgeId = bridge.id;
     this.store.updateCall(this.id, { bridge_id: bridge.id });
 
-    // format=ulaw: statički RTP payload type 0 — nema nagađanja dinamičkog PT-a
     const media = await this.ari.createExternalMedia({
       externalHost: `${this.cfg.ari.externalHost}:${this.rtpPort}`,
       format: 'ulaw',
@@ -246,24 +230,19 @@ export class CallSession extends EventEmitter {
     await this.ari.addChannelToBridge(bridge.id, media.id);
     log.info(`Poziv ${this.id}: bridge ${bridge.id}, external media ${media.id} -> UDP ${this.rtpPort}`);
 
-    // 4) Gemini (ili echo)
     if (this.mode === 'gemini') {
       await this.startGemini();
     } else {
       this.setPhase('listening');
       log.info(`Poziv ${this.id}: echo režim (bez Gemini ključa) — vraćam audio nazad.`);
-      // Bez AI glasa pozivaoc ne bi čuo ništa i pomislio bi da poziv ne radi.
-      // Zvuk "beep" je jasan signal: veza je uspostavljena, radi echo test.
+
       try {
         await this.ari.play(this.channel.id, 'sound:beep');
       } catch {
-        /* zvuk nije kritičan */
+
       }
     }
 
-    // 5) Tempirani izlaz audio prema Asterisku (20 ms), sa tišinom kad nema podataka.
-    //    setTimeout sa apsolutnim vremenom (a ne setInterval) jer setInterval na
-    //    Windows/WSL "plesa" — audio tada ide u neravnomjernim rafalima i zvuči isprekidano.
     const tickMs = this.cfg.audio.chunkMs;
     const frameBytes = Math.round((this.cfg.audio.sipRate * tickMs) / 1000);
     let nextTick = Date.now() + tickMs;
@@ -271,16 +250,13 @@ export class CallSession extends EventEmitter {
     const pump = (): void => {
       if (this.ended || !this.rtp) return;
 
-      // statistika tempiranja: kasni li slanje? (mreža/CPU mogu praviti "rupe")
       const lateness = Date.now() - nextTick;
       if (lateness > this.paceMaxLateMs) this.paceMaxLateMs = lateness;
       if (lateness > tickMs) this.paceLateTicks++;
       this.paceTicks++;
 
-      // Ako smo zakasnili, pošalji onoliko frame-ova koliko treba (najviše 3), pa nastavi.
       let sent = 0;
-      // Ako je proces zastao (Windows/WSL zna napraviti 300-600 ms), nadoknadi do 8 frame-ova
-      // (160 ms) umjesto da preskočiš vrijeme — preskakanje je zvučalo kao prekid.
+
       while (Date.now() >= nextTick && sent < 8) {
         let frame: Buffer;
         if (this.outQueue.length >= frameBytes) {
@@ -297,13 +273,12 @@ export class CallSession extends EventEmitter {
         }
         this.rtp.send(frame);
         this.lastOutboundAt = Date.now();
-        // Nivo sopstvenog glasa — služi da razlikujemo kupca od eha našeg glasa.
+
         this.outLevelDb = this.outLevelDb * 0.8 + rmsDbfs(ulawBufferToPcm(frame)) * 0.2;
         nextTick += tickMs;
         sent++;
       }
 
-      // Ako smo daleko iza (duži zastoj), poravnaj sat sa stvarnim vremenom.
       if (nextTick < Date.now() - tickMs * 10) nextTick = Date.now() + tickMs;
 
       this.paceTimer = setTimeout(pump, Math.max(0, nextTick - Date.now()));
@@ -347,18 +322,16 @@ export class CallSession extends EventEmitter {
         onClose: (reason) => {
           if (this.ended) return;
           if (reason !== 'normal') log.warn(`Poziv ${this.id}: Gemini sesija zatvorena (${reason}).`);
-          // AI je utihnula u sred razgovora (mreža, limit, sesija istekla) —
-          // tiho se ponovo spajamo da kupac ne ostane u tišini.
+
           void this.ponovnoSpajanje(reason);
         },
       },
     });
 
-    // Pozdrav samo na prvom spajanju — poslije prekida veze ne pozdravljamo ponovo.
     if (this.pozdravljeno) return;
     this.pozdravljeno = true;
     this.setPhase('greeting');
-    // Live API ne pozdravlja sam — damo modelu znak da započne razgovor.
+
     this.gemini.sendText(
       `[SISTEM] Pozivaoc je upravo uspostavio telefonski poziv sa Giga.ba. ` +
         `Započni razgovor pozdravom: "${this.settings.openingMessage}" i kratko pitaj kako možeš pomoći. ` +
@@ -366,13 +339,6 @@ export class CallSession extends EventEmitter {
     );
   }
 
-  /**
-   * Ponovno spajanje kad Gemini sesija padne u sred razgovora.
-   *
-   * Zašto: dešavalo se da asistentica utihne na pola razgovora (sesija zatvorena
-   * zbog mreže ili limita) i kupac ostane sam na liniji. Sada se tiho spojimo
-   * ponovo i nastavimo, uz kratku rečenicu da kupac zna da smo tu.
-   */
   private async ponovnoSpajanje(razlog: string): Promise<void> {
     if (this.ended || this.reconnectInFlight) return;
     if (this.reconnects >= 3) {
@@ -395,21 +361,13 @@ export class CallSession extends EventEmitter {
     } catch (err) {
       log.error(`Poziv ${this.id}: ponovno spajanje nije uspjelo (${(err as Error).message}).`);
       this.reconnectInFlight = false;
-      // probaj još jednom kasnije
+
       setTimeout(() => void this.ponovnoSpajanje('pokušaj 2'), 800);
       return;
     }
     this.reconnectInFlight = false;
   }
 
-  /**
-   * ZAŠTITA OD IZMIŠLJANJA.
-   *
-   * 20.12.2026: asistentica je bez ijednog poziva alata izmislila artikle
-   * („Gejmerski sto E-Sport", „ULTRADESK DESTROYER") kojih nema na giga.ba.
-   * Sada provjeravamo: ako je izgovorila cijenu ili naziv bez podataka, šaljemo
-   * modelu ispravku da odmah kaže tačno stanje, a greška ide u log.
-   */
   private provjeriIzmisljanje(): void {
     if (this.ended || !this.gemini) return;
     const tekst = this.liveOutTranscript.trim();
@@ -417,8 +375,7 @@ export class CallSession extends EventEmitter {
     const pominjeCijenu = /\b\d{2,5}\s*(km|maraka|marke)\b/i.test(tekst) || /\bmaraka\b/i.test(tekst);
     const pominjeArtikal =
       /(stol|stolic|ormar|komod|krevet|polica|tepih|jelka|trosjed|sofa|fotelj|madrac)/i.test(tekst);
-    // Pominjanje BRENDA bez provjere je isti prekršaj (npr. „mislite li na UNIQ?")
-    // kad je kupac tražio sasvim drugi model (20.12.2026 — „Codul" -> UNIQ).
+
     if (!this.brendoviSkupljeni) {
       try {
         this.brendovi = new Set(this.store.brands().map((b) => b.toUpperCase()));
@@ -431,8 +388,7 @@ export class CallSession extends EventEmitter {
       w.replace(/[ČĆŽŠĐ]/g, (c) => ({ Č: 'C', Ć: 'C', Ž: 'Z', Š: 'S', Đ: 'D' })[c] ?? c),
     );
     const pominjeBrend = rijeciOdgovora.some((w) => this.brendovi.has(w));
-    // Krug SA alatom: provjeri da li AI pominje brend koji ALAT NIJE vratio
-    // (20.12.2026 — traženo „SHYN ogledalo", a izgovoreno „SHINEZA TV KOMODA").
+
     if (this.toolsThisTurn > 0 && this.dozvoljeniNazivi.size > 0) {
       const uRezultatu = [...this.dozvoljeniNazivi].join(' | ');
       const strani = rijeciOdgovora.filter(
@@ -484,20 +440,20 @@ export class CallSession extends EventEmitter {
         '(npr. "osamdeset pet maraka"), nikada kao cifre ("85 KM").',
       '- Dimenzije izgovaraj riječima, npr. "sto pedeset tri puta četrdeset".',
       '- Kada čitaš listu proizvoda: kratko, po jedan proizvod, bez zagrada, bez šifri i bez linkova.',
-      // 19.12.2026: „Sekund" je zvučalo robotski jer se ponavljalo u svakom koraku.
+
       '- Kada moraš provjeriti podatke (poziv alata), reci kratko da provjeravaš — ali NIKADA ne izgovaraj ' +
         'riječ "sekund". Mijenjaj izraz: "Momenat.", "Samo trenutak.", "Da provjerim.", "Samo da vidim." ' +
         'Nikada ne ponavljaj istu frazu dva puta u istom razgovoru.',
-      // 19.12.2026: model je izmišljao boje (stol „u plavoj" koja ne postoji).
+
       '- BOJE: reci SAMO boju koja piše u polju "boje" tog proizvoda. Ako polja nema, reci da boja nije navedena. ' +
         'Nikada ne izmišljaj boju i ne prenosи boje drugih artikala (stolica iz seta) na ovaj artikal.',
       '- Govori tempom normalnog razgovora, ne brže. Bolje malo sporije i jasnije nego brzo i nejasno.',
-      // ── NARUDŽBA: redoslijed koji se ne preskače ──
+
       '- NARUDŽBA ide STROGO po redu, jedan podatak po jedan: ime, prezime, telefon, ADRESA (ulica i broj), ' +
         'POŠTANSKI BROJ. Ako kupac ne zna poštanski broj, traži NAZIV GRADA. Nikad ne traži dva podatka u istoj rečenici.',
       '- POPUST NA KOLIČINU (isti artikal, ista boja, iste dimenzije): 2-4 komada 5%, 5-9 komada 7%, ' +
         '10 i više 10%. Veći popust ne postoji — ne obećavaj ga. Iznos i uštedu uzmi iz alata za narudžbu.',
-      // Obračun: model NIKAD ne računa u glavi (16.12.2026 — pogrešno je sabrao i izostavio popust).
+
       '- NIKADA ne računaj u glavi. Kad kupac pita "koliko ukupno", "ukupna cijena", "koliko košta sve" ' +
         'ili "sa popustom", OBAVEZNO pozovi alat izracunaj_ukupno i prenesi NJEGOVE brojeve (ukupno_km, popust_ukupno_km). ' +
         'Nikad ne sabiraj sam, ni ne oduzimaj popust po svojoj procjeni.',
@@ -516,7 +472,6 @@ export class CallSession extends EventEmitter {
     return `${base}\n${extra}`;
   }
 
-  // ------------------------------------------------------------- audio in ---
   private onRtpAudio(payload: Buffer): void {
     if (this.ended) return;
     this.lastInboundAt = Date.now();
@@ -524,15 +479,10 @@ export class CallSession extends EventEmitter {
       log.info(`Poziv ${this.id}: prvi audio paket stigao iz telefonije (${payload.length} B).`);
     }
 
-    // ulaw -> PCM16 8 kHz (za mjerenje nivoa i za Gemini)
     const pcm8k = ulawBufferToPcm(payload);
     const level = rmsDbfs(pcm8k);
     if (level > -70) this.emit('inboundLevel', level);
 
-    // --- LOKALNO PREKIDANJE -----------------------------------------
-    // Provjerava se prije svega ostalog i ne zavisi od Gemini-ja: ako kupac
-    // govori dok asistentica govori, ona ućuti odmah. Rješava „neće da prestane
-    // da priča kad je prekinem" (posebno dok čita spisak proizvoda).
     this.provjeriPrekid(level);
 
     if (this.mode === 'echo') {
@@ -542,17 +492,12 @@ export class CallSession extends EventEmitter {
     }
     if (!this.gemini) return;
 
-    // Polu-duplex zaštita (isključena po defaultu): dok asistentica govori, mikrofon
-    // se ne šalje modelu. Rješava slučaj kada zvuk iz zvučnika uđe u mikrofon i
-    // model sam sebe prekine (zvuči kao da "guta" riječi). Cijena: nema prekidanja.
     if (this.cfg.audio.halfDuplex && this.phase === 'speaking') return;
 
     const up = this.inResampler.process(pcm8k);
     if (up.length) {
       this.gemini.sendAudio(up);
-      // Pamti govor kupca (max 30 s) — iz njega poslije pravimo TAČAN transkript.
-      // Snimamo SAMO dok asistentica ne govori — inače u snimak uđe njen glas
-      // iz zvučnika, pa transkript postane besmislica („sto" -> „100").
+
       const asistenticaGovori = this.phase === 'speaking' || this.outQueue.length > 0;
       if (!asistenticaGovori && level > -55 && this.userAudioBytes < 16000 * 2 * 30) {
         this.userAudio.push(Buffer.from(up));
@@ -560,11 +505,10 @@ export class CallSession extends EventEmitter {
       }
     }
     if (level > -45 && this.phase === 'listening') {
-      // govor korisnika — ne mijenjamo fazu agresivno, samo javljamo UI-u
+
       this.emit('userSpeaking', level);
     }
-    // Dijagnostika eha: ako je nivo visok dok asistentica govori, vjerovatno se
-    // njen glas vraća kroz zvučnik u mikrofon (tada pomaze AUDIO_HALF_DUPLEX=1).
+
     if (this.phase === 'speaking' && level > -30) this.echoTicks++;
   }
 
@@ -575,13 +519,12 @@ export class CallSession extends EventEmitter {
       this.bargeInStart = 0;
       return;
     }
-    // Prag je viši od eha sopstvenog glasa, pa se AI ne prekida sama od sebe.
+
     if (level <= this.cfg.audio.bargeInDb) {
       this.bargeInStart = 0;
       return;
     }
-    // Eho zaštita: ako je ulaz jedva glasniji od onoga što mi upravo emitujemo,
-    // to je naš glas iz zvučnika, a ne kupac — ne prekidaj.
+
     if (this.outLevelDb > -45 && level < this.outLevelDb - 6) {
       this.bargeInStart = 0;
       return;
@@ -593,33 +536,31 @@ export class CallSession extends EventEmitter {
     }
     if (sad - this.bargeInStart < this.cfg.audio.bargeInMs) return;
 
-    // Kupac stvarno govori — prekidaj.
     this.bargeInStart = 0;
     this.prekida++;
     const bilo = this.outQueue.length;
     this.ugasiMekano(25);
-    this.suppressOutUntil = sad + 400; // odbaci rep prekinute rečenice
+    this.suppressOutUntil = sad + 400;
     this.flushTranscript();
     this.setPhase('listening');
     log.info(`Poziv ${this.id}: kupac prekinuo — obrisano ${bilo} B odlaznog audija (${this.prekida}. prekid).`);
     this.emit('interrupted');
-    // Javi modelu da je prekinut, da ne nastavi gdje je stao.
+
     this.gemini?.interrupt?.();
   }
 
-  // ------------------------------------------------------------ audio out ---
   private onGeminiAudio(pcm: Buffer): void {
     if (this.ended) return;
-    // Poslije lokalnog prekida kratko odbacujemo audio — to je rep prekinute rečenice.
+
     if (this.suppressOutUntil > Date.now()) return;
-    // Mjeri stvarnu latenciju: koliko ms od kraja kupčeve rečenice do prvog glasa.
+
     if (this.lastUserSpeechEndAt > 0) {
       const ms = Date.now() - this.lastUserSpeechEndAt;
       this.lastUserSpeechEndAt = 0;
       log.info(`Poziv ${this.id}: odgovor za ${ms} ms (od kraja rečenice do prvog glasa).`);
     }
     if (this.phase !== 'speaking') this.setPhase('speaking');
-    const down = this.outResampler.process(pcm); // 24k -> 8k PCM16
+    const down = this.outResampler.process(pcm);
     if (down.length) {
       const ulaw = pcmBufferToUlaw(down);
       this.outQueue = Buffer.concat([this.outQueue, ulaw]);
@@ -634,7 +575,6 @@ export class CallSession extends EventEmitter {
     this.lastOutboundAt = Date.now();
   }
 
-  /** Snimi odlazni audio (µ-law 8 kHz) u WAV — za mjerenje kvaliteta. */
   private startRecording(): void {
     if (!this.cfg.audio.recordCalls) return;
     try {
@@ -665,18 +605,11 @@ export class CallSession extends EventEmitter {
         closeSync(fd);
         log.info(`Poziv ${this.id}: snimka gotova (${(total / this.cfg.audio.sipRate).toFixed(1)} s) -> ${this.recordPath}`);
       } catch {
-        /* ignore */
+
       }
     });
   }
 
-  /**
-   * Zaštita od prekomjernog reda.
-   *
-   * RANIJE: rezalo se na 4 s i to je ODSTRANJIVALO govor ("prekida kad čita katalog").
-   * SADA: model smije biti ispred realnog vremena — zvuk se čuva i šalje tempom telefona.
-   * Red se prazni samo ako pređe 25 s (što znači da telefon ne prima, pa je poziv ionako propao).
-   */
   private trimQueue(): void {
     const frameBytes = Math.round((this.cfg.audio.sipRate * this.cfg.audio.chunkMs) / 1000);
     const maxBytes = (this.cfg.audio.sipRate * 25) | 0;
@@ -688,12 +621,6 @@ export class CallSession extends EventEmitter {
     }
   }
 
-  /**
-   * MEKANO GAŠENJE — umjesto naglog reza.
-   *
-   * 20.12.2026: kad se red isprazni u sred riječi, zvuk „zakrči" (pukne).
-   * Zato zadržimo zadnjih ~20 ms, stišamo ih postepeno i pustimo da se odsviraju.
-   */
   private ugasiMekano(zadrziMs = 20): void {
     const zadrzi = Math.round((this.cfg.audio.sipRate * zadrziMs) / 1000);
     const n = Math.min(zadrzi, this.outQueue.length);
@@ -709,11 +636,10 @@ export class CallSession extends EventEmitter {
       }
       this.outQueue = pcmBufferToUlaw(pcm);
     } catch {
-      /* ako ne uspije, ostaje tišina */
+
     }
   }
 
-  /** Barge-in: model je prekinut — odmah prekini reprodukciju. */
   private handleInterruption(): void {
     if (this.outQueue.length > 0) log.info(`Poziv ${this.id}: prekid — gasim ${this.outQueue.length} B odlaznog audija.`);
     this.ugasiMekano(25);
@@ -722,7 +648,6 @@ export class CallSession extends EventEmitter {
     this.emit('interrupted');
   }
 
-  // -------------------------------------------------------- tool handling ---
   private async handleToolCalls(calls: GeminiToolCall[]): Promise<void> {
     if (!this.gemini) return;
     const responses: Array<{ id: string; name: string; response: Record<string, unknown> }> = [];
@@ -752,19 +677,14 @@ export class CallSession extends EventEmitter {
       this.emit('tool', { name: call.name, args: call.args });
     }
 
-    // Audio koji je model pripremio PRIJE rezultata alata je zastario — ali SAMO
-    // ako ga ima mnogo (dulji odgovor). Kratka najava („Momenat.") mora da se
-    // izgovori do kraja; ranije je brisanje seklo riječ na pola (19.12.2026).
-    // 20.12.2026: 1,2 s je bilo prekratko — sjeklo je „Momenat, samo da provjerim
-    // tu informaciju" na pola riječi. Kratimo samo stvarno dug, zastario govor.
-    const kratkaNajava = this.cfg.audio.sipRate * 6; // ~6 s zvuka
+    const kratkaNajava = this.cfg.audio.sipRate * 6;
     if (this.outQueue.length > kratkaNajava) {
       log.info(`Poziv ${this.id}: gasim ${this.outQueue.length} B zastarjelog audija prije odgovora alata.`);
       this.ugasiMekano(30);
       this.suppressOutUntil = Date.now() + 120;
     }
     this.toolsThisTurn += responses.length;
-    // Zapamti TAČNE nazive iz rezultata alata — model smije govoriti samo o njima.
+
     this.dozvoljeniNazivi.clear();
     for (const r of responses) {
       const json = JSON.stringify(r.response);
@@ -776,8 +696,6 @@ export class CallSession extends EventEmitter {
     this.emit('update', this.snapshot());
   }
 
-  // ---------------------------------------------------------- transkripti ---
-  /** Da li transkript nije naš jezik (drugo pismo ili same besmislene riječi)? */
   private jeNerazumljivo(tekst: string): boolean {
     const t = String(tekst ?? '').trim();
     if (t.length < 3) return false;
@@ -791,13 +709,8 @@ export class CallSession extends EventEmitter {
       this.lastUserText = this.liveInTranscript.trim();
     } else this.liveOutTranscript += text;
 
-    // Pravila administratora: kada kupac pomenu temu iz pravila, pošalji modelu
-    // kratak podsjetnik (bez traženja odgovora) — najviše jednom po pravilu u pozivu.
     if (role === 'user' && finished) this.lastUserSpeechEndAt = Date.now();
 
-    // --- NERAZUMLJIV GOVOR ---------------------------------------------
-    // Gemini povremeno prepozna potpuno drugi jezik (npr. amharski znakovi).
-    // Tada model nastavi da izmišlja temu — bolje je stati i zamoliti ponavljanje.
     if (role === 'user' && finished && this.gemini && this.jeNerazumljivo(this.liveInTranscript)) {
       log.warn(`Poziv ${this.id}: nerazumljiv transkript kupca — tražim ponavljanje.`);
       this.gemini.sendContext(
@@ -835,20 +748,13 @@ export class CallSession extends EventEmitter {
     if (role === 'user' && this.phase === 'speaking' && !this.outQueue.length) this.setPhase('listening');
   }
 
-  /**
-   * Tačan transkript govora kupca (asinhrono — ne koči razgovor).
-   * Gemini Live uz native-audio model daje loš bosanski transkript, pa snimak
-   * govora kupca prepisuje tekst-model i prepisuje unos u bazi.
-   */
   private fixTranscriptAsync(): void {
     if (this.sttInFlight || !this.userAudio.length) return;
     const pcm = Buffer.concat(this.userAudio);
     this.userAudio = [];
     this.userAudioBytes = 0;
-    if (pcm.length < 16000) return; // kraće od 0.5 s — nije govor
+    if (pcm.length < 16000) return;
 
-    // Ako narudžba još nema ime ili prezime, kupac vjerovatno upravo izgovara
-    // ime i prezime — tada tražimo transkript sa uputom za imena (tačnija slova).
     let namjena: 'ime' | undefined;
     try {
       const radna = this.store.getOrderDraft(this.id);
@@ -856,7 +762,7 @@ export class CallSession extends EventEmitter {
       const kratko = pcm.length / 2 / 16000 < 3;
       if (bezImena && kratko) namjena = 'ime';
     } catch {
-      /* nije kritično */
+
     }
 
     this.sttInFlight = true;
@@ -895,14 +801,12 @@ export class CallSession extends EventEmitter {
     this.emit('update', this.snapshot());
   }
 
-  // ------------------------------------------------------------- kraj ------
   private fail(message: string): void {
     this.errorMessage = message;
     log.error(`Poziv ${this.id}: ${message}`);
     this.setPhase('error');
   }
 
-  /** Prekini poziv iz gateway-a (npr. admin "završi poziv"). */
   async hangup(): Promise<void> {
     try {
       if (this.channel?.id) await this.ari.hangup(this.channel.id, 'normal');
@@ -924,8 +828,6 @@ export class CallSession extends EventEmitter {
     const endedAt = new Date();
     const durationMs = endedAt.getTime() - this.startedAt.getTime();
 
-    // Dijagnostika eha: mnogo glasnih frame-ova dok je AI govorila znači da se
-    // njen glas vraća kroz zvučnik u mikrofon (i model tada sam sebe prekida).
     if (this.echoTicks > 25) {
       log.warn(
         `Poziv ${this.id}: ${this.echoTicks} frame-ova eha dok je AI govorila ` +
@@ -934,8 +836,6 @@ export class CallSession extends EventEmitter {
       );
     }
 
-    // Eksplicitno zatvori external media kanal — inače zaostane u Stasis-u i
-    // drži RTP port zauzet za sljedeće pozive.
     if (this.mediaChannelId) {
       try {
         await this.ari.hangup(this.mediaChannelId, 'normal');

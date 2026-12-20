@@ -1,15 +1,8 @@
-/**
- * ZDRAVLJE GEMINI VEZE — zadnja greška koju je Google vratio.
- *
- * Zašto: kada ključ nije važeći, bude opozvan, ili kada na nalogu nema kredita,
- * poziv se normalno spaja ali AI ćuti. Dashboard je tada pokazivao „online",
- * što je zavaravalo. Sada se zadnja greška vidi u /api/status i u panelu.
- */
 
 export interface GeminiHealth {
   lastError: string | null;
   at: number | null;
-  /** Kratak, ljudski opis onoga što treba uraditi. */
+
   hint: string | null;
 }
 

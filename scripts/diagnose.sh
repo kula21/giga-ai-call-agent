@@ -1,12 +1,4 @@
 #!/usr/bin/env bash
-# =============================================================================
-# DIJAGNOSTIKA — pokreni na računaru gdje nešto ne radi, pa pošalji ispis.
-#
-#   wsl bash -lc "cd /mnt/c/giga-ai-call-agent && bash scripts/diagnose.sh"
-#
-# Ne mijenja ništa. Samo čita stanje i na kraju sam napravi testni poziv
-# (bez telefona) da vidi da li AI uopšte proizvodi zvuk.
-# =============================================================================
 set -uo pipefail
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PROJ="$(dirname "$HERE")"

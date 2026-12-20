@@ -1,9 +1,3 @@
-/**
- * TEST SPECIFIKACIJA — provjerava da alat za katalog vraća dimenzije, boje,
- * materijal i DOSTUPNOST za svaki proizvod (traži → detalji).
- *
- * Pokretanje: bash scripts/test-specs.sh
- */
 
 import { loadConfig } from '../config/index.ts';
 import { Store } from '../store/db.ts';

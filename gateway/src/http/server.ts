@@ -1,7 +1,4 @@
-/**
- * REST + WebSocket API za dashboard.
- * Nikad ne vraća tajne (API ključeve, lozinke) — samo "configured: true/false".
- */
+
 import express from 'express';
 import type { Request, Response } from 'express';
 import { createServer, type Server } from 'node:http';
@@ -63,13 +60,10 @@ export async function startHttpServer(ctx: HttpContext): Promise<{ server: Serve
     next();
   });
 
-  // ------------------------------------------------------------- health ----
-  // ----------------------------------------------------------- login ------
-  /** Šifra za ulaz u panel. Postavi DASHBOARD_PASSWORD u .env (default: 8730). */
   const dashboardPassword = process.env.DASHBOARD_PASSWORD || '8730';
-  /** Aktivne sesije (token -> istek). Drži se u memoriji; restart = svi odjavljeni. */
+
   const sessions = new Map<string, number>();
-  const SESSION_MS = 12 * 60 * 60 * 1000; // 12 h
+  const SESSION_MS = 12 * 60 * 60 * 1000;
 
   app.post('/api/auth/login', (req: Request, res: Response) => {
     const password = String((req.body as { password?: string })?.password ?? '').trim();
@@ -111,7 +105,6 @@ export async function startHttpServer(ctx: HttpContext): Promise<{ server: Serve
     });
   });
 
-  // ------------------------------------------------------------- status ----
   app.get('/api/status', async (_req: Request, res: Response) => {
     const ping = await ari.ping();
     let endpoints: Array<{ technology: string; resource: string; state: string }> = [];
@@ -152,9 +145,9 @@ export async function startHttpServer(ctx: HttpContext): Promise<{ server: Serve
       },
       gemini: {
         ...publicView(cfg).gemini,
-        // prikaži model koji se STVARNO koristi (baza > .env)
+
         model: ctx.getSettings().model || cfg.gemini.model,
-        // zadnja greška koju je Google vratio (npr. nema kredita, ključ opozvan)
+
         lastError: getGeminiHealth().lastError,
         hint: getGeminiHealth().hint,
         errorAt: getGeminiHealth().at,
@@ -182,7 +175,6 @@ export async function startHttpServer(ctx: HttpContext): Promise<{ server: Serve
     });
   });
 
-  // ------------------------------------------------------------- config ----
   app.get('/api/config', (_req: Request, res: Response) => {
     const settings = ctx.getSettings();
     res.json({
@@ -223,7 +215,6 @@ export async function startHttpServer(ctx: HttpContext): Promise<{ server: Serve
     res.json({ ok: true, settings: ctx.getSettings() });
   });
 
-  // -------------------------------------------------------------- calls ----
   app.get('/api/calls', (req: Request, res: Response) => {
     const limit = Math.min(Number(req.query.limit ?? 50) || 50, 200);
     const offset = Number(req.query.offset ?? 0) || 0;
@@ -246,7 +237,6 @@ export async function startHttpServer(ctx: HttpContext): Promise<{ server: Serve
     res.json({ ok: true });
   });
 
-  /** Testni izlazni poziv: Asterisk zove softphone i spaja ga na AI. */
   app.post('/api/calls/originate', async (req: Request, res: Response) => {
     const extension = String((req.body ?? {}).extension ?? '').trim();
     if (!/^[0-9]{3,6}$/.test(extension)) {
@@ -260,7 +250,6 @@ export async function startHttpServer(ctx: HttpContext): Promise<{ server: Serve
     }
   });
 
-  // ----------------------------------------------------------- products ----
   app.get('/api/products', (req: Request, res: Response) => {
     const q = (req.query.q as string | undefined)?.trim();
     const limit = Math.min(Number(req.query.limit ?? 30) || 30, 200);
@@ -282,14 +271,7 @@ export async function startHttpServer(ctx: HttpContext): Promise<{ server: Serve
   });
 
   let syncInProgress = false;
-  // ------------------------------------------------------- ai pravila ----
 
-  /**
-   * Zaštita za naša slova (č/ć/š/ž/đ).
-   * Ako je tekst prošao kroz pogrešno kodiranje, naša slova se pretvore u
-   * "replacement" znak U+FFFD. Takav tekst se NE prima — bolje odbiti nego
-   * pustiti AI-ju da izgovara pokvarene riječi.
-   */
   const hasBrokenEncoding = (...texts: Array<string | undefined>): boolean =>
     texts.some((t) => typeof t === 'string' && t.includes('\uFFFD'));
 
@@ -311,7 +293,7 @@ export async function startHttpServer(ctx: HttpContext): Promise<{ server: Serve
       res.status(400).json({ ok: false, error: BROKEN_TEXT_ERROR });
       return;
     }
-    // Okidače ne piše čovjek — ako ih nema, generiše ih AI iz teksta pravila.
+
     let triggers = (body.triggers ?? '').trim();
     if (!triggers && cfg.gemini.apiKey) {
       triggers = await generateTriggers({ title: body.title, answer: body.answer }, cfg.gemini.apiKey);
@@ -327,7 +309,6 @@ export async function startHttpServer(ctx: HttpContext): Promise<{ server: Serve
     res.json({ ok: true, rule });
   });
 
-  /** Ponovo izračunaj okidače (AI) za jedno pravilo ili za sva. */
   app.post('/api/rules/regenerate', async (req: Request, res: Response) => {
     if (!cfg.gemini.apiKey) {
       res.status(400).json({ ok: false, error: 'GEMINI_API_KEY nije postavljen.' });
@@ -354,7 +335,7 @@ export async function startHttpServer(ctx: HttpContext): Promise<{ server: Serve
       res.status(400).json({ ok: false, error: BROKEN_TEXT_ERROR });
       return;
     }
-    // Ako je tekst pravila izmijenjen a okidači nisu ručno zadati — obnovi ih.
+
     const current = store.getRule(id);
     let triggers = body.triggers;
     if (current && !triggers && body.answer && body.answer !== current.answer && cfg.gemini.apiKey) {
@@ -383,14 +364,12 @@ export async function startHttpServer(ctx: HttpContext): Promise<{ server: Serve
     res.json({ ok: true });
   });
 
-  /** Test: koja bi pravila reagovala na datu rečenicu kupca. */
   app.post('/api/rules/test', (req: Request, res: Response) => {
     const text = String((req.body as { text?: string })?.text ?? '');
     const matched = store.matchRules(text);
     res.json({ text, matched: matched.map((r) => ({ id: r.id, title: r.title })) });
   });
 
-  // ------------------------------------------------------- narudzbe ------
   app.get('/api/orders', (req: Request, res: Response) => {
     const status = req.query.status ? String(req.query.status) : undefined;
     const limit = Math.min(Number(req.query.limit ?? 200) || 200, 1000);
@@ -497,7 +476,6 @@ export async function startHttpServer(ctx: HttpContext): Promise<{ server: Serve
     }
   });
 
-  // -------------------------------------------------------- knowledge ------
   app.get('/api/knowledge', async (_req: Request, res: Response) => {
     try {
       const { readFile } = await import('node:fs/promises');
@@ -509,7 +487,6 @@ export async function startHttpServer(ctx: HttpContext): Promise<{ server: Serve
     }
   });
 
-  // ----------------------------------------------------- gemini test -------
   app.post('/api/gemini/test', async (_req: Request, res: Response) => {
     if (!cfg.gemini.apiKey) {
       return res.status(400).json({ ok: false, error: 'GEMINI_API_KEY nije postavljen u .env' });
@@ -541,10 +518,8 @@ export async function startHttpServer(ctx: HttpContext): Promise<{ server: Serve
     }
   });
 
-  // --------------------------------------------------------------- 404 -----
   app.use((_req: Request, res: Response) => res.status(404).json({ error: 'Nepoznata ruta.' }));
 
-  // ------------------------------------------------------------- WS live ---
   const server = createServer(app);
   const wss = new WebSocketServer({ server, path: '/api/live' });
   const clients = new Set<WebSocket>();

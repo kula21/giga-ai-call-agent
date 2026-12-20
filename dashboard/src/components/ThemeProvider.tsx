@@ -1,12 +1,5 @@
 'use client';
 
-/**
- * TEMA — dark / light, sa čuvanjem izbora i praćenjem sistemske postavke.
- *
- * Klasa `dark` ili `light` ide na <html>. Boje su u CSS varijablama (globals.css),
- * pa prelaz bude trenutan i bez treperenja.
- */
-
 import { createContext, useCallback, useContext, useEffect, useState } from 'react';
 
 type Theme = 'dark' | 'light';
@@ -21,7 +14,6 @@ const Ctx = createContext<ThemeCtx | null>(null);
 
 export const THEME_STORAGE_KEY = 'giga-theme';
 
-/** Skripta koja se izvršava prije renderovanja — sprječava "bijesak" pogrešne teme. */
 export const themeInitScript = `
 (function(){
   try {
@@ -52,7 +44,7 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
     try {
       localStorage.setItem(THEME_STORAGE_KEY, next);
     } catch {
-      /* privatni režim — nema veze */
+
     }
   }, []);
 

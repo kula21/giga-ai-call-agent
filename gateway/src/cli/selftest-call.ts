@@ -1,15 +1,4 @@
-/**
- * CALL SELF-TEST — provjera kompletnog pozivnog toka kroz gateway, BEZ softphone-a.
- *
- * Koristi Asterisk "Local" kanal koji ulazi u dialplan (ekstenzija 600) i time u
- * Stasis aplikaciju. Time se vježba isti kod kao za pravi SIP poziv:
- *   StasisStart -> answer -> bridge -> externalMedia -> RTP -> (echo/Gemini) -> RTP
- *
- * Zvuk u poziv ubacujemo ARI playback-om, jer Local kanal sam ne proizvodi audio.
- * (U stvarnom pozivu to radi softphone — odmah šalje tišinu/govor.)
- *
- * Pokretanje: bash scripts/selftest-call.sh
- */
+
 import { loadConfig } from '../config/index.ts';
 import { logger } from '../util/logger.ts';
 
@@ -61,14 +50,13 @@ async function main(): Promise<void> {
   log.info(`3/5 Gateway je preuzeo ${active.length} poziv(a): ${active.map((c) => `${c.id} (${c.mode}, ${c.phase})`).join(', ')}`);
 
   log.info('4/5 Ubacujem audio u poziv (ARI playback) i mjerim RTP...');
-  // Asterisk "Local" kanal ima dvije noge (obje uđu u Stasis) pa audio može
-  // završiti na bilo kojoj. Pokušavamo nekoliko puta dok ne vidimo RTP.
+
   let withAudio: ActiveResp['calls'] = [];
   for (let attempt = 1; attempt <= 3 && withAudio.length === 0; attempt++) {
     try {
       await ari('POST', `/channels/${encodeURIComponent(channel.id)}/play?media=sound:demo-congrats`);
     } catch {
-      /* kanal možda već završen */
+
     }
     await sleep(2500);
     active = (await gw<ActiveResp>('/api/calls/active')).calls;
@@ -86,7 +74,7 @@ async function main(): Promise<void> {
   try {
     await ari('DELETE', `/channels/${encodeURIComponent(channel.id)}?reason=normal`);
   } catch {
-    /* već završen */
+
   }
   await sleep(1500);
 

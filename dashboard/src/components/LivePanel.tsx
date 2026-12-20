@@ -119,14 +119,12 @@ export function LivePanel({ initialCalls }: { initialCalls: CallSnapshot[] }) {
   const [note, setNote] = useState<string | null>(null);
   const pollRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
-  // Fallback polling ako WS ne radi
   useEffect(() => {
     pollRef.current = setInterval(async () => {
       try {
         const res = await api.activeCalls();
         setCalls(res.calls);
       } catch {
-        /* gateway nedostupan — zadrži zadnje stanje */
       }
     }, 3000);
     return () => {

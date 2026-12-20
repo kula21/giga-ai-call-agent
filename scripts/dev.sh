@@ -1,10 +1,4 @@
 #!/usr/bin/env bash
-# =============================================================================
-# GIGA AI VOICE — pokretanje cijelog lokalnog stacka (u WSL2)
-#   bash scripts/dev.sh          -> Asterisk + Gateway
-#   bash scripts/dev.sh stop     -> zaustavi oba
-# Dashboard se pokreće odvojeno na Windowsu:  cd dashboard && npm run dev
-# =============================================================================
 set -uo pipefail
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PROJ="$(dirname "$HERE")"

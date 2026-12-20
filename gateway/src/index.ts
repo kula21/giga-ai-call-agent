@@ -1,11 +1,4 @@
-/**
- * GIGA AI VOICE — ulazna tačka gateway-a.
- *
- *  Asterisk (ARI) --> ovaj proces --> Gemini Live --> nazad u poziv
- *
- * Pokretanje:  bash scripts/dev.sh     (preporučeno)
- * ili:         cd gateway && npm start
- */
+
 import { loadConfig, missingConfig } from './config/index.ts';
 import { DEFAULT_ASSISTANT, type AssistantSettings } from './config/defaults.ts';
 import { logger, setLogLevel } from './util/logger.ts';
@@ -38,7 +31,6 @@ if (missing.length > 0) {
   log.warn('GATEWAY_ECHO_MODE=1 — echo režim je uključen ručno (Gemini se ne koristi).');
 }
 
-// ---------------------------------------------------------------- storage ---
 const store = new Store(cfg.dbPath);
 store.closeStaleCalls();
 
@@ -49,8 +41,6 @@ function getSettings(): AssistantSettings {
     if (stored[key] !== undefined && stored[key] !== '') merged[key] = stored[key];
   }
 
-  // Ako je prompt u kodu noviji od onog sačuvanog u bazi, koristi novi.
-  // (Bez ovoga izmjene prompta u kodu nikad ne bi stupile na snagu.)
   if (stored.promptVersion !== DEFAULT_ASSISTANT.promptVersion) {
     merged.systemPrompt = DEFAULT_ASSISTANT.systemPrompt;
     merged.promptVersion = DEFAULT_ASSISTANT.promptVersion;
@@ -64,7 +54,6 @@ function getSettings(): AssistantSettings {
   return merged as unknown as AssistantSettings;
 }
 
-// ------------------------------------------------------------------- ARI ----
 const ari = new AriClient(cfg.ari);
 const calls = new CallManager(ari, cfg, store, getSettings);
 calls.attach();
@@ -83,7 +72,7 @@ ari.on('state', (state: string) => {
 const ping = await ari.ping();
 if (ping.ok) {
   log.info(`Asterisk ${ping.version} — ARI radi.`);
-  // Očisti kanale koji su zaostali iz prethodnog rada (drže RTP portove).
+
   const cleaned = await calls.cleanupStaleMedia();
   if (cleaned > 0) log.info(`Očišćeno ${cleaned} zaostalih media kanala od prethodnog rada.`);
 } else {
@@ -92,7 +81,6 @@ if (ping.ok) {
 }
 ari.connectEvents();
 
-// ---------------------------------------------------------------- HTTP -----
 const http = await startHttpServer({
   cfg,
   store,
@@ -102,7 +90,6 @@ const http = await startHttpServer({
   startedAt,
 });
 
-// -------------------------------------------------------------- katalog ----
 const before = store.catalogStats();
 if (before.products === 0) {
   log.info('Lokalni katalog je prazan — preuzimam javnu ponudu giga.ba...');
@@ -120,7 +107,6 @@ if (cfg.privacy.retentionDays > 0) {
   if (deleted > 0) log.info(`Obrisano ${deleted} starih testnih poziva (retencija ${cfg.privacy.retentionDays} dana).`);
 }
 
-// -------------------------------------------------------------- shutdown ----
 let shuttingDown = false;
 async function shutdown(signal: string): Promise<void> {
   if (shuttingDown) return;

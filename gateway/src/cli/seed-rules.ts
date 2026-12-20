@@ -1,12 +1,3 @@
-/**
- * Početna pravila za AI asistenticu (samo namještaj, Giga.ba).
- *
- * Pokretanje:
- *   wsl bash -lc "cd /mnt/e/giga-ai-voice && bash scripts/seed-rules.sh"
- *
- * Idempotentno: ako pravilo sa istim nazivom postoji, tekst se osvježi.
- * Administrator ih kasnije mijenja u dashboardu (Pravila).
- */
 
 import { loadConfig } from '../config/index.ts';
 import { Store } from '../store/db.ts';
@@ -20,14 +11,14 @@ interface SeedRule {
   triggers: string;
   answer: string;
   priority: number;
-  /** true = pravilo važi uvijek, bez okidača (ne generiše ih AI). */
+
   global?: boolean;
 }
 
 const RULES: SeedRule[] = [
   {
     title: 'Nemamo poslovnicu (salon)',
-    // okidače generiše AI (vidi main) — čovjek ih ne piše
+
     triggers: '',
     answer:
       'Poštovani, nemamo salon — prodaja ide preko web shopa uz dostavu. Zbog toga Vam sve detalje ' +
@@ -53,7 +44,7 @@ const RULES: SeedRule[] = [
   },
   {
     title: 'Dostupnost — čitaj tačno kako piše',
-    // Prazno = pravilo važi uvijek (bez okidača).
+
     global: true,
     triggers: '',
     answer:

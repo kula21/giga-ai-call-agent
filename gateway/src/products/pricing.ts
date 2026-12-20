@@ -1,21 +1,9 @@
-/**
- * OBRAČUN CIJENE I KOLIČINSKIH POPUSTA — jedno mjesto za sve alate.
- *
- * Pravilo (vlasnik, 16.12.2026):
- *   2–4 ista artikla  -> 5%
- *   5–9 istih artikala -> 7%
- *   10 i više          -> 10%
- * Ništa preko toga. Popust važi samo za ISTI artikal (ista boja, iste dimenzije)
- * i ne sabira se sa drugim popustima.
- *
- * Model NIKAD ne smije računati u glavi — uvijek dobija izračunato odavde.
- */
 
 export interface Stavka {
   naziv: string;
   kolicina: number;
   cijena: number | null;
-  /** Ključ artikla (handle iz kataloga) — da se iste varijante grupišu. */
+
   kljuc?: string;
 }
 
@@ -33,9 +21,9 @@ export interface Obracun {
   ukupno_prije_popusta_km: number;
   popust_ukupno_km: number;
   ukupno_km: number;
-  /** Samo grupe koje imaju popust (za izgovor kupcu). */
+
   popusti: Grupa[];
-  /** Ima li uopšte popusta. */
+
   ima_popusta: boolean;
 }
 

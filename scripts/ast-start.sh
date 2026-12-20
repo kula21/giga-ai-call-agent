@@ -1,10 +1,4 @@
 #!/usr/bin/env bash
-# =============================================================================
-# GIGA AI VOICE — pokretanje projektnog Asteriska (WSL2)
-# Ne dira sistemski asterisk servis (/etc/asterisk, port 5060).
-#   bash scripts/ast-start.sh          -> pokreni
-#   bash scripts/ast-start.sh stop     -> zaustavi
-# =============================================================================
 set -uo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -13,7 +7,6 @@ RUN="$PROJ/.runtime"
 GEN_CONF="$RUN/asterisk.conf"
 PIDF="$RUN/asterisk.pid"
 CONSOLE="$RUN/asterisk-console.log"
-# Control socket NE MOŽE biti na /mnt/e (9p ne podržava Unix sockete) -> nativni FS
 NATIVE_RUN="${HOME:-/tmp}/.giga-ai-voice/run"
 
 mkdir -p "$RUN/log" "$RUN/spool" "$RUN/db" "$RUN/keys" "$NATIVE_RUN" "$RUN/conf"
@@ -34,7 +27,6 @@ if [ "${1:-}" = "stop" ]; then
   exit 0
 fi
 
-# 1) Generiši konfiguraciju iz šablona
 sed -e "s|@PROJ@|$PROJ|g" -e "s|@NATIVE_RUN@|$NATIVE_RUN|g" \
     "$PROJ/asterisk/asterisk.conf.template" > "$GEN_CONF"
 
@@ -44,7 +36,6 @@ if [ -f "$PIDF" ] && kill -0 "$(cat "$PIDF")" 2>/dev/null; then
 fi
 stop_ast
 
-# 2) Pokreni
 echo "Pokrećem Asterisk: $GEN_CONF"
 setsid nohup asterisk -C "$GEN_CONF" -f -vv >"$CONSOLE" 2>&1 < /dev/null &
 echo $! > "$PIDF"

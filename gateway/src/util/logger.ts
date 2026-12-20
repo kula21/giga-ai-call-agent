@@ -1,7 +1,4 @@
-/**
- * Minimalni logger — bez zavisnosti, sa nivoima i kontekstom.
- * Cilj: čitljiv log u konzoli i u .runtime/gateway.log.
- */
+
 export type LogLevel = 'debug' | 'info' | 'warn' | 'error';
 
 const LEVELS: Record<LogLevel, number> = { debug: 10, info: 20, warn: 30, error: 40 };
@@ -13,7 +10,6 @@ export function setLogLevel(level: string): void {
   if (level in LEVELS) currentLevel = level as LogLevel;
 }
 
-/** Dodaj sink (npr. zapis u fajl ili WebSocket za dashboard). */
 export function addLogSink(fn: (line: string) => void): void {
   listeners.push(fn);
 }
@@ -29,7 +25,7 @@ function write(level: LogLevel, scope: string, msg: string, extra?: unknown): vo
     try {
       l(extra !== undefined ? `${line} ${safeStringify(extra)}` : line);
     } catch {
-      /* sink greška ne smije srušiti poziv */
+
     }
   }
 }

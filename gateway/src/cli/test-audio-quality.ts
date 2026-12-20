@@ -1,14 +1,3 @@
-/**
- * KVALITET ZVUKA — mjeri se na STVARNOM glasu Gemini (ne na testnom tonu).
- *
- * Snimi 24 kHz PCM koji Gemini pošalje, pa ga provuci kroz:
- *   STARO: običan prosjek 3 uzorka (kako je bilo)
- *   NOVO : FIR low-pass 48 tapova (kako je sada)
- * i uporedi koliko energije iznad telefonskog opsega ostane (aliasing = šuštanje,
- * "gutanje" slova).
- *
- * Pokretanje: bash scripts/test-audio-quality.sh
- */
 
 import { loadConfig } from '../config/index.ts';
 import { GeminiLiveSession } from '../gemini/live.ts';
@@ -16,7 +5,6 @@ import { PcmResampler } from '../audio/resampler.ts';
 
 const cfg = loadConfig();
 
-/** Snimi ~2.5 s glasa modela. */
 async function capture(): Promise<Int16Array> {
   const chunks: Buffer[] = [];
   await new Promise<void>((resolve, reject) => {
@@ -54,7 +42,6 @@ async function capture(): Promise<Int16Array> {
   return new Int16Array(all.buffer, all.byteOffset, all.length / 2);
 }
 
-/** Stara metoda: prosjek 3 uzorka pa svaki treći. */
 function boxDown3(x: Int16Array): Float64Array {
   const n = Math.floor(x.length / 3);
   const out = new Float64Array(n);
@@ -62,7 +49,6 @@ function boxDown3(x: Int16Array): Float64Array {
   return out;
 }
 
-/** Nova metoda: pravi resampler iz gatewaya (FIR). */
 function newDown3(x: Int16Array): Float64Array {
   const rs = new PcmResampler(24000, 8000);
   const buf = Buffer.from(x.buffer, x.byteOffset, x.length * 2);
@@ -72,12 +58,11 @@ function newDown3(x: Int16Array): Float64Array {
   return arr;
 }
 
-/** Energija u opsegu [lo, hi) Hz (Goertzel po binovima). */
 function bandEnergy(x: Float64Array, lo: number, hi: number, rate = 8000): number {
   let sum = 0;
   let count = 0;
   for (let f = lo; f < hi; f += 100) {
-    // prozor od 0.2 s da Goertzel bude stabilan
+
     const seg = x.subarray(0, Math.min(x.length, rate * 0.2));
     const k = (2 * Math.PI * f) / rate;
     let s0 = 0;

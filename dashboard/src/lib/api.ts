@@ -11,16 +11,6 @@ import type {
   StatusResponse,
 } from './types';
 
-/**
- * Adresa gateway-a.
- *
- * Podrazumijevano: `/api/gw` — dakle ISTO PORIJEKLO, kroz Next-ov proxy
- * (`app/api/gw/[...path]/route.ts`). Zato panel radi i lokalno i sa drugog
- * računara u mreži (i preko tunela), a gateway ne mora biti otvoren za spolja.
- *
- * Ako želiš da browser ide direktno na gateway (stari način), postavi
- * NEXT_PUBLIC_GATEWAY_URL=http://<host>:4001 — tada mora raditi CORS.
- */
 export const GATEWAY_URL = (
   process.env.NEXT_PUBLIC_GATEWAY_URL?.replace(/\/+$/, '') || '/api/gw'
 );
@@ -28,7 +18,7 @@ export const GATEWAY_URL = (
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const res = await fetch(`${GATEWAY_URL}${path}`, {
     ...init,
-    // charset=utf-8 je obavezan da naša slova (č/ć/š/ž/đ) stignu tačno kako su upisana
+
     headers: { 'Content-Type': 'application/json; charset=utf-8', ...(init?.headers ?? {}) },
     cache: 'no-store',
   });

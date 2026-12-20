@@ -1,7 +1,4 @@
-/**
- * Probni upiti za pretragu — da vidimo šta alat vrati na opisne upite.
- * Pokretanje: node --no-warnings --env-file-if-exists=.env gateway/src/cli/_probe-search.ts
- */
+
 import { Store } from '../store/db.ts';
 import { executeTool } from '../gemini/tools.ts';
 import { PROJECT_ROOT } from '../config/index.ts';

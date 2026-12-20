@@ -1,10 +1,3 @@
-# =============================================================================
-# SIP PROBE - provjerava da li Windows moze da prica sa Asteriskom u WSL-u.
-# Salje jedan SIP OPTIONS paket na zadati host:port i ceka odgovor.
-#
-#   powershell -ExecutionPolicy Bypass -File scripts\sip-probe.ps1
-#   powershell -ExecutionPolicy Bypass -File scripts\sip-probe.ps1 -Server 127.0.0.1 -Port 5160
-# =============================================================================
 param(
     [string]$Server = "172.30.71.173",
     [int]$Port = 5160

@@ -1,7 +1,4 @@
-/**
- * Ručna sinhronizacija javnog kataloga:  npm run catalog
- * (u gateway folderu) ili  bash scripts/sync-catalog.sh
- */
+
 import { loadConfig } from '../config/index.ts';
 import { Store } from '../store/db.ts';
 import { syncCatalog } from '../products/gigaCatalog.ts';

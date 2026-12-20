@@ -1,10 +1,3 @@
-/**
- * Provjera da naša slova (č/ć/š/ž/đ) prolaze cijeli put bez ijedne promjene:
- *   API -> SQLite -> prompt za AI
- *
- * Pokretanje: bash scripts/test-encoding.sh
- * Vraća exit code 1 ako se ijedan znak promijeni.
- */
 
 const API = process.env.GATEWAY_URL ?? 'http://127.0.0.1:4001';
 

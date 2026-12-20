@@ -1,6 +1,3 @@
-# Provjera da li UDP od WSL-a stize na Windows (isto kao RTP zvuk iz Asteriska).
-# U "mirrored" rezimu WSL i Windows dijele 127.0.0.1, pa testiramo preko loopbacka.
-# PowerShell 5.1: fajl je namjerno cist ASCII.
 
 $ErrorActionPreference = 'Stop'
 

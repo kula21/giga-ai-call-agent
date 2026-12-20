@@ -1,14 +1,3 @@
-/**
- * PROXY KA GATEWAY-u (isto porijeklo).
- *
- * Zašto: dashboard je dosad zvao `http://127.0.0.1:4001` iz BROWSERA. Na drugom
- * računaru u mreži taj `127.0.0.1` je taj drugi računar — pa je panel bio prazan.
- *
- * Sada browser zove `/api/gw/...` na svom Next serveru, a Next (koji radi na
- * računaru gdje je gateway) prosljeđuje zahtjev na `127.0.0.1:4001`.
- * Posljedica: radi lokalno, radi preko LAN-a, radi preko tunela — a gateway
- * ostaje zatvoren za spolja.
- */
 
 import type { NextRequest } from 'next/server';
 

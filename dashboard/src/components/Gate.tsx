@@ -1,12 +1,5 @@
 'use client';
 
-/**
- * ULAZ U SISTEM — šifra se provjerava na gatewayu (DASHBOARD_PASSWORD, default 8730),
- * pa se panel otvori i pusti zavjesa.
- *
- * Token se čuva u localStorage (12 h); „Odjavi se" ga briše.
- */
-
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import { GATEWAY_URL } from '@/lib/api';
@@ -27,7 +20,7 @@ export function clearAuthToken(): void {
   try {
     localStorage.removeItem(TOKEN_KEY);
   } catch {
-    /* ignore */
+
   }
 }
 
@@ -41,7 +34,6 @@ export function Gate({ children }: { children: React.ReactNode }) {
   const [shake, setShake] = useState(0);
   const inputRef = useRef<HTMLInputElement>(null);
 
-  // provjeri postojeći token
   useEffect(() => {
     const token = getAuthToken();
     if (!token) {
@@ -61,7 +53,6 @@ export function Gate({ children }: { children: React.ReactNode }) {
     }
   }, [status]);
 
-  // osluškuj odjavu iz sidebara
   useEffect(() => {
     const handler = () => {
       clearAuthToken();
@@ -86,11 +77,11 @@ export function Gate({ children }: { children: React.ReactNode }) {
         const data = (await res.json()) as { ok: boolean; token?: string; error?: string };
         if (data.ok && data.token) {
           localStorage.setItem(TOKEN_KEY, data.token);
-          // poslije prijave zavjesa se igra ponovo
+
           try {
             sessionStorage.removeItem(CURTAIN_SEEN_KEY);
           } catch {
-            /* ignore */
+
           }
           setStatus('unlocked');
         } else {
@@ -133,7 +124,7 @@ export function Gate({ children }: { children: React.ReactNode }) {
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
         >
-          {/* LIJEVA STRANA — brend */}
+
           <div className="relative hidden flex-col justify-between border-r border-line/10 p-12 lg:flex">
             <div className="relative flex items-center gap-3">
               <BrandLogo className="h-14 w-auto max-w-[240px]" />
@@ -170,7 +161,6 @@ export function Gate({ children }: { children: React.ReactNode }) {
             </div>
           </div>
 
-          {/* DESNA STRANA — šifra */}
           <div className="relative flex flex-col justify-center px-8 sm:px-14">
             <motion.div
               key={shake}

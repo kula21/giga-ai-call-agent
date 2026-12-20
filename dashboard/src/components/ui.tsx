@@ -128,7 +128,6 @@ export function Spinner({ className = 'h-4 w-4' }: { className?: string }) {
   );
 }
 
-/** Naslov stranice: veliki serif, mono oznaka i crvena linija. */
 export function PageHeader({
   title,
   tag,

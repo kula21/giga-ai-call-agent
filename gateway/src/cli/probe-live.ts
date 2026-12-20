@@ -1,12 +1,4 @@
-/**
- * PROBE LIVE — provjerava radi li Gemini Live model uopšte.
- *
- * Pokretanje: node --no-warnings gateway/src/cli/probe-live.ts
- *
- * Ispisuje: je li sesija otvorena, koliko je poruka stiglo, koliko audio bajtova,
- * je li model progovorio i kojim razlogom je sesija zatvorena. Koristi se kad
- * poziv nema zvuka, da se razlikuje problem modela od problema telefonije.
- */
+
 import { loadConfig } from '../config/index.ts';
 
 const cfg = loadConfig();
@@ -50,8 +42,7 @@ const sesija = await GeminiLiveSession.connect({
   },
 });
 
-// Pošalji kratku tišinu da model dobije "audio" i progovori (kao u pozivu).
-const tisina = Buffer.alloc(16000 * 2); // 1 s PCM16 16 kHz
+const tisina = Buffer.alloc(16000 * 2);
 sesija.sendAudio(tisina);
 
 for (let i = 0; i < 40 && bajtova === 0; i++) await new Promise((r) => setTimeout(r, 250));

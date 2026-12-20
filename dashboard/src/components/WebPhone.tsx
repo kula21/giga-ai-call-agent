@@ -1,17 +1,5 @@
 'use client';
 
-/**
- * WEB TELEFON — zamjena za MicroSIP, direktno u dashboardu.
- *
- * Kako radi:
- *   browser  ──SIP preko WebSocketa──▶  Asterisk (http server 8090, putanja /ws)
- *            ──WebRTC (DTLS-SRTP)───▶  zvuk
- *
- * Registruje se kao ekstenzija 2001. Poziv na 600 ide AI asistentici.
- *
- * Napomena: zvuk ide preko WebRTC-a, pa radi samo u browseru (u Node-u ne).
- */
-
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 
@@ -58,7 +46,6 @@ export function WebPhone({ defaultNumber = '600' }: { defaultNumber?: string }) 
   const analyserRef = useRef<{ ctx: AudioContext; raf: number } | null>(null);
   const micAnalyserRef = useRef<{ ctx: AudioContext; raf: number } | null>(null);
 
-  /* ---------------------------------------------------------- registracija */
   useEffect(() => {
     let disposed = false;
 
@@ -111,7 +98,7 @@ export function WebPhone({ defaultNumber = '600' }: { defaultNumber?: string }) 
       try {
         uaRef.current?.stop?.();
       } catch {
-        /* ignore */
+
       }
       if (timerRef.current) window.clearInterval(timerRef.current);
       if (analyserRef.current) {
@@ -121,7 +108,6 @@ export function WebPhone({ defaultNumber = '600' }: { defaultNumber?: string }) 
     };
   }, []);
 
-  /* ---------------------------------------------------------------- poziv */
   const dial = useCallback(
     async (target?: string) => {
       const dest = (target ?? number).trim();
@@ -163,10 +149,6 @@ export function WebPhone({ defaultNumber = '600' }: { defaultNumber?: string }) 
     [number, reg],
   );
 
-  /**
-   * Prijem zvuka. Track često stigne KASNIJE od trenutka kada je poziv uspostavljen,
-   * pa se osluškuje `track` događaj i provlači nekoliko puta — bez toga je tišina.
-   */
   const attachRemote = (session: any) => {
     try {
       const pc: RTCPeerConnection | undefined = session?.sessionDescriptionHandler?.peerConnection;
@@ -216,7 +198,6 @@ export function WebPhone({ defaultNumber = '600' }: { defaultNumber?: string }) 
       window.setTimeout(pushTracks, 400);
       window.setTimeout(pushTracks, 1200);
 
-      // --- mjerenje MIKROFONA: da li browser uopšte šalje tvoj glas? ---
       const sender = pc.getSenders().find((s) => s.track && s.track.kind === 'audio');
       if (!sender || !sender.track) {
         setMicIssue('Mikrofon nije aktivan');
@@ -244,7 +225,6 @@ export function WebPhone({ defaultNumber = '600' }: { defaultNumber?: string }) 
     }
   };
 
-  /** Ako browser blokira automatsko puštanje zvuka, ovo je ručno odblokira. */
   const unblockAudio = useCallback(() => {
     const audio = audioRef.current;
     if (!audio) return;
@@ -285,7 +265,7 @@ export function WebPhone({ defaultNumber = '600' }: { defaultNumber?: string }) 
       if (session.state === 'Established' || session.state === 3) await session.bye?.();
       else await session.cancel?.();
     } catch {
-      /* ignore */
+
     }
     endLocal();
   }, [endLocal]);
@@ -301,7 +281,7 @@ export function WebPhone({ defaultNumber = '600' }: { defaultNumber?: string }) 
 
   const press = (k: string) => {
     if (call === 'active') {
-      // tokom poziva šalji DTMF
+
       const session = sessionRef.current;
       session?.sessionDescriptionHandler?.sendDtmf?.(k, { duration: 100 });
     }
@@ -315,7 +295,6 @@ export function WebPhone({ defaultNumber = '600' }: { defaultNumber?: string }) 
     <div className="flex flex-col">
       <audio ref={audioRef} autoPlay playsInline preload="auto" className="sr-only" />
 
-      {/* status */}
       <div className="flex items-center justify-between border-b border-line/10 px-4 py-2.5">
         <div className="flex items-center gap-2">
           <span
@@ -338,7 +317,6 @@ export function WebPhone({ defaultNumber = '600' }: { defaultNumber?: string }) 
         )}
       </div>
 
-      {/* broj */}
       <div className="px-4 pb-1 pt-4">
         <div className="flex min-h-[46px] items-center justify-center">
           <AnimatePresence mode="popLayout">
@@ -355,7 +333,7 @@ export function WebPhone({ defaultNumber = '600' }: { defaultNumber?: string }) 
         </div>
         {inCall && (
           <div className="mt-2 space-y-1.5 px-2">
-            {/* tvoj glas (mikrofon) */}
+
             <div className="flex items-center gap-2">
               <span className={`mono w-7 text-[8px] uppercase tracking-[0.1em] ${micLevel > 0.04 ? 'text-emerald-500' : 'text-fg-faint'}`}>
                 mik
@@ -370,7 +348,7 @@ export function WebPhone({ defaultNumber = '600' }: { defaultNumber?: string }) 
                 ))}
               </div>
             </div>
-            {/* glas AI */}
+
             <div className="flex items-center gap-2">
               <span className={`mono w-7 text-[8px] uppercase tracking-[0.1em] ${level > 0.04 ? 'text-brand-500' : 'text-fg-faint'}`}>
                 ai
@@ -392,7 +370,6 @@ export function WebPhone({ defaultNumber = '600' }: { defaultNumber?: string }) 
         )}
       </div>
 
-      {/* tastatura */}
       <div className="grid grid-cols-3 gap-1.5 px-4 py-3">
         {KEYS.map(([k, sub]) => (
           <button
@@ -408,7 +385,6 @@ export function WebPhone({ defaultNumber = '600' }: { defaultNumber?: string }) 
         ))}
       </div>
 
-      {/* akcije */}
       <div className="flex items-center justify-center gap-3 px-4 pb-4">
         {!inCall ? (
           <button

@@ -1,17 +1,4 @@
-/**
- * Minimalni RTP endpoint za Asterisk `externalMedia`.
- *
- * Zašto vlastita implementacija: potrebno nam je samo mono PCM16 (slin) u oba
- * smjera, simetričan UDP socket i učenje payload type-a. `dgram` + mali parser
- * je pouzdaniji od teških RTP biblioteka i lakše se prati u logu.
- *
- * Ključne pojedinosti:
- *  - jedan UDP socket za slanje i primanje (symetric RTP; Asterisk šalje tamo
- *    odakle je dobio paket, a mi odgovaramo na adresu iz prvog paketa)
- *  - payload type se UČI iz prvog paketa koji dođe od Asteriska (za `slin`
- *    ne postoji statički PT; Asterisk koristi dinamički i isti očekuje nazad)
- *  - do tada se odlazni audio kratko drži u redu (max ~200 ms)
- */
+
 import dgram from 'node:dgram';
 import { EventEmitter } from 'node:events';
 import { logger } from '../util/logger.ts';
@@ -19,7 +6,7 @@ import { logger } from '../util/logger.ts';
 const log = logger('rtp');
 
 const RTP_HEADER_LEN = 12;
-const FALLBACK_PT = 0; // PCMU — Asterisk ignorise PT kada je format kanala fiksiran
+const FALLBACK_PT = 0;
 const MAX_HOLDBACK_MS = 200;
 
 export type RtpCodec = 'ulaw' | 'slin';
@@ -28,7 +15,7 @@ export interface RtpOptions {
   port: number;
   sampleRate: number;
   frameMs: number;
-  /** ulaw = G.711 PCMU (PT 0, fiksno) — preporučeno; slin = 16-bit linearni */
+
   codec?: RtpCodec;
 }
 
@@ -51,7 +38,6 @@ export class RtpEndpoint extends EventEmitter {
   private closed = false;
   private noRemoteWarned = false;
 
-  /** statistika za dashboard */
   stats = {
     packetsIn: 0,
     packetsOut: 0,
@@ -68,16 +54,15 @@ export class RtpEndpoint extends EventEmitter {
     this.sampleRate = opts.sampleRate;
     this.codec = opts.codec ?? 'ulaw';
     this.samplesPerFrame = Math.round((opts.sampleRate * opts.frameMs) / 1000);
-    // ulaw = 1 bajt po uzorku, slin = 2 bajta po uzorku
+
     this.frameBytes = this.samplesPerFrame * (this.codec === 'ulaw' ? 1 : 2);
     if (this.codec === 'ulaw') {
-      // PCMU ima statički payload type 0 — nema učenja ni čekanja
+
       this.payloadType = 0;
       this.stats.payloadType = 0;
     }
   }
 
-  /** Da li smo naučili adresu Asteriskovog RTP porta (audio put uspostavljen). */
   get remoteLearned(): boolean {
     return this.remote !== null;
   }
@@ -110,11 +95,10 @@ export class RtpEndpoint extends EventEmitter {
     const parsed = parseRtp(msg);
     if (!parsed) return;
 
-    // Nauči odakle dolazi audio (Asterisk) i koji PT koristi
     if (!this.remote) {
       this.remote = { address: rinfo.address, port: rinfo.port };
       log.info(`RTP izvor naučen: ${rinfo.address}:${rinfo.port}, payload type ${parsed.payloadType}`);
-      // Sada možemo poslati audio koji je čekao
+
       if (this.payloadType !== null) this.flushHoldback();
     }
     if (this.payloadType === null) {
@@ -129,24 +113,16 @@ export class RtpEndpoint extends EventEmitter {
     this.emit('audio', parsed.payload, parsed);
   }
 
-  /**
-   * Pošalji već kodiran payload (ulaw ili PCM16, zavisno od codec-a).
-   * Buffer se sam reže na 20 ms kadrove.
-   *
-   * VAŽNO: dok ne znamo adresu Asteriskovog RTP porta (dolazi iz prvog paketa
-   * koji Asterisk pošalje — simetrični RTP), odlazni audio se kratko drži u
-   * redu. U praksi to traje 20-60 ms jer softphone odmah šalje tišinu.
-   */
   send(input: Buffer): void {
     if (this.closed || input.length === 0) return;
-    // Nepun kadar iz prethodnog poziva se dopunjava novim podacima
+
     const pcm = this.pendingTail.length ? Buffer.concat([this.pendingTail, input]) : input;
     this.pendingTail = Buffer.alloc(0);
 
     if (!this.remote) {
       this.holdback.push(pcm);
       this.holdbackBytes += pcm.length;
-      if (this.holdbackBytes > this.frameBytes * 100) this.holdback = []; // max ~2 s
+      if (this.holdbackBytes > this.frameBytes * 100) this.holdback = [];
       if (!this.noRemoteWarned) {
         this.noRemoteWarned = true;
         log.debug(`Port ${this.port}: čekam prvi RTP od Asteriska da naučim adresu (držim odlazni audio).`);
@@ -155,7 +131,7 @@ export class RtpEndpoint extends EventEmitter {
     }
 
     if (this.payloadType === null) {
-      // Još ne znamo PT — kratko zadrži audio (tipično <40 ms)
+
       this.holdback.push(pcm);
       this.holdbackBytes += pcm.length;
       if (!this.holdbackTimer) {
@@ -166,7 +142,7 @@ export class RtpEndpoint extends EventEmitter {
           this.flushHoldback();
         }, MAX_HOLDBACK_MS);
       }
-      // Zaštita od nekontrolisanog rasta
+
       if (this.holdbackBytes > this.frameBytes * 50) this.holdback = [];
       return;
     }
@@ -189,7 +165,6 @@ export class RtpEndpoint extends EventEmitter {
     const socket = this.socket;
     if (!socket || !this.remote || this.payloadType === null) return;
 
-    // ostatak (nepun kadar) čuvamo do sljedećeg poziva — nema curenja uzoraka
     let offset = 0;
     while (this.frameBytes <= pcm.length - offset) {
       const payload = pcm.subarray(offset, offset + this.frameBytes);
@@ -215,7 +190,6 @@ export class RtpEndpoint extends EventEmitter {
     }
   }
 
-  /** Nepun kadar (manje od frameBytes) koji čeka sljedeći send(). */
   private pendingTail: Buffer = Buffer.alloc(0);
 
   close(): void {
@@ -224,7 +198,7 @@ export class RtpEndpoint extends EventEmitter {
     try {
       this.socket?.close();
     } catch {
-      /* već zatvoren */
+
     }
     this.socket = null;
     this.removeAllListeners();
@@ -279,7 +253,7 @@ export function buildRtp(p: {
   marker?: boolean;
 }): Buffer {
   const header = Buffer.alloc(RTP_HEADER_LEN);
-  header[0] = 0x80; // V=2, P=0, X=0, CC=0
+  header[0] = 0x80;
   header[1] = (p.marker ? 0x80 : 0x00) | (p.payloadType & 0x7f);
   header.writeUInt16BE(p.seq & 0xffff, 2);
   header.writeUInt32BE(p.timestamp >>> 0, 4);

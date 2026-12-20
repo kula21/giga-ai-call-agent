@@ -1,10 +1,4 @@
-/**
- * ARI (Asterisk REST Interface) klijent.
- *  - REST dio: kontroliše kanale i bridge-ove
- *  - WebSocket dio: prima Stasis događaje (StasisStart, ChannelDestroyed, ...)
- *
- * Namjerno bez vanjskih HTTP klijenata (global fetch) i sa jednim WS konektom.
- */
+
 import { EventEmitter } from 'node:events';
 import WebSocket from 'ws';
 import { logger } from '../util/logger.ts';
@@ -64,7 +58,6 @@ export class AriClient extends EventEmitter {
     this.authHeader = `Basic ${Buffer.from(`${cfg.username}:${cfg.password}`).toString('base64')}`;
   }
 
-  // ---------------------------------------------------------------- REST ----
   async request<T = unknown>(method: string, path: string, body?: unknown): Promise<T> {
     const url = `${this.cfg.url}${path}`;
     const init: RequestInit = {
@@ -82,7 +75,6 @@ export class AriClient extends EventEmitter {
     return (text ? JSON.parse(text) : undefined) as T;
   }
 
-  // ------------------------------------------------------------- events ----
   connectEvents(): void {
     if (this.ws) return;
     this.closedByUs = false;
@@ -137,7 +129,6 @@ export class AriClient extends EventEmitter {
     this.ws = undefined;
   }
 
-  // ------------------------------------------------------- call control ----
   async answer(channelId: string): Promise<void> {
     await this.request('POST', `/channels/${encodeURIComponent(channelId)}/answer`);
   }
@@ -165,10 +156,6 @@ export class AriClient extends EventEmitter {
     await this.request('POST', `/bridges/${encodeURIComponent(bridgeId)}/removeChannel`, { channel: channelId });
   }
 
-  /**
-   * External Media kanal: Asterisk nam šalje RTP na external_host i prima RTP od nas.
-   * format=slin => Asterisk nam daje DEKODIRANI PCM16 8 kHz mono (bez G.711 u Node-u).
-   */
   async createExternalMedia(opts: {
     externalHost: string;
     format?: string;
@@ -198,7 +185,6 @@ export class AriClient extends EventEmitter {
     return this.request('POST', `/channels/${encodeURIComponent(channelId)}/play`, { media });
   }
 
-  // ----------------------------------------------------------- statuses ----
   async ping(): Promise<{ ok: boolean; version?: string; startup_time?: string; error?: string }> {
     try {
       const info = await this.request<{ system: { version: string }; status?: { startup_time?: string } }>(

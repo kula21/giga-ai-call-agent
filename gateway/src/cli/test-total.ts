@@ -1,10 +1,3 @@
-/**
- * TEST UKUPNE CIJENE — model mora pozvati alat izracunaj_ukupno i prenijeti
- * NJEGOV iznos, sa popustom. Ovo je regresija na grešku iz stvarnog poziva
- * (rekao "124 marke sa popustom", a tačno je 118,50).
- *
- * Pokretanje: bash scripts/test-total.sh
- */
 
 import { loadConfig } from '../config/index.ts';
 import { DEFAULT_ASSISTANT } from '../config/defaults.ts';

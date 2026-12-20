@@ -1,5 +1,4 @@
 #!/usr/bin/env bash
-# Kratak pregled stanja: Asterisk, gateway, SIP ekstenzije, katalog.
 set -uo pipefail
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PROJ="$(dirname "$HERE")"

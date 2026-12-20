@@ -1,15 +1,3 @@
-/**
- * TEST NARUDŽBE — adresa, poštanski broj/grad i količinski popusti (5% / 7% / 10%).
- *
- * Provjerava:
- *   1. Bez adrese  -> narudžba se NE zapisuje i traži se adresa
- *   2. Bez poštanskog, ali sa gradom -> prolazi
- *   3. 2 komada    -> 5%
- *   4. 5 komada    -> 7%
- *   5. 10 komada   -> 10%
- *
- * Pokretanje: bash scripts/test-discount.sh
- */
 
 import { loadConfig } from '../config/index.ts';
 import { Store } from '../store/db.ts';
@@ -63,7 +51,6 @@ for (const kol of [1, 2, 4, 5, 9, 10]) {
   );
 }
 
-// ── Slučaj iz stvarnog razgovora: 1× NOMAD stolica + 2× SPECTRA ormarić ──
 console.log('\n══ ALAT ZA OBRAČUN (mješovita korpa iz tvog poziva) ══');
 const kalk = (await executeTool(
   'izracunaj_ukupno',
@@ -89,7 +76,6 @@ console.log('\nZadnja narudžba u bazi:', {
   grad: zadnja?.grad,
 });
 
-// Očisti test-narudžbe da ne zagađuju dashboard.
 const ocisceno = store.deleteTestOrders('Test Popust');
 console.log(`Obrisano test-narudžbi: ${ocisceno}`);
 store.close();

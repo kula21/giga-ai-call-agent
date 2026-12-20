@@ -1,14 +1,4 @@
-/**
- * MEDIA SELF-TEST — provjera cijelog audio puta kroz Asterisk, BEZ softphone-a.
- *
- * Pravi jedan mixing bridge i DVA externalMedia kanala (port A i port B).
- * Pošalje 1 kHz ton na port A, pa provjeri šta je stiglo na port B (i obrnuto).
- *
- * Ovo dokazuje da rade: ARI, bridge/softmix, externalMedia, RTP u oba smjera i
- * transkodiranje u `slin` — dakle sve osim samog SIP dijela sa softphone-a.
- *
- * Pokretanje:  bash scripts/selftest-media.sh
- */
+
 import { loadConfig } from '../config/index.ts';
 import { AriClient } from '../ari/client.ts';
 import { RtpEndpoint, type RtpCodec } from '../audio/rtp.ts';
@@ -59,15 +49,11 @@ async function main(): Promise<void> {
   await ari.addChannelToBridge(bridge.id, mediaB.id);
   log.info(`Bridge ${bridge.id} sa kanalima ${mediaA.id} i ${mediaB.id}.`);
 
-  // Asterisk ne emituje RTP na miran bridge. Pustimo kratku tišinu na oba
-  // kanala da Asterisk pošalje prve pakete i da mi naučimo njegove RTP adrese
-  // (u stvarnom pozivu to radi softphone — odmah šalje tišinu).
   await ari.play(mediaA.id, 'sound:silence/1');
   await ari.play(mediaB.id, 'sound:silence/1');
   await new Promise((r) => setTimeout(r, 1400));
   log.info(`Naučene adrese: A=${JSON.stringify(a.stats.payloadType)} B=${JSON.stringify(b.stats.payloadType)}`);
 
-  // Pošalji ton 2 s na A (u realnom vremenu, 20 ms po kadru)
   const tonePcm = tone(2000);
   const toneBuf = CODEC === 'ulaw' ? pcmBufferToUlaw(tonePcm) : tonePcm;
   let offset = 0;
@@ -78,7 +64,7 @@ async function main(): Promise<void> {
     } else {
       a.send(SILENCE);
     }
-    b.send(SILENCE); // drži B aktivan u bridge-u
+    b.send(SILENCE);
   }, FRAME_MS);
 
   await new Promise((r) => setTimeout(r, 3000));
@@ -97,18 +83,17 @@ async function main(): Promise<void> {
   const ok = receivedAtB.length > 10 && recvDbfs > -40;
   log.info(ok ? '✅ AUDIO PUT RADI: zvuk je prošao kroz Asterisk u oba smjera.' : '❌ AUDIO PUT NE RADI.');
 
-  // cleanup
   for (const ch of [mediaA, mediaB]) {
     try {
       await ari.hangup(ch.id, 'normal');
     } catch {
-      /* ignore */
+
     }
   }
   try {
     await ari.deleteBridge(bridge.id);
   } catch {
-    /* ignore */
+
   }
   a.close();
   b.close();

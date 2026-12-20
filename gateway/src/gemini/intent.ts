@@ -1,14 +1,4 @@
-/**
- * RAZUMIJEVANJE KUPČEVE REČENICE (sloj iznad pretrage).
- *
- * Zašto: kupci govore nerazumljivo — „codul", „ono za spavanje", „imaš ono
- * bijelo za 40". Pravila i FTS tu zakažu. Ovaj modul pita tekstualni model da
- * kupčevu rečenicu pretvori u STRUKTURU (vrsta, brend, boja, dimenzija, cijena,
- * količina), pa pretraga ide po tim podacima umjesto po slovima.
- *
- * Model NIKADA ne izmišlja proizvod — bira samo između ponuđenih brendova i
- * vrsta iz stvarnog kataloga. Ako nije siguran, vraća null.
- */
+
 import { logger } from '../util/logger.ts';
 
 const log = logger('intent');
@@ -22,7 +12,7 @@ export interface Namjera {
   dimenzija: string | null;
   cijena: number | null;
   kolicina: number | null;
-  /** Kako je model razumio rečenicu — za log i za odgovor kupcu. */
+
   tumacenje: string;
 }
 
@@ -43,14 +33,6 @@ function ocisti(tekst: string): string {
     .trim();
 }
 
-/**
- * Pretvori kupčevu rečenicu u strukturu.
- *
- * @param rečenica  ono što je kupac rekao (može biti nepismeno/nepotpuno)
- * @param brendovi  stvarni brendovi iz kataloga (model bira SAMO između njih)
- * @param vrste     stvarne vrste proizvoda (stolica, sto, ormar, krevet...)
- * @param nedavno   o čemu je razgovor tekao (za nastavak: „a u crnoj?")
- */
 export async function razumijNamjeru(
   apiKey: string,
   model: string,

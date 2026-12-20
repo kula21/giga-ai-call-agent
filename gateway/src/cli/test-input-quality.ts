@@ -1,10 +1,3 @@
-/**
- * Kvalitet ULAZNOG puta: 8 kHz (telefon) -> 16 kHz (Gemini).
- *
- * Linearna interpolacija (kako je bilo) ostavlja "slike" (imaging) — kopije spektra
- * iznad 8 kHz koje model čuje kao izobličenje i zbog kojih pogrešno prepoznaje riječi.
- * FIR interpolacija (kako treba) ih uklanja.
- */
 
 import { PcmResampler } from '../audio/resampler.ts';
 
@@ -28,7 +21,6 @@ function tone(freq: number, rate: number, n: number): Float64Array {
   return out;
 }
 
-/** Linearna interpolacija x2 — stara metoda. */
 function linearUp2(x: Float64Array): Float64Array {
   const out = new Float64Array(x.length * 2);
   let prev = x[0];
@@ -41,7 +33,6 @@ function linearUp2(x: Float64Array): Float64Array {
   return out;
 }
 
-/** Nova metoda: resampler iz gatewaya (FIR polifazni). */
 function firUp2(x: Float64Array): Float64Array {
   const rs = new PcmResampler(8000, 16000);
   const buf = Buffer.alloc(x.length * 2);
@@ -56,7 +47,6 @@ const RATE = 8000;
 const N = 8000;
 const g = (a: Float64Array, f: number) => goertzel(a, f, 16000);
 
-// 3 kHz u telefonu -> na 16 kHz se od njega pravi "slika" na 5000 Hz (16000-2*... ) i 11 kHz.
 const t3 = tone(3000, RATE, N);
 const lin = linearUp2(t3);
 const fir = firUp2(t3);

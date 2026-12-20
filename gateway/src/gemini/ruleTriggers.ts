@@ -1,20 +1,11 @@
-/**
- * Automatsko generisanje okidača za pravilo.
- *
- * Administrator piše samo ŠTA asistentica kaže — AI sama izvuče riječi i fraze
- * koje bi kupac mogao izgovoriti. Okidači služe samo kao podsjetnik usred poziva;
- * model svejedno čita sva pravila na početku razgovora.
- */
 
 import { GoogleGenAI } from '@google/genai';
 import { logger } from '../util/logger.ts';
 
 const log = logger('rules');
 
-// Provjereno 16.12.2026: gemini-2.5-flash više nije dostupan novim korisnicima.
 const TEXT_MODEL = process.env.GEMINI_TEXT_MODEL || 'gemini-3.5-flash-lite';
 
-/** Iz teksta pravila napravi listu fraza koje kupac može izgovoriti. */
 export async function generateTriggers(
   input: { title: string; answer: string },
   apiKey: string,

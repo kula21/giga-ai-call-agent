@@ -1,12 +1,4 @@
-/**
- * Lokalna baza (SQLite preko ugrađenog node:sqlite — bez native modula).
- *
- * Zašto SQLite, a ne Firebase u Fazi 1:
- *  - sve je lokalno, nema kredencijala ni mreže, ne dira Giga sisteme
- *  - potreban nam je perzistentan zapis poziva, transkripata, kataloga i postavki
- * Prelazak na Firebase/Firestore kasnije = samo zamjena ovog modula
- * (svi pozivaoci koriste repozitorij API ispod).
- */
+
 import { DatabaseSync } from 'node:sqlite';
 import { mkdirSync } from 'node:fs';
 import { dirname } from 'node:path';
@@ -87,11 +79,11 @@ export interface ProductRow {
   source_url: string;
   source_updated_at: string | null;
   fetched_at: string;
-  /** JSON: [{ naziv, sku, cijena, dostupno, dimenzija, boja, ostalo }] */
+
   variants?: string | null;
-  /** Dimenzije iz naziva/varijanti, npr. "153x40". */
+
   dims?: string | null;
-  /** JSON: nazivi opcija, npr. ["Dimenzija","Boja"]. */
+
   option_names?: string | null;
 }
 
@@ -251,8 +243,7 @@ export class Store {
 
   constructor(dbPath: string) {
     mkdirSync(dirname(dbPath), { recursive: true });
-    // Zaštita: WSL putanja („/home/...") na Windowsu ne postoji — SQLite bi tiho
-    // napravio PRAZNU bazu i sve bi izgledalo kao da katalog ne postoji.
+
     if (process.platform === 'win32' && /^\/(home|var|tmp|opt|srv)\b/.test(dbPath)) {
       throw new Error(
         `DB_PATH=${dbPath} je Linux putanja, a program radi na Windowsu. ` +
@@ -260,24 +251,18 @@ export class Store {
       );
     }
     this.db = new DatabaseSync(dbPath);
-    // Zaštita od paralelnog pristupa: alat i gateway znaju raditi u isto vrijeme
-    // (testovi), a SQLite tada znajaviti „database disk image is malformed".
-    // Sa busy_timeout čeka umjesto da pukne.
+
     try {
       this.db.exec('PRAGMA busy_timeout = 5000');
       this.db.exec('PRAGMA synchronous = NORMAL');
     } catch {
-      /* pragme nisu kritične */
+
     }
     this.db.exec(SCHEMA);
     this.migrate();
     log.info(`Baza spremna: ${dbPath}`);
   }
 
-  /**
-   * Dodaje nove kolone u postojeću bazu (SQLite ne mijenja CREATE TABLE retroaktivno).
-   * Sigurno za pokretanje više puta.
-   */
   private migrate(): void {
     const cols = this.db.prepare('PRAGMA table_info(products)').all() as { name: string }[];
     const have = new Set(cols.map((c) => c.name));
@@ -302,11 +287,10 @@ export class Store {
     try {
       this.db.close();
     } catch {
-      /* ignore */
+
     }
   }
 
-  // --------------------------------------------------------- settings ------
   getSettings(): Record<string, string> {
     const rows = this.db.prepare('SELECT key, value FROM settings').all() as Array<{ key: string; value: string }>;
     const out: Record<string, string> = {};
@@ -321,8 +305,6 @@ export class Store {
     );
     for (const [k, v] of Object.entries(patch)) stmt.run(k, String(v), now);
   }
-
-  // --------------------------------------------------------- orders -------
 
   listOrders(limit = 200, status?: string): OrderRow[] {
     const sql = status
@@ -360,7 +342,6 @@ export class Store {
     return this.getOrder(Number(info.lastInsertRowid)) as OrderRow;
   }
 
-  /** Briše test-narudžbe (ime i prezime) — koristi se samo u testovima. */
   deleteTestOrders(punoIme: string): number {
     try {
       const info = this.db.prepare("DELETE FROM orders WHERE (ime || ' ' || prezime) = ?").run(punoIme);
@@ -393,8 +374,6 @@ export class Store {
       obradeno: rows.find((r) => r.status === 'obradeno')?.c ?? 0,
     };
   }
-
-  // ----------------------------------------------------- ai rules --------
 
   listRules(onlyEnabled = false): AiRuleRow[] {
     const sql = onlyEnabled
@@ -450,11 +429,6 @@ export class Store {
     return this.db.prepare('DELETE FROM ai_rules WHERE id = ?').run(id).changes > 0;
   }
 
-  /**
-   * Nađi pravila čiji se okidač pominje u tekstu kupca.
-   * Poređenje je bez dijakritike i bez obzira na velika/mala slova.
-   * Pravilo sa praznim okidačem važi uvijek.
-   */
   matchRules(text: string): AiRuleRow[] {
     const rules = this.listRules(true);
     const hay = ` ${stripDiacritics(text.toLowerCase()).replace(/[^a-z0-9]+/g, ' ').trim()} `;
@@ -464,13 +438,12 @@ export class Store {
         .split(/[,;\n]/)
         .map((t) => stripDiacritics(t.toLowerCase()).replace(/[^a-z0-9]+/g, ' ').trim())
         .filter(Boolean);
-      if (triggers.length === 0) continue; // prazna okidača = pravilo ide samo u prompt
+      if (triggers.length === 0) continue;
       if (triggers.some((t) => hay.includes(` ${t} `) || hay.includes(t))) hits.push(rule);
     }
     return hits;
   }
 
-  // --------------------------------------------------------- catalog ------
   clearProducts(): void {
     this.db.exec('DELETE FROM products_fts');
     this.db.exec('DELETE FROM products');
@@ -556,11 +529,6 @@ export class Store {
     return { products: total?.c ?? 0, categories: cats?.c ?? 0, lastSync: last ?? null };
   }
 
-  /**
-   * Pretraga kataloga.
-   * Primarno FTS5 (diakritika neutralizovana: č/ć/š/ž/đ), sa LIKE fallback-om
-   * za slučajeve kad korisnik traži npr. "55 inca" ili dio riječi.
-   */
   searchProducts(params: ProductSearchParams): ProductRow[] {
     const limit = Math.min(Math.max(params.limit ?? 8, 1), 40);
     const where: string[] = [];
@@ -598,12 +566,11 @@ export class Store {
           log.warn(`FTS pretraga nije uspjela (${(err as Error).message}); koristim LIKE.`);
         }
       }
-      // LIKE fallback — bez diakritike, po svim bitnim poljima
+
       const tokens = tokenize(query);
-      // Ako upit nema nijednu upotrebljivu riječ, ne sastavljaj SQL sa praznim
-      // uslovom (to je rušilo pretragu: „near ORDER: syntax error").
+
       if (tokens.length === 0) {
-        // Nema riječi za pretragu — koristi samo filtere (cijena, dostupno, kategorija).
+
         if (where.length === 0) return [];
         const sqlBezRijeci = `
           SELECT p.* FROM products p
@@ -654,7 +621,6 @@ export class Store {
     return null;
   }
 
-  // ------------------------------------------------------- radna narudžba ---
   getOrderDraft(callId: string): Record<string, unknown> {
     if (!callId) return {};
     const row = this.db.prepare('SELECT data FROM order_drafts WHERE call_id = ?').get(callId) as
@@ -683,17 +649,8 @@ export class Store {
     this.db.prepare('DELETE FROM order_drafts WHERE call_id = ?').run(callId);
   }
 
-  /**
-   * PREGLED PONUDE — šta uopšte imamo, po vrstama proizvoda.
-   *
-   * Zašto: kad kupac kaže nešto što ne umijemo da prepoznamo, agent mora
-   * ostati prodavac — reći šta ima u toj oblasti i pitati šta ga zanima,
-   * umjesto „ne razumijem" (20.12.2026).
-   */
   kategorije(limit = 12): Array<{ vrsta: string; ukupno: number; dostupno: number; primjer: string }> {
-    // Katalog nije samo namještaj — u njemu su i auto-dijelovi, pa se vraćaju
-    // bezvrijedne vrste poput „ne koristimo /Blenda". Zato se ovdje broji po
-    // LJUDSKIM kategorijama (stolica, sto, ormar, krevet...) iz naziva proizvoda.
+
     const nazivi = this.db
       .prepare("SELECT title, available FROM products WHERE available = 1")
       .all() as Array<{ title: string; available: number }>;
@@ -706,7 +663,7 @@ export class Store {
       stavka.dostupno += r.available === 1 ? 1 : 0;
       brojac.set(vrsta, stavka);
     }
-    // Ljudski nazivi vrsta (kako kupac govori), bez beskorisnog „ostalo".
+
     const NAZIVI: Record<string, string> = {
       sto: 'stolovi',
       ormar: 'ormari i komode',
@@ -728,16 +685,6 @@ export class Store {
       .slice(0, limit);
   }
 
-  /**
-   * Najbliži nazivi iz CIJELOG kataloga (kad ništa drugo ne pomogne).
-   * Vraća dostupne proizvode čiji naziv sadrži bar jednu dužu riječ iz upita.
-   */
-  /**
-   * PRETRAGA CIJELOG KATALOGA po korijenima riječi (LIKE), bez FTS rangiranja.
-   *
-   * Zašto: FTS traži SVE riječi i ne pravi razliku jednina/množina, pa se tačan
-   * artikal lako izgubi („omniquad ogledalo" nije našao OMNIQUAD SET).
-   */
   katalogPretraga(rijeci: string[], limit = 60): ProductRow[] {
     const korijeni = [...new Set(rijeci.map((r) => r.toLowerCase().slice(0, 5)).filter((r) => r.length >= 3))];
     if (korijeni.length === 0) return [];
@@ -751,12 +698,6 @@ export class Store {
       .all(...args) as unknown as ProductRow[];
   }
 
-  /**
-   * Proizvodi TAČNO u rasponu cijene, uz riječi iz upita (korijen riječi).
-   *
-   * Zašto: FTS rangiranje zakopa tačan model (KODU 40X60, 75 KM) iza 40 drugih
-   * rezultata, pa pretraga „ormarići od 75" nije našla KODU (20.12.2026).
-   */
   byPriceRange(min: number, max: number, rijeci: string[], limit = 40): ProductRow[] {
     const korijeni = rijeci
       .map((r) => r.toLowerCase().slice(0, 5))
@@ -784,12 +725,6 @@ export class Store {
     return [...out.values()].sort((a, b) => (b.available ?? 0) - (a.available ?? 0)).slice(0, limit);
   }
 
-  /**
-   * Koliko proizvoda datog brenda odgovara i nekoj od ostalih riječi upita.
-   *
-   * Zašto: „furi stolica" je jednako blizu brendovima FURY (stolice) i SURI
-   * (ogledala). Bez ovoga se bira prvi i kupac dobije ogledalo.
-   */
   brandMatches(brand: string, drugi: string[]): number {
     if (!brand) return 0;
     const b = brand.toUpperCase();
@@ -805,7 +740,6 @@ export class Store {
     return n;
   }
 
-  /** Spisak brendova (prva riječ naziva) — za ispravljanje pogrešno prepoznatih imena. */
   brands(): string[] {
     const rows = this.db.prepare('SELECT title FROM products').all() as { title: string }[];
     const set = new Set<string>();
@@ -816,13 +750,6 @@ export class Store {
     return [...set];
   }
 
-  /**
-   * Traži proizvode po MJERAMA (npr. 140x220) — u naslovu i u koloni dims.
-   *
-   * Zašto: kupac dimenzije kaže riječima („sto četrdeset puta dvjesto dvadeset"),
-   * a FTS ne vidi brojeve unutar „140X220CM". Bez ovoga alat odgovori da tog
-   * ormara nema, iako je u ponudi.
-   */
   searchByDimensions(nums: number[], prefer: string[] = [], limit = 12): ProductRow[] {
     if (nums.length === 0) return [];
     const uslovi: string[] = [];
@@ -831,7 +758,7 @@ export class Store {
       uslovi.push("(lower(p.title) LIKE ? OR lower(COALESCE(p.dims,'')) LIKE ?)");
       args.push(`%${n}%`, `%${n}%`);
     }
-    // Artikli čiji naziv sadrži traženu vrstu („ormar") idu prvi.
+
     let redoslijed = 'p.available DESC, p.price ASC';
     const prefArgs: string[] = [];
     if (prefer.length > 0) {
@@ -858,18 +785,10 @@ export class Store {
       .all(limit, offset) as unknown as ProductRow[];
   }
 
-  /**
-   * Fuzzy pretraga — za slučajeve kada govor bude pogrešno prepoznat
-   * (npr. kupac kaže "pulsar", ASR čuje "pull star").
-   *
-   * Radi na trigram-sličnosti riječi: "pulstar"/"pulsar" → visoka sličnost.
-   * Poziva se SAMO kad tačna pretraga vrati 0, pa ne usporava normalan rad.
-   */
   fuzzySearch(query: string, limit = 5): ProductRow[] {
     const words = tokenize(query).filter((w) => w.length >= 3);
     if (words.length === 0) return [];
-    // ASR često razdvoji jednu riječ na dvije ("pulsar" -> "pull star"),
-    // pa pored pojedinih riječi poredimo i spojeni upit.
+
     const probes = words.length > 1 ? [...words, words.join('')] : words;
 
     const rows = this.db
@@ -895,7 +814,7 @@ export class Store {
           if (wordBest >= 0.99) break;
         }
         if (wordBest >= 0.55) hits++;
-        // spojeni upit je najjači signal ("pull star" -> "pulsar"): nosi veću težinu
+
         if (isJoined && wordBest >= 0.65) joinedBonus = Math.max(joinedBonus, wordBest * 3);
         best += wordBest;
       }
@@ -917,7 +836,6 @@ export class Store {
       .all() as unknown as Array<{ product_type: string; count: number }>;
   }
 
-  // ----------------------------------------------------------- calls ------
   createCall(call: CallRecord): void {
     this.db
       .prepare(
@@ -954,18 +872,11 @@ export class Store {
         .prepare('INSERT INTO call_messages(call_id, ts, role, text, tool_name) VALUES(?, ?, ?, ?, ?)')
         .run(callId, new Date().toISOString(), role, text, toolName ?? null);
     } catch (err) {
-      // Npr. poziv još nije upisan (self-test) — transkript ne smije srušiti poziv.
+
       log.warn(`Transkript nije upisan za ${callId}: ${(err as Error).message}`);
     }
   }
 
-  /**
-   * Dodaj tekst u transkript, bez cijepanja na fragmente.
-   *
-   * Ranije je svakih 2,5 s nastajala nova poruka ("Sekund, provjeravam." | "U ponudi imamo…" |
-   * "pet maraka."), pa je transkript bio nečitljiv. Sada se nastavlja zadnja poruka istog
-   * govornika ako nije starija od `maxGapMs`.
-   */
   appendMessage(callId: string, role: string, text: string, maxGapMs = 30_000): void {
     const clean = text.trim();
     if (!clean) return;
@@ -990,7 +901,6 @@ export class Store {
     }
   }
 
-  /** Prepii zadnju korisnikovu poruku tačnim transkriptom (iz STT-a). */
   replaceLastUserMessage(callId: string, text: string): boolean {
     const clean = text.trim();
     if (!clean) return false;
@@ -1040,7 +950,6 @@ export class Store {
     return Number(res.changes ?? 0);
   }
 
-  /** Pozivi koji su ostali "active" nakon pada gateway-a. */
   closeStaleCalls(): void {
     this.db
       .prepare(
@@ -1049,8 +958,6 @@ export class Store {
       .run(new Date().toISOString());
   }
 }
-
-// ---------------------------------------------------------------- helpers ---
 
 export function stripDiacritics(s: string): string {
   return s
@@ -1074,11 +981,6 @@ const STOPWORDS = new Set([
   'the', 'a', 'an', 'of', 'for', 'with', 'and',
 ]);
 
-/**
- * Bosanski sinonimi / varijante koje se često čuju na telefonu.
- * Ključ je ono što kupac kaže, vrijednost je oblik koji postoji u katalogu
- * (FTS prefiks-pretraga pokriva ostale nastavke).
- */
 const SYNONYMS: Record<string, string> = {
   bela: 'bijel', bele: 'bijel', beli: 'bijel', bijelo: 'bijel', bijeli: 'bijel', bijele: 'bijel',
   crna: 'crn', crne: 'crn', crni: 'crn',
@@ -1113,12 +1015,11 @@ function trigrams(s: string): Set<string> {
   return out;
 }
 
-/** Levenshtein sličnost 0..1 (1 = identično) — hvata zamjene slova i umetanja. */
 export function levenshteinSimilarity(a: string, b: string): number {
   if (a === b) return 1;
   const m = a.length;
   const n = b.length;
-  if (Math.abs(m - n) > 4) return 0; // previše različite dužine — nije kandidat
+  if (Math.abs(m - n) > 4) return 0;
   const prev = new Array<number>(n + 1);
   const cur = new Array<number>(n + 1);
   for (let j = 0; j <= n; j++) prev[j] = j;
@@ -1133,7 +1034,6 @@ export function levenshteinSimilarity(a: string, b: string): number {
   return 1 - prev[n] / Math.max(m, n);
 }
 
-/** Jaccard sličnost na trigramima (0..1). */
 export function trigramSimilarity(a: string, b: string): number {
   if (a === b) return 1;
   const ta = trigrams(a);
@@ -1147,6 +1047,6 @@ export function trigramSimilarity(a: string, b: string): number {
 export function buildFtsQuery(text: string): string | null {
   const tokens = tokenize(text).slice(0, 8);
   if (tokens.length === 0) return null;
-  // prefiks-pretraga po tokenu (npr. "komod*" nalazi "komoda")
+
   return tokens.map((t) => `${t.replace(/"/g, '')}*`).join(' ');
 }
