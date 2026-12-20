@@ -729,6 +729,27 @@ export class Store {
    * Najbliži nazivi iz CIJELOG kataloga (kad ništa drugo ne pomogne).
    * Vraća dostupne proizvode čiji naziv sadrži bar jednu dužu riječ iz upita.
    */
+  /**
+   * Proizvodi TAČNO u rasponu cijene, uz riječi iz upita (korijen riječi).
+   *
+   * Zašto: FTS rangiranje zakopa tačan model (KODU 40X60, 75 KM) iza 40 drugih
+   * rezultata, pa pretraga „ormarići od 75" nije našla KODU (20.12.2026).
+   */
+  byPriceRange(min: number, max: number, rijeci: string[], limit = 40): ProductRow[] {
+    const korijeni = rijeci
+      .map((r) => r.toLowerCase().slice(0, 5))
+      .filter((r) => r.length >= 3);
+    const uslovi = korijeni.map(() => 'lower(p.title) LIKE ?');
+    const args: Array<string | number> = [min, max];
+    for (const k of korijeni) args.push(`%${k}%`);
+    const sql =
+      'SELECT p.* FROM products p WHERE p.price BETWEEN ? AND ?' +
+      (uslovi.length ? ` AND (${uslovi.join(' OR ')})` : '') +
+      ' ORDER BY p.available DESC, p.price ASC LIMIT ?';
+    args.push(limit);
+    return this.db.prepare(sql).all(...args) as unknown as ProductRow[];
+  }
+
   najblizi(rijeci: string[], limit = 6): ProductRow[] {
     const izbor = rijeci.filter((r) => r.length >= 4).slice(0, 4);
     if (izbor.length === 0) return [];

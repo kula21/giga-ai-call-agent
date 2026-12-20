@@ -7,7 +7,8 @@
  */
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { PROJECT_ROOT } from '../config/index.ts';
+import { loadConfig, PROJECT_ROOT } from '../config/index.ts';
+import { razumijNamjeru, type Namjera } from './intent.ts';
 import type { Store } from '../store/db.ts';
 import { formatPrice } from '../products/gigaCatalog.ts';
 import { logger } from '../util/logger.ts';
@@ -32,6 +33,44 @@ import {
  * takav upit nema naziv artikla, pa ga bez ovoga alat ne može razumjeti.
  */
 const ZADNJI_KONTEKST = new Map<string, { upit: string; naslovi: string[] }>();
+
+/** Vrste proizvoda koje razumijevanje smije da vrati (ljudski nazivi). */
+const VRSTE_PROIZVODA = [
+  'stolica',
+  'stol',
+  'ormar',
+  'komoda',
+  'nocni ormaric',
+  'krevet',
+  'polica',
+  'tepih',
+  'fotelja',
+  'klupa',
+  'tabure',
+  'cipelar',
+  'ogledalo',
+  'rasvjeta',
+  'jelka',
+  'traka za trcanje',
+  'bastenska garnitura',
+  'madrac',
+  'barska stolica',
+  'konferencijska stolica',
+  'gaming stolica',
+  'tv komoda',
+];
+
+/** Konfiguracija se čita jednom (env se ne mijenja u toku rada). */
+let kesKonfiguracija: ReturnType<typeof loadConfig> | null = null;
+function konfiguracija(): ReturnType<typeof loadConfig> | null {
+  if (kesKonfiguracija) return kesKonfiguracija;
+  try {
+    kesKonfiguracija = loadConfig();
+    return kesKonfiguracija;
+  } catch {
+    return null;
+  }
+}
 
 /** Korijeni naziva boja — za prepoznavanje „u crnoj", „bijelu"... */
 const KORIJENI_BOJA = ['crn', 'bijel', 'bel', 'siv', 'smed', 'plav', 'zelen', 'crven', 'zut', 'roza', 'bez', 'krem', 'zlat', 'srebr'];
@@ -1174,7 +1213,9 @@ export async function executeTool(
               : undefined
           : undefined,
         availableOnly: Boolean(args.samo_dostupno),
-        limit: Number.isFinite(limit) ? limit : 5,
+        // Kad filtriramo po cijeni, uzimamo ŠIRI uzorak: inače limit presiječe
+        // tačan model prije nego se cijena uopšte provjeri (20.12.2026 — KODU 75).
+        limit: cijenaFilter ? Math.max(40, Number.isFinite(limit) ? limit : 8) : Number.isFinite(limit) ? limit : 5,
       };
       // Mjere iz upita — ALI samo kad upit stvarno govori o mjerama.
       // Inače riječ „sto" (stol) bude pročitana kao broj 100 i pokvari pretragu.
@@ -1428,12 +1469,12 @@ export async function executeTool(
           log.info(`Pretraga "${query}": uzet širi uzorak (${rows.length}).`);
         }
       }
-      if (!traziSet && rows.length < 8 && rijeciUpita.length > 0) {
+      if (!traziSet && rijeciUpita.length > 0 && rows.length < 40) {
         // Malo rezultata — pojačaj pojedinačnim riječima (jednina/množina).
         const spojeno = new Map<string, (typeof rows)[number]>();
         for (const r of rows) spojeno.set(r.handle, r);
         for (const t of rijeciUpita.flatMap((w) => varijante(normalizuj(w)))) {
-          for (const r of ctx.store.searchProducts({ query: t, limit: 15 })) {
+          for (const r of ctx.store.searchProducts({ query: t, limit: 40 })) {
             if (jeSet(r.title)) continue;
             if (!spojeno.has(r.handle)) spojeno.set(r.handle, r);
           }
@@ -1468,6 +1509,23 @@ export async function executeTool(
 
       // TAČNA CIJENA: kupac je rekao „noćni ormarić za 40 maraka" — pokaži SAMO
       // modele od 40 KM, ne sve do 40 (20.12.2026 — nabrajala je 35 KM).
+      // Dopuni SVE što ima tu cijenu i traženu vrstu (FTS to često zakopa).
+      if (cijenaFilter) {
+        const minC = cijenaFilter.vrsta === 'tacno' ? cijenaFilter.vrijednost - 1 : cijenaFilter.vrijednost;
+        const maxC =
+          cijenaFilter.vrsta === 'tacno'
+            ? cijenaFilter.vrijednost + 1
+            : cijenaFilter.vrsta === 'raspon'
+              ? (cijenaFilter.do ?? cijenaFilter.vrijednost)
+              : cijenaFilter.vrijednost;
+        const poCijeni = ctx.store.byPriceRange(minC, maxC, rijeciUpita, 40);
+        if (poCijeni.length > 0) {
+          const spojeno = new Map<string, (typeof rows)[number]>();
+          for (const r of [...rows, ...poCijeni]) spojeno.set(r.handle, r);
+          rows = [...spojeno.values()];
+          log.info(`Pretraga "${query}": po cijeni ${minC}-${maxC} KM dodato ${poCijeni.length} (ukupno ${rows.length}).`);
+        }
+      }
       if (cijenaFilter && cijenaFilter.vrsta === 'tacno') {
         const tacni = rows.filter(
           (r) => r.price !== null && Math.abs(Number(r.price) - cijenaFilter.vrijednost) < 1,
@@ -1582,6 +1640,46 @@ export async function executeTool(
         log.info(`Pretraga "${query}": naziv potvrđen (${pokriveno.join(', ')}).`);
       }
 
+      // --- RAZUMIJEVANJE KUPČEVE REČENICE ------------------------------
+      // Kad pretraga ne nađe ništa ili je nesigurna, pitamo jezički model da
+      // rečenicu pretvori u strukturu (vrsta, brend, boja, cijena) i tražimo
+      // ponovo po tome. Kupci govore nerazgovijetno — server se mora snaći.
+      let namjera: Namjera | null = null;
+      // Razumijevanje se poziva SAMO kad stvarno nemamo ništa upotrebljivo —
+      // inače bi pregazilo dobre rezultate (20.12.2026 — izgubio se KODU 75 KM).
+      const nejasno = rows.length === 0 || (sigurnost === 'niska' && rows.length < 2);
+      if (nejasno && String(ctx.lastUserText ?? '').trim()) {
+        const cfg = konfiguracija();
+        if (cfg?.gemini.apiKey) {
+          namjera = await razumijNamjeru(
+            cfg.gemini.apiKey,
+            cfg.gemini.textModel,
+            String(ctx.lastUserText),
+            ctx.store.brands(),
+            VRSTE_PROIZVODA,
+            ZADNJI_KONTEKST.get(ctx.callId)?.upit ?? '',
+          );
+        }
+        if (namjera) {
+          const upit2 = [namjera.brend ?? '', namjera.vrsta ?? ''].join(' ').trim() || query;
+          let novi = ctx.store.searchProducts({ query: upit2, limit: 12 });
+          if (namjera.boja) {
+            const koren = fold(namjera.boja).slice(0, 4);
+            const saBojom = novi.filter((r) => fold(r.title).includes(koren));
+            if (saBojom.length > 0) novi = saBojom;
+          }
+          if (namjera.cijena) {
+            const blizu = novi.filter((r) => Math.abs(Number(r.price ?? 0) - namjera!.cijena!) < 1);
+            if (blizu.length > 0) novi = blizu;
+          }
+          if (novi.length > 0) {
+            rows = novi;
+            sigurnost = 'srednja';
+            log.info(`Razumijevanje: "${String(ctx.lastUserText).slice(0, 60)}" -> ${upit2} (${rows.length}).`);
+          }
+        }
+      }
+
       // ZAPAMTI ŠTA JE KUPAC TRAŽIO — za sljedeći nastavak razgovora.
       if (rows.length > 0) {
         ZADNJI_KONTEKST.set(ctx.callId, { upit: query, naslovi: rows.slice(0, 5).map((r) => r.title) });
@@ -1630,6 +1728,15 @@ export async function executeTool(
           upit: query,
           izvor: 'javna ponuda giga.ba',
           sigurnost,
+          ...(namjera
+            ? {
+                razumijevanje: namjera.tumacenje || `${namjera.vrsta ?? ''} ${namjera.brend ?? ''}`.trim(),
+                uputa_razumijevanje:
+                  'Provjeri da li si dobro razumjela: ako nisi sigurna, pitaj kupca kratko „Tražite li ' +
+                  (namjera.tumacenje || 'to') +
+                  '?" pa tek onda nabrajaj. Nikad ne reci da nema ako lista nije prazna.',
+              }
+            : {}),
           ...(cijenaFilter
             ? {
                 cijena_filter:
