@@ -11,6 +11,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { mkdirSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { logger } from '../util/logger.ts';
+import { porodica } from '../products/relevance.ts';
 
 const log = logger('db');
 
@@ -685,16 +686,38 @@ export class Store {
    * umjesto „ne razumijem" (20.12.2026).
    */
   kategorije(limit = 12): Array<{ vrsta: string; ukupno: number; dostupno: number; primjer: string }> {
-    const rows = this.db
-      .prepare(
-        `SELECT lower(COALESCE(NULLIF(product_type,''), 'ostalo')) AS vrsta,
-                COUNT(*) AS ukupno,
-                SUM(CASE WHEN available = 1 THEN 1 ELSE 0 END) AS dostupno,
-                MIN(title) AS primjer
-           FROM products GROUP BY vrsta ORDER BY ukupno DESC LIMIT ?`,
-      )
-      .all(limit) as Array<{ vrsta: string; ukupno: number; dostupno: number; primjer: string }>;
-    return rows.map((r) => ({ ...r, dostupno: Number(r.dostupno ?? 0) }));
+    // Katalog nije samo namještaj — u njemu su i auto-dijelovi, pa se vraćaju
+    // bezvrijedne vrste poput „ne koristimo /Blenda". Zato se ovdje broji po
+    // LJUDSKIM kategorijama (stolica, sto, ormar, krevet...) iz naziva proizvoda.
+    const nazivi = this.db
+      .prepare("SELECT title, available FROM products WHERE available = 1")
+      .all() as Array<{ title: string; available: number }>;
+    const brojac = new Map<string, { ukupno: number; dostupno: number; primjer: string }>();
+    for (const r of nazivi) {
+      const p = porodica(r.title);
+      const vrsta = p ? p.naziv : 'ostalo';
+      const stavka = brojac.get(vrsta) ?? { ukupno: 0, dostupno: 0, primjer: r.title };
+      stavka.ukupno++;
+      stavka.dostupno += r.available === 1 ? 1 : 0;
+      brojac.set(vrsta, stavka);
+    }
+    // Ljudski nazivi vrsta (kako kupac govori), bez beskorisnog „ostalo".
+    const NAZIVI: Record<string, string> = {
+      sto: 'stolovi',
+      ormar: 'ormari i komode',
+      sjediste: 'stolice i fotelje',
+      rasvjeta: 'rasvjeta',
+      spavanje: 'kreveti',
+      kupatilo: 'kupatilo',
+      vanjsko: 'bašta i terasa',
+      traka: 'trake za trčanje',
+      tehnika: 'tehnika',
+    };
+    return [...brojac.entries()]
+      .map(([vrsta, s]) => ({ vrsta: NAZIVI[vrsta] ?? vrsta, ...s }))
+      .filter((k) => k.dostupno > 0 && k.vrsta !== 'ostalo')
+      .sort((a, b) => b.dostupno - a.dostupno)
+      .slice(0, limit);
   }
 
   /**

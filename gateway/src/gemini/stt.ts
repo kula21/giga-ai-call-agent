@@ -32,7 +32,8 @@ const PROMPT =
  * Ćirilica, arapsko pismo i sl. — ako model ipak odgovori na drugom pismu,
  * takav transkript je gori od Live-ovog i odbacuje se.
  */
-const NELATINICNO = /[\u0400-\u04FF\u0600-\u06FF\u0590-\u05FF\u4E00-\u9FFF]/;
+const NELATINICNO =
+  /[\u0400-\u04FF\u0500-\u052F\u0600-\u06FF\u0590-\u05FF\u4E00-\u9FFF\u0900-\u097F\u0E00-\u0E7F\u1200-\u137F\u10A0-\u10FF\uAC00-\uD7AF\u3040-\u30FF\u0530-\u058F]/;
 
 function ocistiTranskript(tekst: string): string | null {
   const t = tekst.replace(/\s+/g, ' ').trim();

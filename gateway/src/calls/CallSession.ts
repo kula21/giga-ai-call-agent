@@ -726,6 +726,14 @@ export class CallSession extends EventEmitter {
   }
 
   // ---------------------------------------------------------- transkripti ---
+  /** Da li transkript nije naš jezik (drugo pismo ili same besmislene riječi)? */
+  private jeNerazumljivo(tekst: string): boolean {
+    const t = String(tekst ?? '').trim();
+    if (t.length < 3) return false;
+    const strano = (t.match(/[^\u0000-\u024F\s\d.,!?%-]/g) ?? []).length;
+    return strano > Math.max(1, t.length * 0.2);
+  }
+
   private onTranscript(role: 'user' | 'assistant', text: string, finished: boolean): void {
     if (role === 'user') {
       this.liveInTranscript += text;
@@ -735,6 +743,19 @@ export class CallSession extends EventEmitter {
     // Pravila administratora: kada kupac pomenu temu iz pravila, pošalji modelu
     // kratak podsjetnik (bez traženja odgovora) — najviše jednom po pravilu u pozivu.
     if (role === 'user' && finished) this.lastUserSpeechEndAt = Date.now();
+
+    // --- NERAZUMLJIV GOVOR ---------------------------------------------
+    // Gemini povremeno prepozna potpuno drugi jezik (npr. amharski znakovi).
+    // Tada model nastavi da izmišlja temu — bolje je stati i zamoliti ponavljanje.
+    if (role === 'user' && finished && this.gemini && this.jeNerazumljivo(this.liveInTranscript)) {
+      log.warn(`Poziv ${this.id}: nerazumljiv transkript kupca — tražim ponavljanje.`);
+      this.gemini.sendContext(
+        'Kupčev govor je bio nerazumljiv (loša veza). NE odgovaraj na sadržaj i NE nabrajaj proizvode. ' +
+          'Reci samo: „Izvinite, nisam Vas najbolje čula — možete li ponoviti?" i sačekaj.',
+      );
+      this.liveInTranscript = '';
+      return;
+    }
 
     if (role === 'user' && finished && this.gemini) {
       try {
