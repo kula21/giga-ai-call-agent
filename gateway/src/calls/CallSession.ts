@@ -114,6 +114,10 @@ export class CallSession extends EventEmitter {
   private echoTicks = 0;
   /** Kada je kupac počeo govoriti dok asistentica govori (0 = ne govori). */
   private bargeInStart = 0;
+  /** Koliko je alata pozvano u ovom krugu razgovora (0 = model odgovara bez podataka). */
+  private toolsThisTurn = 0;
+  /** Koliko je puta uhvaćeno izmišljanje podataka u ovom pozivu. */
+  private izmisljanja = 0;
   /** Koliko je puta Gemini sesija ponovo otvorena u ovom pozivu. */
   private reconnects = 0;
   private reconnectInFlight = false;
@@ -327,9 +331,11 @@ export class CallSession extends EventEmitter {
         onOutputTranscript: (text, finished) => this.onTranscript('assistant', text, finished),
         onTurnComplete: () => {
           this.turns = this.gemini?.turns ?? this.turns;
+          this.provjeriIzmisljanje();
           this.flushTranscript();
           this.fixTranscriptAsync();
           this.emit('update', this.snapshot());
+          this.toolsThisTurn = 0;
         },
         onToolCall: (calls) => void this.handleToolCalls(calls),
         onError: (err) => this.fail(`Gemini: ${err.message}`),
@@ -389,6 +395,35 @@ export class CallSession extends EventEmitter {
       return;
     }
     this.reconnectInFlight = false;
+  }
+
+  /**
+   * ZAŠTITA OD IZMIŠLJANJA.
+   *
+   * 20.12.2026: asistentica je bez ijednog poziva alata izmislila artikle
+   * („Gejmerski sto E-Sport", „ULTRADESK DESTROYER") kojih nema na giga.ba.
+   * Sada provjeravamo: ako je izgovorila cijenu ili naziv bez podataka, šaljemo
+   * modelu ispravku da odmah kaže tačno stanje, a greška ide u log.
+   */
+  private provjeriIzmisljanje(): void {
+    if (this.ended || !this.gemini) return;
+    const tekst = this.liveOutTranscript.trim();
+    if (!tekst) return;
+    const pominjeCijenu = /\b\d{2,5}\s*(km|maraka|marke)\b/i.test(tekst) || /\bmaraka\b/i.test(tekst);
+    const pominjeArtikal =
+      /(stol|stolic|ormar|komod|krevet|polica|tepih|jelka|trosjed|sofa|fotelj|madrac)/i.test(tekst);
+    if (this.toolsThisTurn === 0 && (pominjeCijenu || pominjeArtikal)) {
+      this.izmisljanja++;
+      log.warn(
+        `Poziv ${this.id}: model je govorio o artiklima BEZ poziva alata (${this.izmisljanja}. put) — šaljem ispravku.`,
+      );
+      this.gemini.sendContext(
+        '[SISTEM] GREŠKA: upravo si navela naziv/cenu/dimenziju bez provjere u bazi. ' +
+          'To je zabranjeno. Odmah se kratko izvini kupcu ("Izvinjavam se, provjeriću tačno") i pozovi alat ' +
+          'pretraži_proizvode sa onim što kupac traži. Ako alat ne vrati artikal — reci da ga nemamo u ponudi. ' +
+          'Nikada ne izmišljaj nazive proizvoda ni cijene.',
+      );
+    }
   }
 
   private buildSystemPrompt(): string {
@@ -660,6 +695,7 @@ export class CallSession extends EventEmitter {
       this.outQueue = Buffer.alloc(0);
       this.suppressOutUntil = Date.now() + 120;
     }
+    this.toolsThisTurn += responses.length;
     this.gemini.sendToolResponse(responses);
     this.emit('update', this.snapshot());
   }

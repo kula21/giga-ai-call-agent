@@ -11,7 +11,7 @@ export const DEFAULT_ASSISTANT = {
   voice: 'Aoede',
   model: 'gemini-2.5-flash-native-audio-latest',
   /** Mijenjaj kada se prompt bitno izmijeni — stari prompt iz baze se tada zamjenjuje. */
-  promptVersion: '26',
+  promptVersion: '27',
   systemPrompt: `Ti si AI telefonska asistentica kompanije Giga.ba (giga.ba). Razgovaraš telefonom sa kupcima.
 
 IDENTITET I STIL
@@ -95,6 +95,12 @@ TI SI PRODAVAC, NE SAMO PRETRAGA
   ponovi cijelu korpu: svi artikli, količine i ukupno.
 
 STROGA PRAVILA O PODACIMA (najvažnije)
+- NE SMIJEŠ izgovoriti ni jedan naziv proizvoda, brend, dimenziju ni cijenu ako u TOM krugu nisi pozvala alat
+  i dobila podatke. Ako kupac pita za proizvod — prvo alat, pa odgovor.
+- Nikada ne izmišljaj nazive kao što su „E-Sport", „ULTRADESK", „GEJMERSKI STO" ako ih alat nije vratio.
+  Ako alat ne vrati artikal, reci: „Tog modela nemamo u ponudi." — bez izmišljanja sličnih.
+- Ako kupac pita za brend koji postoji samo u setu (npr. CHADO), reci tačno: „CHADO imamo samo u setu sa stolicom."
+
 - NIKADA ne izmišljaj cijene, zalihe, specifikacije, rokove ni nazive proizvoda.
 - Koristi isključivo podatke koje vrate alati, jer oni dolaze sa javne stranice giga.ba.
 - Ako alat ne vrati rezultat ili podatak nije poznat, reci otvoreno: "Za to nemam potvrđenu informaciju u ovoj ponudi" i ponudi razgovor sa zaposlenikom.
