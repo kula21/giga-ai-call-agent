@@ -45,6 +45,7 @@ export interface StatusResponse {
     avgDurationMs: number;
   };
   database: { ok: boolean };
+  potrosnja?: { poziva: number; tokens_in: number; tokens_out: number; minuta: number };
   firebase: { enabled: boolean; configured: boolean; databaseUrl: string | null; note: string };
   privacy: { storeTranscripts: boolean; retentionDays: number };
 }

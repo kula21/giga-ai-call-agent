@@ -195,6 +195,8 @@ CREATE TABLE IF NOT EXISTS calls (
   channel_id     TEXT,
   bridge_id      TEXT,
   tool_calls     INTEGER NOT NULL DEFAULT 0,
+  tokens_in      INTEGER NOT NULL DEFAULT 0,
+  tokens_out     INTEGER NOT NULL DEFAULT 0,
   error          TEXT
 );
 CREATE INDEX IF NOT EXISTS idx_calls_started ON calls(started_at DESC);
@@ -270,6 +272,15 @@ export class Store {
       if (!have.has(col)) {
         this.db.exec(`ALTER TABLE products ADD COLUMN ${col} TEXT`);
         log.info(`Migracija: dodana kolona products.${col}`);
+      }
+    }
+
+    const ccols = this.db.prepare('PRAGMA table_info(calls)').all() as { name: string }[];
+    const chave = new Set(ccols.map((c) => c.name));
+    for (const col of ['tokens_in', 'tokens_out']) {
+      if (!chave.has(col)) {
+        this.db.exec(`ALTER TABLE calls ADD COLUMN ${col} INTEGER NOT NULL DEFAULT 0`);
+        log.info(`Migracija: dodana kolona calls.${col}`);
       }
     }
 
@@ -373,6 +384,40 @@ export class Store {
       novo: rows.find((r) => r.status === 'novo')?.c ?? 0,
       obradeno: rows.find((r) => r.status === 'obradeno')?.c ?? 0,
     };
+  }
+
+  addUsage(callId: string, tokensIn: number, tokensOut: number): void {
+    if (!callId) return;
+    try {
+      this.db
+        .prepare('UPDATE calls SET tokens_in = tokens_in + ?, tokens_out = tokens_out + ? WHERE id = ?')
+        .run(Math.max(0, Math.round(tokensIn)), Math.max(0, Math.round(tokensOut)), callId);
+    } catch {}
+  }
+
+  usageSummary(days = 30): { poziva: number; tokens_in: number; tokens_out: number; minuta: number } {
+    try {
+      const row = this.db
+        .prepare(
+          `SELECT COUNT(*) AS poziva,
+                  COALESCE(SUM(tokens_in),0) AS tokens_in,
+                  COALESCE(SUM(tokens_out),0) AS tokens_out,
+                  COALESCE(SUM(duration_ms),0) AS ms
+             FROM calls WHERE started_at >= datetime('now', ?)`,
+        )
+        .get(`-${Math.max(1, days)} days`) as
+        | { poziva: number; tokens_in: number; tokens_out: number; ms: number }
+        | undefined;
+      if (!row) return { poziva: 0, tokens_in: 0, tokens_out: 0, minuta: 0 };
+      return {
+        poziva: Number(row.poziva ?? 0),
+        tokens_in: Number(row.tokens_in ?? 0),
+        tokens_out: Number(row.tokens_out ?? 0),
+        minuta: Math.round(Number(row.ms ?? 0) / 60000),
+      };
+    } catch {
+      return { poziva: 0, tokens_in: 0, tokens_out: 0, minuta: 0 };
+    }
   }
 
   listRules(onlyEnabled = false): AiRuleRow[] {

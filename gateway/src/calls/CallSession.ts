@@ -93,6 +93,11 @@ export class CallSession extends EventEmitter {
   private recordOut?: ReturnType<typeof createWriteStream>;
   private recordPath?: string;
   private recordedBytes = 0;
+  private recordIn?: ReturnType<typeof createWriteStream>;
+  private recordInPath?: string;
+  private recordedInBytes = 0;
+  private tokensIn = 0;
+  private tokensOut = 0;
 
   private paceTicks = 0;
   private paceLateTicks = 0;
@@ -309,6 +314,15 @@ export class CallSession extends EventEmitter {
         onInterrupted: () => this.handleInterruption(),
         onInputTranscript: (text, finished) => this.onTranscript('user', text, finished),
         onOutputTranscript: (text, finished) => this.onTranscript('assistant', text, finished),
+        onUsage: (meta) => {
+          const ulaz = Number(meta.promptTokenCount ?? 0);
+          const izlaz = Number(meta.responseTokenCount ?? meta.candidatesTokenCount ?? 0);
+          if (ulaz > 0 || izlaz > 0) {
+            this.tokensIn += ulaz;
+            this.tokensOut += izlaz;
+            this.store.addUsage(this.id, ulaz, izlaz);
+          }
+        },
         onTurnComplete: () => {
           this.turns = this.gemini?.turns ?? this.turns;
           this.provjeriIzmisljanje();
@@ -479,6 +493,11 @@ export class CallSession extends EventEmitter {
       log.info(`Poziv ${this.id}: prvi audio paket stigao iz telefonije (${payload.length} B).`);
     }
 
+    if (this.recordIn) {
+      this.recordIn.write(payload);
+      this.recordedInBytes += payload.length;
+    }
+
     const pcm8k = ulawBufferToPcm(payload);
     const level = rmsDbfs(pcm8k);
     if (level > -70) this.emit('inboundLevel', level);
@@ -580,19 +599,41 @@ export class CallSession extends EventEmitter {
     try {
       const dir = this.cfg.audio.recordDir;
       mkdirSync(dir, { recursive: true });
-      const path = join(dir, `${this.id}-out.wav`);
-      const stream = createWriteStream(path);
-      stream.write(Buffer.alloc(44));
-      this.recordPath = path;
-      this.recordOut = stream;
+      const pathOut = join(dir, `${this.id}-out.wav`);
+      const streamOut = createWriteStream(pathOut);
+      streamOut.write(Buffer.alloc(44));
+      this.recordPath = pathOut;
+      this.recordOut = streamOut;
       this.recordedBytes = 0;
-      log.info(`Poziv ${this.id}: snimam odlazni audio -> ${path}`);
+
+      const pathIn = join(dir, `${this.id}-in.wav`);
+      const streamIn = createWriteStream(pathIn);
+      streamIn.write(Buffer.alloc(44));
+      this.recordInPath = pathIn;
+      this.recordIn = streamIn;
+      this.recordedInBytes = 0;
+
+      log.info(`Poziv ${this.id}: snimam poziv -> ${pathOut} + ${pathIn}`);
     } catch (e) {
       log.warn(`Snimanje nije pocelo: ${(e as Error).message}`);
     }
   }
 
   private finishRecording(): void {
+    const streamIn = this.recordIn;
+    if (streamIn) {
+      this.recordIn = undefined;
+      const totalIn = this.recordedInBytes;
+      const putanjaIn = this.recordInPath as string;
+      streamIn.end(() => {
+        try {
+          const header = ulawWavHeader(totalIn, this.cfg.audio.sipRate);
+          const fd = openSync(putanjaIn, 'r+');
+          writeSync(fd, header, 0, header.length, 0);
+          closeSync(fd);
+        } catch {}
+      });
+    }
     const stream = this.recordOut;
     if (!stream) return;
     this.recordOut = undefined;

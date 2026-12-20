@@ -108,6 +108,15 @@ export default function LivePage() {
           value={status?.calls.active.length ?? 0}
           hint={`danas ${status?.calls.today ?? 0} · ukupno ${status?.calls.total ?? 0}`}
         />
+        <Stat
+          label="Potrošnja (30 dana)"
+          value={status?.potrosnja ? `${Math.round((status.potrosnja.tokens_in + status.potrosnja.tokens_out) / 1000)}k tok.` : '—'}
+          hint={
+            status?.potrosnja
+              ? `${status.potrosnja.poziva} poziva · ${status.potrosnja.minuta} min`
+              : 'nema podataka'
+          }
+        />
       </div>
 
       <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,1.7fr)_minmax(0,1fr)]">

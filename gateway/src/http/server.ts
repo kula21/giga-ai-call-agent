@@ -162,6 +162,7 @@ export async function startHttpServer(ctx: HttpContext): Promise<{ server: Serve
         lastSync: catalog.lastSync,
       },
       calls: { active, ...callStats },
+      potrosnja: store.usageSummary(30),
       database: { ok: true },
       firebase: {
         enabled: cfg.firebase.enabled,
