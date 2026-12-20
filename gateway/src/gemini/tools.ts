@@ -15,6 +15,30 @@ import { cijenaRijecima, dimenzijeRijecima, izvuciBrojeve, brojeviIzNaslova } fr
 import { obracunaj, type Stavka } from '../products/pricing.ts';
 import { filtriraj, fold, istaPorodica, normalizuj, ocjena, porodica } from '../products/relevance.ts';
 
+/**
+ * PAMĆENJE TOKA RAZGOVORA po pozivu.
+ *
+ * Kupac tokom razgovora kaže „a u crnoj?", „koliko komada?", „a jeftinije?" —
+ * takav upit nema naziv artikla, pa ga bez ovoga alat ne može razumjeti.
+ */
+const ZADNJI_KONTEKST = new Map<string, { upit: string; naslovi: string[] }>();
+
+/** Korijeni naziva boja — za prepoznavanje „u crnoj", „bijelu"... */
+const KORIJENI_BOJA = ['crn', 'bijel', 'bel', 'siv', 'smed', 'plav', 'zelen', 'crven', 'zut', 'roza', 'bez', 'krem', 'zlat', 'srebr'];
+
+/** Riječi koje NISU naziv artikla — boja, količina, cijena, pokazne zamjenice. */
+const SVE_OSOBINE =
+  /^(u|a|i|li|je|jos|još|ima|imate|koliko|kom|komad|komada|crn|crna|crne|crnoj|bijel|bijela|bijele|bijeloj|siv|siva|sive|sivoj|smed|smedj|smeđ|smeđa|smeđe|plav|plava|plave|zelen|zelena|zelene|crven|crvena|crvene|zut|žut|žuta|roza|bez|bež|krem|zlatn|zlatna|srebrn|srebrna|jeftin|jeftinije|jeftinija|skuplj|skuplje|skuplja|cijena|cijenu|cijene|popust|dostupno|dostupna|dostupne|drugi|druga|drugo|drugom|isti|ista|isto|taj|ta|to|onaj|ona|ono|veci|veći|veca|veća|manji|manja|manje|velicina|veličina|opcija|model|tajmodel)$/;
+
+/** Riječi upita bez kratkih riječi i bez brojeva. */
+function rijeciUpitaBezBrojeva(q: string): string[] {
+  return q
+    .toLowerCase()
+    .replace(/[^a-z0-9čćžšđ\s]/g, ' ')
+    .split(/\s+/)
+    .filter((t) => t.length >= 3 && !/^\d+$/.test(t));
+}
+
 interface VariantInfo {
   naziv: string;
   sku: string | null;
@@ -212,6 +236,9 @@ function ispraviBrendove(
     // NIKAD ne „ispravljaj" opšte riječi (jelka, ormar, komoda...) u brend —
     // „jelka" je blizu „JALSA" i tako je pretraga vraćala stolice umjesto jelki.
     if (porodica(r) !== null) return r;
+    // Isto važi za BOJE i osobine: „crnoj" je blizu brendu „CRONOS" i pretraga
+    // bi vratila nadstrešnicu umjesto crne stolice (20.12.2026).
+    if (SVE_OSOBINE.test(r.toLowerCase())) return r;
     let najbolji: { brend: string; d: number } | null = null;
     for (const b of lista) {
       if (Math.abs(b.length - veliko.length) > 2) continue;
@@ -984,7 +1011,28 @@ export async function executeTool(
     case 'pretrazi_proizvode': {
       // Ispravi pogrešno prepoznat brend prije pretrage („nalis" -> „NAELIS").
       const sirovUpit = String(args.upit ?? '').trim();
-      const { upit: query, ispravke: brendIspravke } = ispraviBrendove(ctx.store, sirovUpit);
+      let { upit: query, ispravke: brendIspravke } = ispraviBrendove(ctx.store, sirovUpit);
+
+      // --- PAMĆENJE TOKA RAZGOVORA -------------------------------------
+      // Kupac nastavlja o ISTOM artiklu („a u crnoj?", „koliko komada ima?",
+      // „a jeftinije?"). Tada upit nema nijednu vrstu artikla — ranije bi alat
+      // tražio bukvalno „u crnoj" i vratio ništa. Sada se vraćamo na prethodni upit.
+      const rijeciUpita = rijeciUpitaBezBrojeva(query);
+      const imaVrstu = rijeciUpita.some((t) => porodica(t) !== null);
+      const zadnji = ZADNJI_KONTEKST.get(ctx.callId);
+      // Nastavak je SAMO ako su sve riječi osobine (boja, količina, cijena, „taj").
+      // Inače bi brend („pulsar") bio shvaćen kao nastavak prethodne pretrage.
+      const nastavakRazgovora =
+        Boolean(zadnji) &&
+        query.length > 0 &&
+        !imaVrstu &&
+        rijeciUpita.length > 0 &&
+        rijeciUpita.length <= 3 &&
+        rijeciUpita.every((t) => SVE_OSOBINE.test(t) || KORIJENI_BOJA.some((b) => fold(t).startsWith(b)));
+      if (nastavakRazgovora && zadnji) {
+        log.info(`Pretraga: nastavak razgovora „${query}" -> ponovo „${zadnji.upit}".`);
+        query = zadnji.upit;
+      }
       if (brendIspravke.length > 0) {
         log.info(`Ispravljen brend u upitu: ${JSON.stringify(brendIspravke)}`);
       }
@@ -1229,19 +1277,68 @@ export async function executeTool(
       // DOSTUPNO PRVO: kupcu je beskorisno slušati spisak artikala kojih nema.
       // (19.12.2026 — na pitanje o jelkama nabrojala je uglavnom nedostupne.)
       rows = [...rows].sort((a, b) => (b.available ?? 0) - (a.available ?? 0));
+
+      // BOJA IZ UPITA: ako kupac kaže „u crnoj", ostavi crne ako ih ima.
+      const bojeTraze = rijeciUpita
+        .map((t) => fold(t))
+        .map((t) => KORIJENI_BOJA.find((b) => t.startsWith(b)))
+        .filter((b): b is string => Boolean(b));
+      if (bojeTraze.length > 0) {
+        // „crnoj" u upitu -> u nazivu piše „CRNA": poredi KORIJEN boje, ne cijelu riječ.
+        const saBojom = rows.filter((r) =>
+          bojeTraze.some((b) => fold(r.title).split(/\s+/).some((w) => w.startsWith(b))),
+        );
+        if (saBojom.length > 0) {
+          rows = saBojom;
+        } else {
+          // Te boje nema među prvih nekoliko — traži ponovo sa bojom u upitu.
+          const ponovo = ctx.store.searchProducts({ ...params, query: `${query} ${bojeTraze[0]}`, limit: 10 });
+          const filtrirano = ponovo.filter((r) =>
+            bojeTraze.some((b) => fold(r.title).split(/\s+/).some((w) => w.startsWith(b))),
+          );
+          if (filtrirano.length > 0) rows = filtrirano;
+        }
+      }
+
       const dostupnih = rows.filter((r) => r.available === 1).length;
       const nedostupnih = rows.length - dostupnih;
 
       // Zapamti šta je kupac vidio — treba za obračun ukupne cijene.
       zapamtiArtikle(ctx.callId, rows);
 
+      // ZAPAMTI ŠTA JE KUPAC TRAŽIO — za sljedeći nastavak razgovora.
+      if (rows.length > 0) {
+        ZADNJI_KONTEKST.set(ctx.callId, { upit: query, naslovi: rows.slice(0, 5).map((r) => r.title) });
+      }
+
       if (rows.length === 0) {
+        // PAMETAN IZLAZ IZ ĆORSOKAKA — ostani prodavac, ne prekidaj razgovor.
+        const kandidati = ctx.store.najblizi(rijeciUpitaBezBrojeva(sirovUpit), 5);
+        const kategorijePonuda = ctx.store
+          .kategorije(8)
+          .filter((k) => k.dostupno > 0)
+          .map((k) => `${k.vrsta} (${k.dostupno} dostupno)`);
         result = {
           pronadeno: 0,
           upit: query,
+          ...(kandidati.length > 0
+            ? {
+                slicno: true,
+                proizvodi: kandidati.map((r) => ({
+                  naziv: r.title,
+                  cijena: formatPrice(r.price, 'BAM'),
+                  cijena_izgovor: cijenaRijecima(r.price),
+                  dostupno: r.available === 1 ? 'da' : 'trenutno nije na stanju',
+                })),
+                uputa_slicno:
+                  'Nema tačnog naziva, ali imamo slično. NE reci „nemamo". Reci šta imamo (naziv + cijena) i pitaj: ' +
+                  '„Da li Vam to odgovara ili tražite nešto drugo?"',
+              }
+            : { ponuda_kategorije: kategorijePonuda }),
           poruka:
-            'Nema rezultata ni za ovaj upit. POKUŠAJ PONOVO sa kraćim upitom — samo brend ili samo vrsta proizvoda ' +
-            '(npr. "pulsar", "komoda", "stolica"). Tek ako i to vrati 0, reci kupcu da nemaš potvrđenu informaciju i ponudi zaposlenika.',
+            'Nema rezultata za upit. Nemoj prekidati razgovor i nemoj reći samo „ne razumijem". ' +
+            'Pitaj kupca JEDNO kratko pitanje i pomozi mu: „Tražite li stolicu, sto, ormar, krevet ili nešto drugo?" ' +
+            'Ako i dalje nije jasno, ponudi: „Mogu li Vas spojiti sa kolegom koji će Vam tačno pomoći?"',
           ...(odbaceno > 0
             ? {
                 odbaceno_nerelеvantno: odbaceno,

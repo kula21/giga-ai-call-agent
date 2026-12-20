@@ -677,6 +677,42 @@ export class Store {
     this.db.prepare('DELETE FROM order_drafts WHERE call_id = ?').run(callId);
   }
 
+  /**
+   * PREGLED PONUDE — šta uopšte imamo, po vrstama proizvoda.
+   *
+   * Zašto: kad kupac kaže nešto što ne umijemo da prepoznamo, agent mora
+   * ostati prodavac — reći šta ima u toj oblasti i pitati šta ga zanima,
+   * umjesto „ne razumijem" (20.12.2026).
+   */
+  kategorije(limit = 12): Array<{ vrsta: string; ukupno: number; dostupno: number; primjer: string }> {
+    const rows = this.db
+      .prepare(
+        `SELECT lower(COALESCE(NULLIF(product_type,''), 'ostalo')) AS vrsta,
+                COUNT(*) AS ukupno,
+                SUM(CASE WHEN available = 1 THEN 1 ELSE 0 END) AS dostupno,
+                MIN(title) AS primjer
+           FROM products GROUP BY vrsta ORDER BY ukupno DESC LIMIT ?`,
+      )
+      .all(limit) as Array<{ vrsta: string; ukupno: number; dostupno: number; primjer: string }>;
+    return rows.map((r) => ({ ...r, dostupno: Number(r.dostupno ?? 0) }));
+  }
+
+  /**
+   * Najbliži nazivi iz CIJELOG kataloga (kad ništa drugo ne pomogne).
+   * Vraća dostupne proizvode čiji naziv sadrži bar jednu dužu riječ iz upita.
+   */
+  najblizi(rijeci: string[], limit = 6): ProductRow[] {
+    const izbor = rijeci.filter((r) => r.length >= 4).slice(0, 4);
+    if (izbor.length === 0) return [];
+    const out = new Map<string, ProductRow>();
+    for (const r of izbor) {
+      for (const row of this.searchProducts({ query: r, limit })) {
+        if (!out.has(row.handle)) out.set(row.handle, row);
+      }
+    }
+    return [...out.values()].sort((a, b) => (b.available ?? 0) - (a.available ?? 0)).slice(0, limit);
+  }
+
   /** Spisak brendova (prva riječ naziva) — za ispravljanje pogrešno prepoznatih imena. */
   brands(): string[] {
     const rows = this.db.prepare('SELECT title FROM products').all() as { title: string }[];
