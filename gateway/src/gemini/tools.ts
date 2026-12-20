@@ -230,16 +230,26 @@ function rastojanje(a: string, b: string): number {
  */
 function cijenaIzRecenice(
   tekst: string,
-): { vrsta: 'do' | 'tacno'; vrijednost: number } | null {
+): { vrsta: 'do' | 'tacno' | 'raspon'; vrijednost: number; do?: number } | null {
   const t = fold(String(tekst ?? ''));
   if (!t || t.length < 3) return null;
   const izgovoreno = /\b(mara|marak|maraka|marke|km)\b/.test(t);
+  // 0) RASPON samo kad kupac IZRIČITO kaže „od 50 do 100"
+  const raspon = t.match(/od\s*(\d{2,5})\s*do\s*(\d{2,5})/);
+  if (raspon) {
+    const a = Number(raspon[1]);
+    const b = Number(raspon[2]);
+    return { vrsta: 'raspon', vrijednost: Math.min(a, b), do: Math.max(a, b) };
+  }
   // 1) TAČNO: „tačno 50 maraka", „baš 50", „točno pedeset"
   const basMatch = t.match(/(?:tacno|točno|tocno|bas|baš|upravo)\s*(\d{2,5})/);
   if (basMatch) return { vrsta: 'tacno', vrijednost: Number(basMatch[1]) };
-  // 2) „do 200", „ispod 100", „najviše 150"
-  const doMatch = t.match(/(?:do|ispod|manje od|najvise|najviše|budzet od|budžet od)\s*(\d{2,5})/);
+  // 2) BUDŽET samo sa IZRIČITOM riječi: „ispod 100", „najviše 150".
+  const doMatch = t.match(/(?:ispod|manje od|najvise|najviše|budzet od|budžet od)\s*(\d{2,5})/);
   if (doMatch) return { vrsta: 'do', vrijednost: Number(doMatch[1]) };
+  // „od 75", „do 75" — kupci tako kažu TAČNU cijenu (20.12.2026).
+  const odDo = t.match(/(?:od|do)\s*(\d{2,5})/);
+  if (odDo) return { vrsta: 'tacno', vrijednost: Number(odDo[1]) };
   // 2) „60 maraka", „po 60 km", „iznosi 60 maraka", „za 60"
   const tacno = t.match(/(?:po|za|iznosi|kosta|kosta|kostaju|cijena je|cijena)\s*(\d{2,5})/);
   if (tacno) return { vrsta: 'tacno', vrijednost: Number(tacno[1]) };
@@ -1139,16 +1149,20 @@ export async function executeTool(
       const params = {
         query,
         category: args.kategorija ? String(args.kategorija) : undefined,
-        maxPrice:
-          cijenaFilter && cijenaFilter.vrsta === 'do'
+        maxPrice: cijenaFilter
+          ? cijenaFilter.vrsta === 'do'
             ? cijenaFilter.vrijednost
-            : cijenaFilter
-              ? Math.round(cijenaFilter.vrijednost * 1.1)
-              : undefined,
-        minPrice:
-          cijenaFilter && cijenaFilter.vrsta === 'tacno'
+            : cijenaFilter.vrsta === 'raspon'
+              ? (cijenaFilter.do ?? cijenaFilter.vrijednost)
+              : Math.round(cijenaFilter.vrijednost * 1.1)
+          : undefined,
+        minPrice: cijenaFilter
+          ? cijenaFilter.vrsta === 'tacno'
             ? Math.max(1, Math.round(cijenaFilter.vrijednost * 0.9))
-            : undefined,
+            : cijenaFilter.vrsta === 'raspon'
+              ? cijenaFilter.vrijednost
+              : undefined
+          : undefined,
         availableOnly: Boolean(args.samo_dostupno),
         limit: Number.isFinite(limit) ? limit : 5,
       };
@@ -1517,6 +1531,9 @@ export async function executeTool(
         const uBudzetu = rows.filter((r) => {
           const c = Number(r.price ?? 0);
           if (cijenaFilter.vrsta === 'tacno') return Math.abs(c - cijenaFilter.vrijednost) < 1;
+          if (cijenaFilter.vrsta === 'raspon') {
+            return c >= cijenaFilter.vrijednost && c <= (cijenaFilter.do ?? cijenaFilter.vrijednost);
+          }
           return c <= cijenaFilter.vrijednost;
         });
         if (uBudzetu.length > 0) rows = uBudzetu;
@@ -1606,7 +1623,11 @@ export async function executeTool(
           ...(cijenaFilter
             ? {
                 cijena_filter:
-                  (cijenaFilter.vrsta === 'tacno' ? 'oko ' : 'do ') + cijenaFilter.vrijednost + ' KM',
+                  cijenaFilter.vrsta === 'tacno'
+                    ? 'oko ' + cijenaFilter.vrijednost + ' KM'
+                    : cijenaFilter.vrsta === 'raspon'
+                      ? 'od ' + cijenaFilter.vrijednost + ' do ' + (cijenaFilter.do ?? '') + ' KM'
+                      : 'do ' + cijenaFilter.vrijednost + ' KM',
                 samo_ta_cijena:
                   cijenaFilter.vrsta === 'tacno' ? cijenaFilter.vrijednost : undefined,
                 uputa_cijena:
@@ -1615,7 +1636,9 @@ export async function executeTool(
                       cijenaFilter.vrijednost +
                       ' KM. NABROJ SAMO modele sa tom cijenom (naziv + cijena). NE nabrajaj jeftinije ni skuplje, ' +
                       'osim ako kupac pita. '
-                    : '') +
+                    : cijenaFilter.vrsta === 'raspon'
+                      ? 'Kupac je tražio RASPON od ' + cijenaFilter.vrijednost + ' do ' + (cijenaFilter.do ?? '') + ' KM. '
+                      : '') +
                   'Cijene navodi TAČNO kako pišu. Ako je neki artikal malo iznad tražene cijene, ' +
                   'reci koliko tačno košta. Nikad ne reci da nema po toj cijeni ako lista nije prazna.',
               }
