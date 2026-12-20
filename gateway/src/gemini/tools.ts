@@ -250,7 +250,7 @@ function cijenaIzRecenice(
   if (sam) {
     const n = Number(sam[1]);
     const okolina = t.slice(Math.max(0, (sam.index ?? 0) - 8), (sam.index ?? 0) + 12);
-    const dimenzija = /(cm|x|puta|metar|metra|m|mm|ladic|komad|kom|inc)/.test(okolina);
+    const dimenzija = /(cm|x|puta|metar|metra|m\b|mm|ladic|komad|kom\b|inc)/.test(okolina);
     if (!dimenzija && n >= 20 && n <= 3000) return { vrsta: 'tacno', vrijednost: n };
   }
   // 3) broj izgovoren riječima uz riječ o novcu
@@ -1122,16 +1122,19 @@ export async function executeTool(
   const cijenaRecenice = cijenaIzRecenice(tekstKupca);
   // Ako je kupac rekao samo „50 maraka" (bez „do/ispod"), to je TAČNA cijena —
   // čak i ako je model poslao max_cijena (tada bi filter bio preširok).
-  const budzetRijec = /(do|ispod|manje od|najvise|najviše|budzet|budžet|do\s*\d)/i.test(
+  const budzetRijec = /\b(do|ispod|manje od|najvise|najviše|budzet|budžet|do\s*\d)/i.test(
     fold(tekstKupca),
   );
       const cijenaArg = args.max_cijena !== undefined ? Number(args.max_cijena) : undefined;
-      const cijenaFilter =
-        cijenaRecenice && cijenaRecenice.vrsta === 'tacno'
+      // Kupac NIJE rekao „do/ispod" — onda je to TAČNA cijena, bez obzira što je
+      // model poslao max_cijena (tada je lista bila „do 75" i tačan model se izgubi).
+      const cijenaFilter = cijenaRecenice
+        ? budzetRijec
           ? cijenaRecenice
-          : Number.isFinite(cijenaArg as number)
-            ? ({ vrsta: 'do', vrijednost: Number(cijenaArg) } as const)
-            : cijenaRecenice;
+          : ({ vrsta: 'tacno', vrijednost: cijenaRecenice.vrijednost } as const)
+        : Number.isFinite(cijenaArg as number)
+          ? ({ vrsta: 'tacno', vrijednost: Number(cijenaArg) } as const)
+          : null;
 
       const params = {
         query,
