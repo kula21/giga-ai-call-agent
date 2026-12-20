@@ -717,6 +717,9 @@ export class Store {
       vanjsko: 'bašta i terasa',
       traka: 'trake za trčanje',
       tehnika: 'tehnika',
+      ogledalo: 'ogledala',
+      tepih: 'tepisi',
+      spavanje: 'kreveti',
     };
     return [...brojac.entries()]
       .map(([vrsta, s]) => ({ vrsta: NAZIVI[vrsta] ?? vrsta, ...s }))

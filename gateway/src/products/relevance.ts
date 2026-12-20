@@ -319,7 +319,9 @@ const PORODICE: Record<string, string[]> = {
     'sudova', 'rerna', 'mikrotalas', 'susilica', 'zamrzivac', 'akumulator', 'baterij',
     'punjac', 'tester', 'alat', 'busilica', 'brusilica',
   ],
-  kupatilo: ['tus', 'kada', 'lavabo', 'ogledalo', 'baterija', 'slavina', 'wc', 'vodokotlic'],
+  kupatilo: ['tus', 'kada', 'lavabo', 'baterija', 'slavina', 'wc', 'vodokotlic'],
+  // Ogledalo je samostalna vrsta — ne smije se zamijeniti s komodom ni stolom.
+  ogledalo: ['ogledalo', 'ogledala', 'ogledalu', 'ogledalom', 'ogledalc', 'mirror'],
   tepih: ['tepih', 'tepison', 'staza', 'podmeta'],
   rasvjeta: ['lampa', 'luster', 'sijalica', 'rasvjeta', 'svjetiljka'],
   sezona: ['jelka', 'jelke', 'jelku', 'jelkica', 'bozicna', 'novogodisnja', 'kuglica', 'vijenac'],

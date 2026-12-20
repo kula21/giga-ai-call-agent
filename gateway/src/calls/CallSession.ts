@@ -133,6 +133,8 @@ export class CallSession extends EventEmitter {
   /** Brendovi iz kataloga — za provjeru da model ne pominje proizvod bez alata. */
   private brendovi = new Set<string>();
   private brendoviSkupljeni = false;
+  /** Nazivi koje je alat vratio u ovom krugu — ništa drugo se ne smije izgovoriti. */
+  private dozvoljeniNazivi = new Set<string>();
   private transferRequested = false;
   private errorMessage: string | null = null;
   private ended = false;
@@ -429,6 +431,28 @@ export class CallSession extends EventEmitter {
       w.replace(/[ČĆŽŠĐ]/g, (c) => ({ Č: 'C', Ć: 'C', Ž: 'Z', Š: 'S', Đ: 'D' })[c] ?? c),
     );
     const pominjeBrend = rijeciOdgovora.some((w) => this.brendovi.has(w));
+    // Krug SA alatom: provjeri da li AI pominje brend koji ALAT NIJE vratio
+    // (20.12.2026 — traženo „SHYN ogledalo", a izgovoreno „SHINEZA TV KOMODA").
+    if (this.toolsThisTurn > 0 && this.dozvoljeniNazivi.size > 0) {
+      const uRezultatu = [...this.dozvoljeniNazivi].join(' | ');
+      const strani = rijeciOdgovora.filter(
+        (w) => this.brendovi.has(w) && ![...this.dozvoljeniNazivi].some((n) => n.includes(w)),
+      );
+      if (strani.length > 0) {
+        log.warn(
+          `Poziv ${this.id}: model pominje „${strani[0]}" a alat je vratio drugo — ispravljam.`,
+        );
+        this.gemini.sendContext(
+          '[SISTEM] GREŠKA: pomenula si naziv koji NIJE u rezultatu alata (' +
+            strani.join(', ') +
+            '). Alat je vratio TAČNO ovo: ' +
+            uRezultatu +
+            '. Ispravi se kratko kupcu i govori SAMO o navedenim artiklima.',
+        );
+        return;
+      }
+    }
+
     if (this.toolsThisTurn === 0 && (pominjeCijenu || pominjeArtikal || pominjeBrend)) {
       this.izmisljanja++;
       log.warn(
@@ -738,6 +762,14 @@ export class CallSession extends EventEmitter {
       this.suppressOutUntil = Date.now() + 120;
     }
     this.toolsThisTurn += responses.length;
+    // Zapamti TAČNE nazive iz rezultata alata — model smije govoriti samo o njima.
+    this.dozvoljeniNazivi.clear();
+    for (const r of responses) {
+      const json = JSON.stringify(r.response);
+      for (const m of json.matchAll(/"(?:naziv|title)"\s*:\s*"([^"]{4,120})"/g)) {
+        this.dozvoljeniNazivi.add(m[1]!.toUpperCase());
+      }
+    }
     this.gemini.sendToolResponse(responses);
     this.emit('update', this.snapshot());
   }
