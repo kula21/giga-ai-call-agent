@@ -245,6 +245,14 @@ function cijenaIzRecenice(
   if (tacno) return { vrsta: 'tacno', vrijednost: Number(tacno[1]) };
   const uzValutu = t.match(/(\d{2,5})\s*(?:km|maraka|marke|marak|maraka)/);
   if (uzValutu) return { vrsta: 'tacno', vrijednost: Number(uzValutu[1]) };
+  // 2b) SAM BROJ bez valute: „noćni ormarić 40" — ako nije dimenzija ni količina.
+  const sam = t.match(/(?:^|\s)(\d{2,4})(?:\s|$)/);
+  if (sam) {
+    const n = Number(sam[1]);
+    const okolina = t.slice(Math.max(0, (sam.index ?? 0) - 8), (sam.index ?? 0) + 12);
+    const dimenzija = /(cm|x|puta|metar|metra|m|mm|ladic|komad|kom|inc)/.test(okolina);
+    if (!dimenzija && n >= 20 && n <= 3000) return { vrsta: 'tacno', vrijednost: n };
+  }
   // 3) broj izgovoren riječima uz riječ o novcu
   if (izgovoreno) {
     const brojevi = izvuciBrojevi(t).filter((n) => n >= 20 && n <= 5000);
