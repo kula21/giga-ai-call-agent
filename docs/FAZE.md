@@ -179,9 +179,9 @@ Firebase                  = ISKLJUČEN (FIREBASE_ENABLED=0) — nije uslov za Fa
 | # | Stavka | Trud |
 |---|---|---|
 | 1 | Živi poziv 5+ min: potvrditi barge-in, dostavu i prodajna pravila | razgovor |
-| 2 | Auto-osvježavanje kataloga (`GIGA_CATALOG_REFRESH_MINUTES=0`) | 30 min |
-| 3 | Snimanje poziva za reklamacije | 15 min |
-| 4 | Brojač Gemini potrošnje u dashboardu | 1 h |
+| 2 | Auto-osvježavanje kataloga | ✅ uključeno, svakih 60 min (`GIGA_CATALOG_REFRESH_MINUTES=60`) |
+| 3 | Snimanje poziva | ✅ uključeno (`AUDIO_RECORD_CALLS=1`) — dva fajla po pozivu: `-in.wav` (kupac) i `-out.wav` (AI) u `.runtime/recordings/` |
+| 4 | Brojač Gemini potrošnje | ✅ `/api/status` → `potrosnja` + kartica „Potrošnja (30 dana)" u dashboardu |
 | 5 | Odluka o cilju latencije: 1 s → 2 s | dogovor |
 
 ## Redoslijed faza
