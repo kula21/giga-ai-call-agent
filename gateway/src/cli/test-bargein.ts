@@ -73,7 +73,8 @@ console.log(`  red prije prekida:   ${prije} B (4,0 s)`);
 console.log(`  red poslije prekida: ${poslije} B`);
 console.log(`  prekida zabilježeno: ${s.prekida}`);
 
-if (poslije === 0 && s.prekida === 1) {
+// Dozvoljeno je da ostane do ~40 ms (mekano gašenje), ali ni sekunda.
+if (poslije <= 400 && s.prekida === 1) {
   console.log('  ✓ asistentica je ućutala čim je kupac progovorio');
   process.exit(0);
 }

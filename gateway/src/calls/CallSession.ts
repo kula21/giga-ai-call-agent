@@ -556,7 +556,7 @@ export class CallSession extends EventEmitter {
     this.bargeInStart = 0;
     this.prekida++;
     const bilo = this.outQueue.length;
-    this.outQueue = Buffer.alloc(0);
+    this.ugasiMekano(25);
     this.suppressOutUntil = sad + 400; // odbaci rep prekinute rečenice
     this.flushTranscript();
     this.setPhase('listening');
@@ -647,10 +647,35 @@ export class CallSession extends EventEmitter {
     }
   }
 
+  /**
+   * MEKANO GAŠENJE — umjesto naglog reza.
+   *
+   * 20.12.2026: kad se red isprazni u sred riječi, zvuk „zakrči" (pukne).
+   * Zato zadržimo zadnjih ~20 ms, stišamo ih postepeno i pustimo da se odsviraju.
+   */
+  private ugasiMekano(zadrziMs = 20): void {
+    const zadrzi = Math.round((this.cfg.audio.sipRate * zadrziMs) / 1000);
+    const n = Math.min(zadrzi, this.outQueue.length);
+    const rep = n > 0 ? Buffer.from(this.outQueue.subarray(this.outQueue.length - n)) : Buffer.alloc(0);
+    this.outQueue = Buffer.alloc(0);
+    if (n <= 0) return;
+    try {
+      const pcm = ulawBufferToPcm(rep);
+      const uzoraka = pcm.length / 2;
+      for (let i = 0; i < uzoraka; i++) {
+        const g = 1 - i / uzoraka;
+        pcm.writeInt16LE(Math.round(pcm.readInt16LE(i * 2) * g), i * 2);
+      }
+      this.outQueue = pcmBufferToUlaw(pcm);
+    } catch {
+      /* ako ne uspije, ostaje tišina */
+    }
+  }
+
   /** Barge-in: model je prekinut — odmah prekini reprodukciju. */
   private handleInterruption(): void {
-    if (this.outQueue.length > 0) log.info(`Poziv ${this.id}: prekid — brišem ${this.outQueue.length} B odlaznog audija.`);
-    this.outQueue = Buffer.alloc(0);
+    if (this.outQueue.length > 0) log.info(`Poziv ${this.id}: prekid — gasim ${this.outQueue.length} B odlaznog audija.`);
+    this.ugasiMekano(25);
     this.flushTranscript();
     this.setPhase('listening');
     this.emit('interrupted');
@@ -691,8 +716,8 @@ export class CallSession extends EventEmitter {
     // izgovori do kraja; ranije je brisanje seklo riječ na pola (19.12.2026).
     const kratkaNajava = this.cfg.audio.sipRate * 1.2; // ~1,2 s zvuka
     if (this.outQueue.length > kratkaNajava) {
-      log.info(`Poziv ${this.id}: brišem ${this.outQueue.length} B zastarjelog audija prije odgovora alata.`);
-      this.outQueue = Buffer.alloc(0);
+      log.info(`Poziv ${this.id}: gasim ${this.outQueue.length} B zastarjelog audija prije odgovora alata.`);
+      this.ugasiMekano(30);
       this.suppressOutUntil = Date.now() + 120;
     }
     this.toolsThisTurn += responses.length;
