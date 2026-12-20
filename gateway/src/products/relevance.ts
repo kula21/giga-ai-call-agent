@@ -320,6 +320,23 @@ export function porodica(tekst: string): Porodica | null {
 }
 
 /**
+ * SVE porodice koje se pominju u tekstu.
+ *
+ * Zašto: „REPOSE TRPEZARIJSKA STOLICA" sadrži i „trpezarijski" (sto) i „stolicu"
+ * (sjedište). Ranije se gledala samo PRVA riječ, pa se proizvod odbacivao kao
+ * pogrešna vrsta iako je tačan (20.12.2026 — „repose stolice" nije našao).
+ */
+export function porodice(tekst: string): Set<string> {
+  const out = new Set<string>();
+  for (const r of rijeciTeksta(tekst)) {
+    for (const [naziv, clanovi] of Object.entries(PORODICE)) {
+      if (clanovi.some((c) => r === c || (c.length >= 5 && r.startsWith(c)))) out.add(naziv);
+    }
+  }
+  return out;
+}
+
+/**
  * Odbaci rezultate iz pogrešne porodice.
  * Vraća zadržane redove i koliko je odbačeno zbog pogrešne vrste artikla.
  */
@@ -327,16 +344,17 @@ export function istaPorodica<T extends { title: string; product_type?: string | 
   upit: string,
   rows: T[],
 ): { rows: T[]; odbaceno: number; trazena: string | null } {
-  const zeljena = porodica(upit);
-  if (!zeljena) return { rows, odbaceno: 0, trazena: null };
+  const zeljene = porodice(upit);
+  if (zeljene.size === 0) return { rows, odbaceno: 0, trazena: null };
 
   const keep: T[] = [];
   let odbaceno = 0;
   for (const r of rows) {
-    const p = porodica(r.title);
-    // Nepoznata porodica u naslovu: zadrži (naziv može biti opisan drugačije).
-    if (!p || p.naziv === zeljena.naziv) keep.push(r);
+    const p = porodice(r.title);
+    // Nepoznata porodica u naslovu: zadrži. Inače traži bar jednu zajedničku vrstu.
+    const zajednicka = p.size === 0 || [...p].some((x) => zeljene.has(x));
+    if (zajednicka) keep.push(r);
     else odbaceno++;
   }
-  return { rows: keep, odbaceno, trazena: zeljena.naziv };
+  return { rows: keep, odbaceno, trazena: [...zeljene][0] ?? null };
 }
