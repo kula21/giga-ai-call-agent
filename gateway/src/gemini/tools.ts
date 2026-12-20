@@ -1431,6 +1431,18 @@ export async function executeTool(
         }
       }
 
+      // TAČNA CIJENA: kupac je rekao „noćni ormarić za 40 maraka" — pokaži SAMO
+      // modele od 40 KM, ne sve do 40 (20.12.2026 — nabrajala je 35 KM).
+      if (cijenaFilter && cijenaFilter.vrsta === 'tacno') {
+        const tacni = rows.filter(
+          (r) => r.price !== null && Math.abs(Number(r.price) - cijenaFilter.vrijednost) < 1,
+        );
+        if (tacni.length > 0) {
+          rows = tacni;
+          log.info(`Pretraga "${query}": samo modeli sa cijenom ${cijenaFilter.vrijednost} KM (${rows.length}).`);
+        }
+      }
+
       // OČISTI ŠUM: ako ima dovoljno jakih poklapanja, isključi slaba
       // („gaming stolica" ne smije vratiti ventilator i baštensku stolicu).
       // Ocjena po KORIJENU riječi (jednina/množina): „trpezarijske stolice" == „TRPEZARIJSKA STOLICA".
@@ -1487,6 +1499,16 @@ export async function executeTool(
           );
           if (filtrirano.length > 0) rows = filtrirano;
         }
+      }
+
+      // ZAVRŠNA PROVJERA CIJENE — dopuna po riječima zna ubaciti skuplje artikle.
+      if (cijenaFilter) {
+        const uBudzetu = rows.filter((r) => {
+          const c = Number(r.price ?? 0);
+          if (cijenaFilter.vrsta === 'tacno') return Math.abs(c - cijenaFilter.vrijednost) < 1;
+          return c <= cijenaFilter.vrijednost;
+        });
+        if (uBudzetu.length > 0) rows = uBudzetu;
       }
 
       const dostupnih = rows.filter((r) => r.available === 1).length;
@@ -1574,7 +1596,15 @@ export async function executeTool(
             ? {
                 cijena_filter:
                   (cijenaFilter.vrsta === 'tacno' ? 'oko ' : 'do ') + cijenaFilter.vrijednost + ' KM',
+                samo_ta_cijena:
+                  cijenaFilter.vrsta === 'tacno' ? cijenaFilter.vrijednost : undefined,
                 uputa_cijena:
+                  (cijenaFilter.vrsta === 'tacno'
+                    ? 'Kupac je tražio TAČNO ' +
+                      cijenaFilter.vrijednost +
+                      ' KM. NABROJ SAMO modele sa tom cijenom (naziv + cijena). NE nabrajaj jeftinije ni skuplje, ' +
+                      'osim ako kupac pita. '
+                    : '') +
                   'Cijene navodi TAČNO kako pišu. Ako je neki artikal malo iznad tražene cijene, ' +
                   'reci koliko tačno košta. Nikad ne reci da nema po toj cijeni ako lista nije prazna.',
               }

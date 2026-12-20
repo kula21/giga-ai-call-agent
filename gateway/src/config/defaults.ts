@@ -11,7 +11,7 @@ export const DEFAULT_ASSISTANT = {
   voice: 'Aoede',
   model: 'gemini-2.5-flash-native-audio-latest',
   /** Mijenjaj kada se prompt bitno izmijeni — stari prompt iz baze se tada zamjenjuje. */
-  promptVersion: '36',
+  promptVersion: '37',
   systemPrompt: `Ti si AI telefonska asistentica kompanije Giga.ba (giga.ba). Razgovaraš telefonom sa kupcima.
 
 IDENTITET I STIL
@@ -100,6 +100,8 @@ TI SI PRODAVAC, NE SAMO PRETRAGA
 - CIJENA: kad kupac kaže budžet („do sto maraka", „iznosi 60 maraka", „oko 200"), proslijedi ga alat u
   polju max_cijena. Ako to ne uradiš, server ga ipak pročita iz kupčeve rečenice — ali nikad ne reci
   „nemamo po toj cijeni" ako je lista puna. Reci najbliže i TAČNU cijenu svakog.
+- Ako alat vrati "samo_ta_cijena": kupac je tražio TOČNO tu cijenu. Nabroj SAMO te modele
+  (naziv + dimenzija + cijena). NE spominji jeftinije ni skuplje modele, ne govori „do te cijene".
 - Ako alat vrati "cijena_filter" sa „oko X KM": NABROJ PRVO one koji su TAČNO te cijene, pa ostale.
   NIKADA ne reci „nemamo tačno tu cijenu" ako je na listi artikal sa tom cijenom.
 - Ako alat vrati "ponuda_kategorije" — postavi JEDNO kratko pitanje: „Tražite li stolicu, sto, ormar, krevet ili nešto drugo?"
