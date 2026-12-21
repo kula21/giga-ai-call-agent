@@ -975,6 +975,7 @@ export async function executeTool(
             (popusti.length > 0
               ? ' KUPAC IMA POPUST NA KOLIČINU — reci mu tačan procenat i uštedu (koristi polja popusti i popust_ukupno_izgovor).'
               : '') +
+            ' ROK DOSTAVE: reci kupcu da je rok dostave dva do tri radna dana (rečenica: „Rok dostave je dva do tri radna dana.").' +
             (nedostupno.length > 0
               ? ' PAŽNJA: neki naručeni proizvod trenutno nije na stanju — reci kupcu da ćemo provjeriti dostupnost i javiti mu se.'
               : ''),
@@ -1055,10 +1056,13 @@ export async function executeTool(
           dostava: {
             minimum_km: 10,
             obracun: 'po težini pošiljke',
+            rok: '2 do 3 radna dana',
+            rok_izgovor: 'dva do tri radna dana',
             napomena:
               'Trošak dostave nije uračunat u ovaj iznos. Dostava je minimalno deset maraka i obračunava se po težini pošiljke. ' +
-              'Za tačan iznos dostave najbolje je pitati operatera — reci to kupcu ljubazno.',
-            dostava_izgovor: 'minimalno deset maraka, po težini pošiljke',
+              'Za tačan iznos dostave najbolje je pitati operatera — reci to kupcu ljubazno. ' +
+              'Rok dostave je dva do tri radna dana — reci i to kupcu.',
+            dostava_izgovor: 'minimalno deset maraka, po težini pošiljke, rok dva do tri radna dana',
           },
           poruka:
             'Ovo je izračun — prenesi kupcu ukupan iznos i popust ako postoji, i napomeni dostavu ' +
@@ -2111,6 +2115,8 @@ export async function executeTool(
       result = t
         ? { tema: t.title, izvor: t.source_url, provjereno: t.fetched_at, cinjenice: t.facts }
         : { poruka: 'Nema podataka o dostavi.' };
+      result.rok_dostave = '2 do 3 radna dana';
+      result.rok_izgovor = 'dva do tri radna dana';
       break;
     }
 
