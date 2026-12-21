@@ -1,27 +1,37 @@
-# ZA AI AGENTA — postavljanje na novi računar
+# Postavljanje na novi računar — od nule do radnog poziva
 
-Ti si AI agent na **novom Windows računaru**. Cilj: podići ovaj projekat (AI CALL AGENT —
-telefonska AI sekretarica za Giga.ba) tako da radi **lokalno** i da AI govori u pozivu.
+Ovo je jedini dokument koji treba za prelazak na drugi računar. Sve ostalo je u kodu i u skriptama.
 
-Projekat: <https://github.com/kula21/giga-ai-call-agent> (javan repo, kloniranje ne traži prijavu).
-
----
-
-## 1. Šta korisnik mora dati (ti ne možeš sam)
-
-**`GEMINI_API_KEY`** — Google Gemini API ključ. **Nije u repou i ne smije u njega ući.**
-
-- Korisnik ga pravi na <https://aistudio.google.com/apikey> (besplatno, 1 minuta)
-- Format: počinje sa `AQ.` ili `AIza`, ~40–55 znakova
-- **Zamoli korisnika da ti ga pošalje**, pa ga upiši u `.env` (vidi korak 4)
-- Nikad ga ne stavljaj u git, u commit, ni u fajl koji se commituje
-
-Ostale vrijednosti u `.env` (`DASHBOARD_PASSWORD=8730`, `ARI_PASSWORD`, portovi) **već postoje**
-u `.env.example` — njih ne treba tražiti od korisnika.
+Projekat: `https://github.com/kula21/giga-ai-call-agent` (javni repo, kloniranje ne traži prijavu).
 
 ---
 
-## 2. Instalacije (redom, svaka mora proći)
+## 0. Šta prenijeti sa starog računara
+
+| Šta | Odakle | Zašto |
+|---|---|---|
+| **Baza** `giga-voice.db` | u WSL-u: `/home/<korisnik>/giga-data/giga-voice.db` | katalog, pozivi, narudžbe, pravila |
+| **`.env`** | `E:\giga-ai-voice\.env` | ključ i sve postavke (nije u gitu) |
+| **Snimke** (ako trebaju) | `/home/<korisnik>/giga-data/recordings/` | arhiva razgovora |
+| Kod | git klon (korak 3) | — |
+
+Kopiranje baze sa starog računara (u WSL-u starog računara):
+
+```bash
+cd /home/<korisnik>/giga-data
+sqlite3 giga-voice.db "PRAGMA wal_checkpoint(TRUNCATE);"
+cp giga-voice.db /mnt/c/Users/<windows-korisnik>/Desktop/giga-voice.db
+cp -r recordings /mnt/c/Users/<windows-korisnik>/Desktop/recordings
+```
+
+Na novom računaru se ti fajlovi vraćaju u `/home/<novi-korisnik>/giga-data/`.
+
+> **Nikad ne kopirati bazu na `C:\` i puštati je odatle.** Windows disk preko `/mnt/c` (9p) kvari
+> SQLite (`database disk image is malformed`). Baza mora živjeti na Linux disku.
+
+---
+
+## 1. Instalacije (svaka mora proći)
 
 ```powershell
 # PowerShell kao administrator
@@ -30,36 +40,38 @@ winget install --id OpenJS.NodeJS.LTS -e
 Restart-Computer
 ```
 
-Poslije restarta Ubuntu traži UNIX korisnika i lozinku (korisnik ih sam upiše).
+Poslije restarta Ubuntu traži UNIX korisnika i lozinku (korisnik ih upisuje).
 
-Provjera: `node -v` mora biti **v22.12+**, `wsl -l -v` mora pokazati `VERSION 2`.
+Provjere:
 
 ```powershell
-wsl -d Ubuntu
+node -v            # mora biti v22.12 ili noviji
+wsl -l -v          # mora pokazati VERSION 2
 ```
 
+Asterisk u WSL-u:
+
 ```bash
-sudo apt update && sudo apt install -y asterisk
-asterisk -V          # mora biti 22.x
+wsl -d Ubuntu
+sudo apt update && sudo apt install -y asterisk sqlite3
+asterisk -V        # mora biti 22.x
 exit
 ```
 
 ---
 
-## 3. Kod
+## 2. Kod
 
 ```powershell
 cd C:\
-# ako git postoji:
 git clone https://github.com/kula21/giga-ai-call-agent.git giga-ai-call-agent
-# ako ne: skini https://github.com/kula21/giga-ai-call-agent/archive/refs/heads/master.zip i raspakuj u C:\giga-ai-call-agent
 ```
 
-Folder mora biti **na lokalnom disku** (ne OneDrive, ne mrežni disk).
+Folder mora biti **na lokalnom disku** (`C:\`), ne na OneDrive-u ni mrežnom disku.
 
 ---
 
-## 4. `.env` — jedini korak koji traži ključ
+## 3. `.env` — jedini korak koji traži ključ
 
 ```powershell
 cd C:\giga-ai-call-agent
@@ -67,21 +79,52 @@ copy .env.example .env
 notepad .env
 ```
 
-Upiši **samo** ovu liniju (vrijednost od korisnika):
+Upiši najmanje ovo:
 
 ```
-GEMINI_API_KEY=<ključ koji ti je korisnik dao>
+GEMINI_API_KEY=<ključ sa aistudio.google.com/apikey>
+DB_PATH=/home/<novi-korisnik>/giga-data/giga-voice.db
+AUDIO_RECORD_DIR=/home/<novi-korisnik>/giga-data/recordings
+AUDIO_RECORD_CALLS=1
+GIGA_CATALOG_REFRESH_MINUTES=60
+DASHBOARD_PASSWORD=8730
 ```
 
-Sačuvaj. Provjeri da Notepad nije napravio `.env.txt`:
+> Putanja `DB_PATH` mora biti **Linux putanja** (`/home/...`). Windows putanja se odbija namjerno.
+
+Ako prenosiš postojeći `.env` sa starog računara, provjeri da `DB_PATH` pokazuje na **novo**
+korisničko ime u WSL-u.
+
+Provjera da Notepad nije napravio `.env.txt`:
 
 ```powershell
-wsl bash -lc "cd /mnt/c/giga-ai-call-agent && grep -c '^GEMINI_API_KEY=AQ\|^GEMINI_API_KEY=AIza' .env"
+wsl bash -lc "cd /mnt/c/giga-ai-call-agent && ls -la .env* && grep -c '^GEMINI_API_KEY=' .env"
 # mora pisati: 1
 ```
 
-> `.env` je u `.gitignore` i nije praćen gitom. **Ne dodavaj ga u git** — Google automatski
-> opoziva Gemini ključeve koji se pojave na GitHubu (to se već desilo jednom).
+`.env` je u `.gitignore`. **Ne komituj ga** — Google automatski opoziva ključeve objavljene na GitHubu.
+
+---
+
+## 4. Baza
+
+### Ako prenosiš postojeću bazu
+
+```powershell
+wsl bash -lc "mkdir -p ~/giga-data && cp /mnt/c/Users/<windows-korisnik>/Desktop/giga-voice.db ~/giga-data/ && ls -la ~/giga-data"
+wsl bash -lc "sqlite3 ~/giga-data/giga-voice.db 'PRAGMA integrity_check;'"
+# mora pisati: ok
+```
+
+Snimke (ako ih prenosiš):
+
+```powershell
+wsl bash -lc "cp -r /mnt/c/Users/<windows-korisnik>/Desktop/recordings ~/giga-data/ 2>/dev/null; ls ~/giga-data"
+```
+
+### Ako počinješ od nule
+
+Baza se pravi sama pri prvom pokretanju; katalog i pravila se pune skriptama (korak 6).
 
 ---
 
@@ -93,59 +136,110 @@ wsl bash -lc "cd /mnt/c/giga-ai-call-agent/dashboard && npm install && npm run b
 
 powershell -ExecutionPolicy Bypass -File C:\giga-ai-call-agent\scripts\apply-wsl-config.ps1
 wsl --shutdown
-# sačekaj 10 s
+```
 
+Sačekaj desetak sekundi, pa pokreni sve:
+
+```powershell
 powershell -ExecutionPolicy Bypass -File C:\giga-ai-call-agent\scripts\start.ps1
 ```
 
-Očekivano: `Asterisk: RADI`, `Gateway: RADI`, dashboard na <http://127.0.0.1:3007> (šifra `8730`).
+Očekivano na kraju:
 
-Baza je prazna na novom računaru — napuni je:
+```
+Asterisk:  RADI (22.x)
+Gateway:   RADI   http://127.0.0.1:4001
+Dashboard: RADI   http://127.0.0.1:3007   (šifra 8730)
+```
+
+Poslije restarta računara dovoljna je samo zadnja komanda (`start.ps1`).
+
+---
+
+## 6. Ako je baza nova — napuni je
 
 ```powershell
 wsl bash -lc "cd /mnt/c/giga-ai-call-agent && bash scripts/sync-catalog.sh"
 wsl bash -lc "cd /mnt/c/giga-ai-call-agent && bash scripts/seed-rules.sh"
+wsl bash -lc "cd /mnt/c/giga-ai-call-agent && DB_PATH=~/giga-data/giga-voice.db node gateway/src/cli/seed-sales-rules.ts"
 ```
+
+Prva skripta puni katalog (3.700+ proizvoda), druge dvije prodajna pravila.
 
 ---
 
-## 6. Provjera da AI govori (obavezno)
+## 7. Provjere prije prvog poziva
 
 ```powershell
+wsl bash -lc "cd /mnt/c/giga-ai-call-agent && bash scripts/verify.sh"
 wsl bash -lc "cd /mnt/c/giga-ai-call-agent && bash scripts/check-key.sh"
-```
-
-Sve četiri stavke moraju biti ✓. Zatim:
-
-```powershell
 wsl bash -lc "cd /mnt/c/giga-ai-call-agent && bash scripts/test-latency.sh"
 ```
 
-Mora pisati `PRVI GLAS: ... ms` (broj < 3000). Tek tada poziv na **600** ima glas.
+- `verify.sh` → `radi: 11, ne radi: 0`
+- `check-key.sh` → sve četiri ✓
+- `test-latency.sh` → `PRVI GLAS: … ms` (manje od 3000)
 
-Telefon: MicroSIP → server `127.0.0.1`, port `5160`, korisnik `1001`, lozinka `giga-dev-1001`.
+Telefon (MicroSIP): server `127.0.0.1`, port **5160**, korisnik `1001`, lozinka `giga-dev-1001`,
+pa poziv na **600**. AI mora govoriti.
 
 ---
 
-## 7. Poznate greške i šta znače
+## 8. Spremanje i vraćanje tajni (bez git-a)
+
+```powershell
+wsl bash -lc "cd /mnt/c/giga-ai-call-agent && bash scripts/secrets-pack.sh"
+# pravi arhivu u .runtime/ koju možeš prenijeti na drugi računar
+wsl bash -lc "cd /mnt/c/giga-ai-call-agent && bash scripts/secrets-unpack.sh"
+```
+
+---
+
+## 9. Kad dođu podaci za 3CX
+
+U `.env` upiši:
+
+```
+THREECX_HOST=giga.3cx.hr
+THREECX_PORT=5060
+THREECX_EXT=9001
+THREECX_AUTHID=9001
+THREECX_PASS=<lozinka>
+THREECX_RED=800
+```
+
+Pa:
+
+```powershell
+wsl bash -lc "cd /mnt/c/giga-ai-call-agent && bash scripts/3cx-enable.sh"
+wsl bash -lc "cd /mnt/c/giga-ai-call-agent && bash scripts/ast-cli.sh 'pjsip show registrations'"
+```
+
+Mora pisati `3cx … Registered`. Vraćanje na staro: `bash scripts/3cx-enable.sh disable`.
+
+Asterisk čita konfiguraciju **direktno iz projekta** (`asterisk/`), pa nema kopiranja u `/etc`.
+
+---
+
+## 10. Poznate greške
 
 | Simptom | Uzrok | Rješenje |
 |---|---|---|
-| `Nije detektovan odlazni audio u 10 s` | poziv se digao, ali Gemini ne vraća ton | `bash scripts/check-key.sh` — pokazuje koji od tri koraka pada |
-| `API key not valid` u logu | ključ opozvan ili pogrešno prekopiran | novi ključ, upiši u `.env`, restartuj gateway |
-| `402 prepayment credits are depleted` | na Google nalogu **nema kredita** | korisnik dodaje sredstva na aistudio.google.com/projects ili koristi drugi nalog |
+| `database disk image is malformed` | baza na Windows disku | prebaci bazu u `/home/<korisnik>/giga-data/` i popravi `DB_PATH` |
+| `API key not valid` | ključ opozvan ili pogrešno prekopiran | novi ključ u `.env`, restart gateway-a |
+| `402 prepayment credits are depleted` | nema kredita na Google nalogu | drugi nalog ili dopuna kredita |
 | `Gateway NE RADI` | ključ ili ARI lozinka | `wsl bash -lc "tail -30 /mnt/c/giga-ai-call-agent/.runtime/gateway.log"` |
-| MicroSIP se ne registruje | WSL mreža | `scripts/apply-wsl-config.ps1` + `wsl --shutdown`, ili IP iz `bash scripts/wsl-net.sh` |
-| AI utihne u sred razgovora | veza prema Gemini-ju | kod se sam ponovo spaja (do 3 puta); u logu: `ponovno spajam Gemini` |
-| AI „zaboravi" podatke u narudžbi | model pošalje samo novi podatak | kod spaja podatke na serveru (`order_drafts`) — restartuj gateway da se primijeni |
-| Rekla „nemamo" a artikal postoji | pretraga preuska | kod sad radi opuštenu pretragu i nudi slično; test: `bash scripts/test-relevance.sh` |
-| AI ne prestaje kad je prekinem | lokalni prag prekida | u `.env` provjeri `AUDIO_LOCAL_BARGE_IN=1`; ako se prekida sama od sebe → `AUDIO_BARGE_IN_DB=-25`; test: `bash scripts/test-bargein.sh` |
-| AI čita predugo (spisak proizvoda) | prompt v13 | prompt se sam osvježi pri restartu gateway-a; provjeri `promptVersion` = 13 |
+| MicroSIP se ne registruje | WSL mreža | `scripts/apply-wsl-config.ps1` + `wsl --shutdown`, pa `start.ps1` |
+| AI ne govori, ali gateway radi | ključ ili model | `bash scripts/check-key.sh` |
+| AI utihne u sred razgovora | veza ka Gemini-ju | sam se reconnect-uje do 3 puta (log: `ponovno spajam`) |
+| AI čita predugo / ponaša se staro | stari prompt | restart gateway-a; `promptVersion` mora biti **44** |
 | Dashboard prazan | nije buildan | `cd dashboard && npm run build` |
-| `npm install` puca | projekat na OneDrive/mreži | premjesti na `C:\` |
+| `npm install` puca | projekat na OneDrive-u | premjesti na `C:\` |
 | Katalog 0 proizvoda | nije pokrenut sync | `bash scripts/sync-catalog.sh` |
+| Snimke se ne prave | `AUDIO_RECORD_CALLS=0` ili nema foldera | postavi `AUDIO_RECORD_CALLS=1`, folder se pravi sam |
+| Registracija ka 3CX ne prolazi | pogrešna lozinka/port/mreža | `bash scripts/ast-cli.sh 'pjsip show registrations'` + `.runtime/asterisk-console.log` |
 
-Ako ništa ne pomogne, jedan ispis svega:
+Sve odjednom:
 
 ```powershell
 wsl bash -lc "cd /mnt/c/giga-ai-call-agent && bash scripts/diagnose.sh"
@@ -153,11 +247,12 @@ wsl bash -lc "cd /mnt/c/giga-ai-call-agent && bash scripts/diagnose.sh"
 
 ---
 
-## 8. Pravila kojih se drži
+## 11. Pravila
 
-- **Nikad** ne komituj `.env`, bazu (`data/*.db`) ni snimke poziva
-- Ne diraj portove **3000** i **3002** (drugi programi na računaru)
-- Gateway je na `4001`, dashboard na `3007`, Asterisk SIP na `5160` (ne 5060)
-- Dashboard u produkciji: `npm run serve` (nikad `npm run dev` na Windowsu — pravi beskonačno osvježavanje)
-- Detalji: `docs/SETUP-NEW-PC.md` (instalacija), `docs/REMOTE-ACCESS.md` (pristup sa drugog PC-a),
-  `docs/ARCHITECTURE.md` (kako sve radi)
+- Portovi: gateway **4001**, dashboard **3007**, SIP **5160** (ne 5060), ARI **8090** (samo localhost).
+- Ne dirati portove **3000** i **3002** (drugi programi na računaru).
+- Dashboard u produkciji: `npm run serve` (nikad `npm run dev` na Windowsu).
+- Nikad ne komituj `.env`, bazu ni snimke.
+- Model za govor je `gemini-2.5-flash-native-audio-latest`; drugi modeli se spajaju ali ne daju zvuk —
+  zato su blokirani u kodu.
+- Windows računar mora biti uključen (Asterisk i gateway rade u WSL-u).

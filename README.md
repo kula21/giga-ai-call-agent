@@ -25,65 +25,10 @@ npm run dev                         # dashboard na http://127.0.0.1:3007
 #    pozovi 600  → razgovaraj sa AI asistenticom
 ```
 
-**Status faza:** Faza 1 = telefonija ✅, AI glas ⏳ (čeka `GEMINI_API_KEY`) — vidi [docs/FAZE.md](docs/FAZE.md)
+**Status:** Faza 1 radi (160+ poziva, 8 narudžbi). Faza 2 čeka jednu ekstenziju u 3CX-u.
 
-Detalji, dijagnostika i rješenja problema: **[docs/RUNBOOK.md](docs/RUNBOOK.md)** ·
-Arhitektura: **[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)** ·
-Faze 2–4: **[docs/ROADMAP.md](docs/ROADMAP.md)**
-
----
-
-## Integracija sa 3CX
-
-Detaljan checklist šta treba od vlasnika 3CX (koji nije naš): [`docs/3CX-PRISTUP.md`](docs/3CX-PRISTUP.md).
-
-- [`docs/TEHNICKI-DETALJI.md`](docs/TEHNICKI-DETALJI.md) — SIP/RTP/Asterisk/gateway do detalja + tačne 3CX akcije
-- [`docs/STA-JE-OVO.md`](docs/STA-JE-OVO.md) — objašnjenje na bosanskom, običnim jezikom (početak ovdje)
-- [`docs/3CX-TEHNICKI-BRIEF.md`](docs/3CX-TEHNICKI-BRIEF.md) — tehnički brief za programera/3CX admina (arhitektura, zahtjevi, test)
-- [`docs/RAZGOVOR-S-DIREKTOROM.md`](docs/RAZGOVOR-S-DIREKTOROM.md) — tačan scenario razgovora sa direktorom i sa 3CX timom
-- [`docs/IT-ZAHTJEV-3CX.md`](docs/IT-ZAHTJEV-3CX.md) — tehnički zahtjev koji se predaje 3CX administratoru
-- [`artifacts/uprava/ai-call-agent-sazetak.html`](artifacts/uprava/ai-call-agent-sazetak.html) — jednostranica za štampu
-
-## Šta trenutno treba dostaviti
-
-| Šta | Zašto | Gdje |
-|---|---|---|
-| **`GEMINI_API_KEY`** | Bez njega pozivi rade u ECHO režimu (bez AI glasa) | `.env` |
-| `GEMINI_LIVE_MODEL` (ako se promijeni naziv modela) | Gemini Live modeli se mijenjaju | `.env` ili dashboard |
-| Firebase konfiguracija | **nije potrebna** u Fazi 1 (koristi se lokalni SQLite) | — |
-
----
-
-## Kako radi (kratko)
-
-```
-Linphone ──SIP/UDP 5160──► Asterisk 22 (WSL2)
-                             │  ARI (REST + WS)  127.0.0.1:8090
-                             │  externalMedia (RTP, ulaw)
-                             ▼
-                    GIGA AI VOICE GATEWAY (Node 22)
-                     ├─ audio: RTP ↔ PCM16, resampling 8k↔16k↔24k, G.711
-                     ├─ gemini: Live sesija + function calling
-                     ├─ products: javni giga.ba katalog (SQLite FTS5)
-                     └─ http: REST + WebSocket za dashboard
-                             ▼
-                    Gemini Live API  ──►  glas nazad u poziv
-```
-
-Ključne tehničke odluke (i zašto):
-
-* **ARI + `externalMedia`** — Asterisk nam daje dekodirani audio; SIP i Gemini WebSocket ne
-  mogu direktno razgovarati, pa gateway posreduje i kontroliše poziv (answer/bridge/hangup).
-* **G.711 µ-law (PCMU, PT 0)** — statički RTP payload type, nema nagađanja dinamičkog PT-a;
-  provjereno kroz Asterisk u oba smjera (`bash scripts/selftest-media.sh`).
-* **Resampling u gateway-u** (×2 i ÷3, integer omjeri) — bez `ffmpeg` procesa po pozivu.
-* **Izlazni audio se tempo-uje na 20 ms** — model generiše brže od realnog vremena; bez
-  pacinga bi Asterisk dobijao burst. Barge-in prazni red odmah (≤ 100 ms).
-* **SQLite (`node:sqlite`)**, bez native modula i bez oblaka; prelazak na Firebase/Postgres
-  je zamjena jednog modula (`gateway/src/store/db.ts`).
-* **Podaci o proizvodima** isključivo sa javnog `https://giga.ba/products.json` (Shopify
-  storefront, dozvoljeno `robots.txt`-om), sa `source_url` i `fetched_at` za svaki zapis.
-  AI ne smije izmišljati cijene — alat vraća samo ono što postoji u katalogu.
+**Jedini dokument koji treba:** [docs/ZA-NOVI-RACUNAR.md](docs/ZA-NOVI-RACUNAR.md) — postavljanje na
+novi računar, prenos baze, ključevi, provjere i rješenja problema.
 
 ---
 
@@ -97,7 +42,7 @@ E:\giga-ai-voice\
 ├── dashboard\       Next.js 16 + React + TypeScript + Tailwind
 ├── scripts\         start/stop, self-testovi, sync kataloga, WSL mreža
 ├── data\            SQLite baza + provjereni javni podaci (knowledge.json)
-├── docs\            ARCHITECTURE · RUNBOOK · ROADMAP
+├── docs\            ZA-NOVI-RACUNAR (postavljanje na novi PC)
 └── .env.example     sve varijable, bez tajni
 ```
 
