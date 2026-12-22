@@ -1845,6 +1845,26 @@ export async function executeTool(
                     'Nema tačno te veličine. Reci koje veličine imamo (dostupne_velicine) i pitaj koja odgovara.',
                 }
             : {}),
+          ...(() => {
+            const boje = new Set<string>();
+            const koreni = ['bijel', 'crn', 'siv', 'smed', 'plav', 'zelen', 'crven', 'zut', 'roza', 'rozi', 'bez', 'krem', 'zlat', 'srebr', 'antique', 'pearl', 'khaki'];
+            for (const r of rows) {
+              const n = fold(r.title) + ' ' + fold(String(r.variants ?? ''));
+              for (const k of koreni) if (n.includes(k)) boje.add(k);
+            }
+            return boje.size > 0
+              ? {
+                  boje_dostupne: [...boje],
+                  uputa_boje:
+                    'NABROJ SAMO ove boje: ' +
+                    [...boje].join(', ') +
+                    '. NIKADA ne izmišljaj boju koje nema na spisku (npr. ne reci bež ako nije navedena).',
+                }
+              : {
+                  uputa_boje:
+                    'U nazivima NEMA nijedne boje — ne izmišljaj boje. Ako kupac pita za boju, reci da provjeriš kod kolege.',
+                };
+          })(),
           ...(nedostupnih > 0
             ? {
                 uputa_dostupnost:

@@ -19,6 +19,20 @@ import { logger } from '../util/logger.ts';
 
 const log = logger('call');
 
+const BOJE_RIJECI = [
+  'bijel', 'crn', 'siv', 'smed', 'smedj', 'plav', 'zelen', 'crven', 'zut', 'roza', 'rozi',
+  'bez', 'krem', 'zlat', 'srebr', 'antique', 'pearl', 'khaki', 'tamn',
+];
+
+function foldTekst(t: string): string {
+  return t
+    .toLowerCase()
+    .replace(/č|ć/g, 'c')
+    .replace(/š/g, 's')
+    .replace(/ž/g, 'z')
+    .replace(/đ/g, 'd');
+}
+
 export type CallPhase = 'starting' | 'greeting' | 'listening' | 'thinking' | 'speaking' | 'ended' | 'error';
 
 export interface CallSnapshot {
@@ -134,6 +148,7 @@ export class CallSession extends EventEmitter {
   private brendoviSkupljeni = false;
 
   private dozvoljeniNazivi = new Set<string>();
+  private bojeURezultatu = new Set<string>();
   private transferRequested = false;
   private errorMessage: string | null = null;
   private ended = false;
@@ -407,6 +422,24 @@ export class CallSession extends EventEmitter {
       w.replace(/[ČĆŽŠĐ]/g, (c) => ({ Č: 'C', Ć: 'C', Ž: 'Z', Š: 'S', Đ: 'D' })[c] ?? c),
     );
     const pominjeBrend = rijeciOdgovora.some((w) => this.brendovi.has(w));
+
+    if (this.toolsThisTurn > 0 && this.bojeURezultatu.size > 0) {
+      const izgovorene = BOJE_RIJECI.filter((b) => foldTekst(tekst).includes(b));
+      const izmisljene = izgovorene.filter((b) => !this.bojeURezultatu.has(b));
+      if (izmisljene.length > 0) {
+        log.warn(
+          `Poziv ${this.id}: model pominje boju koje nema u rezultatu (${izmisljene.join(', ')}); dostupno: ${[...this.bojeURezultatu].join(', ')}.`,
+        );
+        this.gemini.sendContext(
+          '[SISTEM] GREŠKA: pomenula si boju koje NEMA u rezultatu (' +
+            izmisljene.join(', ') +
+            '). Dostupne boje su SAMO: ' +
+            [...this.bojeURezultatu].join(', ') +
+            '. Ispravi se kratko i nabroji samo stvarne boje. Nikada ne izmišljaj boju.',
+        );
+        return;
+      }
+    }
 
     if (this.toolsThisTurn > 0 && this.dozvoljeniNazivi.size > 0) {
       const uRezultatu = [...this.dozvoljeniNazivi].join(' | ');
@@ -778,10 +811,14 @@ export class CallSession extends EventEmitter {
     this.toolsThisTurn += responses.length;
 
     this.dozvoljeniNazivi.clear();
+    this.bojeURezultatu.clear();
     for (const r of responses) {
       const json = JSON.stringify(r.response);
       for (const m of json.matchAll(/"(?:naziv|title)"\s*:\s*"([^"]{4,120})"/g)) {
         this.dozvoljeniNazivi.add(m[1]!.toUpperCase());
+        for (const boja of BOJE_RIJECI) {
+          if (foldTekst(m[1]!).includes(boja)) this.bojeURezultatu.add(boja);
+        }
       }
     }
     this.gemini.sendToolResponse(responses);
