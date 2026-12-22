@@ -204,6 +204,34 @@ Zatim telefonski test (korisnik radi):
 
 ---
 
+## 7b. Provjera kataloga (obavezna ako AI ne prepoznaje proizvode)
+
+```powershell
+wsl bash -lc "cd /mnt/c/giga-ai-call-agent && bash scripts/check-catalog.sh"
+```
+
+Mora pokazati:
+
+```
+proizvoda : 3700+        KVIST : 4        pravila : 14
+model     : gemini-2.5-flash-native-audio-latest
+echoMode  : false        configured : true
+promptVersion : 45
+pretraga "kvist" → 4 KVIST TRPEZARIJSKA STOLICA, 70 KM
+```
+
+Ako se nešto od ovoga razlikuje, u nastavku je uzrok:
+
+| Rezultat | Uzrok | Rješenje |
+|---|---|---|
+| `proizvoda: 0` ili < 100 | katalog nije sinhronizovan | `bash scripts/sync-catalog.sh` |
+| `proizvoda: 3700+` ali `KVIST: 0` | katalog sa pogrešnog izvora | provjeri `GIGA_BASE_URL` u `.env` |
+| `pravila: 0` | pravila nisu ubačena | `seed-rules.sh` + `seed-sales-rules.ts` + `seed-delivery-rule.ts` |
+| `model` nije `2.5-flash-native-audio` | stari `.env` | model je zaključan u kodu; restart gateway-a |
+| `echoMode: true` | ključ nije pročitan | `bash scripts/check-key.sh` |
+| `promptVersion` < 45 | stari prompt | restart gateway-a |
+| pretraga „kvist" vraća 0 | baza nema proizvode | sync kataloga |
+
 ## 8. Spremanje i vraćanje tajni
 
 ```powershell

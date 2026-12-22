@@ -58,6 +58,14 @@ function konfiguracija(): ReturnType<typeof loadConfig> | null {
   }
 }
 
+const OSNOVNE_RIJECI = new Set([
+  'imam', 'imate', 'imas', 'imaš', 'treba', 'trebam', 'trebao', 'molim', 'hvala', 'dajte', 'daj',
+  'zelim', 'želim', 'hocu', 'hoću', 'koliko', 'kosta', 'košta', 'kostaju', 'imate', 'cesto',
+  'cesto', 'pitam', 'pitati', 'gledam', 'trazim', 'tražim', 'vidio', 'vidjela', 'kaze', 'kaže',
+  'jeftinije', 'skuplje', 'dobro', 'moze', 'može', 'kako', 'gdje', 'kada', 'zasto', 'zašto',
+  'molim', 'izvolite', 'dobar', 'dan', 'zdravo', 'cao', 'ćao', 'prijatno', 'dovidenja', 'doviđenja',
+]);
+
 const KORIJENI_BOJA = ['crn', 'bijel', 'bel', 'siv', 'smed', 'plav', 'zelen', 'crven', 'zut', 'roza', 'bez', 'krem', 'zlat', 'srebr'];
 
 const SVE_OSOBINE =
@@ -290,6 +298,7 @@ function ispraviBrendove(
     if (porodica(r) !== null) return r;
 
     if (SVE_OSOBINE.test(r.toLowerCase())) return r;
+    if (OSNOVNE_RIJECI.has(r.toLowerCase())) return r;
 
     const ostaleRijeci = rijeci.filter((x) => x !== r);
     let najbolji: { brend: string; d: number; m: number } | null = null;
