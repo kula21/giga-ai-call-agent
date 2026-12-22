@@ -232,6 +232,14 @@ Ako se nešto od ovoga razlikuje, u nastavku je uzrok:
 | `promptVersion` < 45 | stari prompt | restart gateway-a |
 | pretraga „kvist" vraća 0 | baza nema proizvode | sync kataloga |
 
+## 7c. Šta AI mora da zna (ponašanje)
+
+Ponašanje je u kodu, ali provjeri da razumije osnovna pravila: [`docs/ZA-AI-NA-NOVOM-PC.md`](ZA-AI-NA-NOVOM-PC.md).
+
+Najkraće: ako kupac traži nešto što ne postoji, AI NE smije izmisliti kategoriju (npr. „medicinska
+pomagala") — mora uzeti najbliži stvarni naziv i pitati „Mislite li na …?". I nikada ne smije reći
+„nemamo" ako je lista rezultata neprazna.
+
 ## 8. Spremanje i vraćanje tajni
 
 ```powershell

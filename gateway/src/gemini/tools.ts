@@ -1845,6 +1845,11 @@ export async function executeTool(
                     'Nema tačno te veličine. Reci koje veličine imamo (dostupne_velicine) i pitaj koja odgovara.',
                 }
             : {}),
+          uputa_kategorija:
+            'Ako kupac traži nešto što ne postoji u ponudi, NIKADA ne imenuj kategoriju niti izmišljaj ' +
+            'namjenu (npr. „medicinska pomagala", „medicinska oprema", „industrijska oprema"). ' +
+            'Umjesto toga uporedi njegovu riječ sa NAJBLIŽIM NAZIVOM iz liste i pitaj: „Mislite li na <naziv>?" ' +
+            'Ako nijedan naziv nije blizu, reci: „Tog naziva nemamo u ponudi" i pitaj koje vrste imamo.',
           ...(() => {
             const boje = new Set<string>();
             const koreni = ['bijel', 'crn', 'siv', 'smed', 'plav', 'zelen', 'crven', 'zut', 'roza', 'rozi', 'bez', 'krem', 'zlat', 'srebr', 'antique', 'pearl', 'khaki'];

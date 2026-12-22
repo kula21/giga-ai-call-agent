@@ -423,6 +423,36 @@ export class CallSession extends EventEmitter {
     );
     const pominjeBrend = rijeciOdgovora.some((w) => this.brendovi.has(w));
 
+    if (this.toolsThisTurn > 0 && this.dozvoljeniNazivi.size > 0) {
+      const izmisljenaKategorija =
+        /(medicinsk|pomagal|oprema za|lijekov|farmaceut|industrijsk|poljoprivred|građevinsk|gradjevinsk)/i.test(
+          foldTekst(tekst),
+        );
+      const imaTogPojma = [...this.dozvoljeniNazivi].some((n) =>
+        /(medicinsk|pomagal|oprem|lijek|industrij|poljoprivred|gradjevinsk)/i.test(foldTekst(n)),
+      );
+      if (izmisljenaKategorija && !imaTogPojma) {
+        log.warn(`Poziv ${this.id}: model izmišlja kategoriju — ispravljam.`);
+        this.gemini.sendContext(
+          '[SISTEM] GREŠKA: izmislila si kategoriju („medicinska pomagala" i sl.). To je zabranjeno. ' +
+            'Reci kupcu najbliži NAZIV iz rezultata i pitaj: „Mislite li na …?" Ako nijedan nije blizu, ' +
+            'reci „Tog naziva nemamo u ponudi". Dostupni nazivi: ' +
+            [...this.dozvoljeniNazivi].slice(0, 6).join(' | '),
+        );
+        return;
+      }
+
+      if (/nemamo/i.test(foldTekst(tekst))) {
+        log.warn(`Poziv ${this.id}: model kaže „nemamo" a alat je vratio artikle — ispravljam.`);
+        this.gemini.sendContext(
+          '[SISTEM] GREŠKA: rekla si „nemamo", a alat je vratio artikle. NIKADA ne reci „nemamo" ako ' +
+            'lista nije prazna. Reci šta imamo: ' +
+            [...this.dozvoljeniNazivi].slice(0, 5).join(' | '),
+        );
+        return;
+      }
+    }
+
     if (this.toolsThisTurn > 0 && this.bojeURezultatu.size > 0) {
       const izgovorene = BOJE_RIJECI.filter((b) => foldTekst(tekst).includes(b));
       const izmisljene = izgovorene.filter((b) => !this.bojeURezultatu.has(b));
