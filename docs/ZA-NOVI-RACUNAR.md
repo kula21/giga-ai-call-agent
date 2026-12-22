@@ -1,37 +1,34 @@
-# Postavljanje na novi računar — od nule do radnog poziva
+# ZA AI AGENTA — postavljanje na novi Windows računar
 
-Ovo je jedini dokument koji treba za prelazak na drugi računar. Sve ostalo je u kodu i u skriptama.
+Ti si AI coding agent na **novom Windows računaru**. Tvoj zadatak je da podigneš projekat
+**AI CALL AGENT** (telefonska AI sekretarica za Giga.ba) tako da sve radi **lokalno** i da AI
+govori u pozivu.
 
 Projekat: `https://github.com/kula21/giga-ai-call-agent` (javni repo, kloniranje ne traži prijavu).
 
----
-
-## 0. Šta prenijeti sa starog računara
-
-| Šta | Odakle | Zašto |
-|---|---|---|
-| **Baza** `giga-voice.db` | u WSL-u: `/home/<korisnik>/giga-data/giga-voice.db` | katalog, pozivi, narudžbe, pravila |
-| **`.env`** | `E:\giga-ai-voice\.env` | ključ i sve postavke (nije u gitu) |
-| **Snimke** (ako trebaju) | `/home/<korisnik>/giga-data/recordings/` | arhiva razgovora |
-| Kod | git klon (korak 3) | — |
-
-Kopiranje baze sa starog računara (u WSL-u starog računara):
-
-```bash
-cd /home/<korisnik>/giga-data
-sqlite3 giga-voice.db "PRAGMA wal_checkpoint(TRUNCATE);"
-cp giga-voice.db /mnt/c/Users/<windows-korisnik>/Desktop/giga-voice.db
-cp -r recordings /mnt/c/Users/<windows-korisnik>/Desktop/recordings
-```
-
-Na novom računaru se ti fajlovi vraćaju u `/home/<novi-korisnik>/giga-data/`.
-
-> **Nikad ne kopirati bazu na `C:\` i puštati je odatle.** Windows disk preko `/mnt/c` (9p) kvari
-> SQLite (`database disk image is malformed`). Baza mora živjeti na Linux disku.
+Radni folder na novom računaru: `C:\giga-ai-call-agent` (u WSL-u: `/mnt/c/giga-ai-call-agent`).
 
 ---
 
-## 1. Instalacije (svaka mora proći)
+## 0. Šta moraš tražiti od korisnika (jedina stvar koju ne možeš sam)
+
+**`GEMINI_API_KEY`** — Google Gemini API ključ:
+
+- pravi se na <https://aistudio.google.com/apikey> (besplatno, 1 minuta)
+- počinje sa `AIza…` ili `AQ.…`, dužina 39–55 znakova
+- **nikada ne smije u git** — Google automatski opoziva objavljene ključeve
+
+Ako korisnik ima **stari računar** sa ovim projektom, traži i ovo (prenos podataka, dio 4):
+
+- `~/giga-data/giga-voice.db` (baza: katalog, pozivi, narudžbe, pravila)
+- `.env` (sve postavke)
+- `~/giga-data/recordings/` (snimke, opcionalno)
+
+Sve ostalo (lozinke portova, ARI, dashboard) već postoji u `.env.example`.
+
+---
+
+## 1. Instalacije — svaka mora proći prije sljedeće
 
 ```powershell
 # PowerShell kao administrator
@@ -40,16 +37,16 @@ winget install --id OpenJS.NodeJS.LTS -e
 Restart-Computer
 ```
 
-Poslije restarta Ubuntu traži UNIX korisnika i lozinku (korisnik ih upisuje).
+Poslije restarta Ubuntu traži UNIX korisnika i lozinku — **korisnik ih upisuje** (ne ti).
 
-Provjere:
+Provjeri:
 
 ```powershell
 node -v            # mora biti v22.12 ili noviji
 wsl -l -v          # mora pokazati VERSION 2
 ```
 
-Asterisk u WSL-u:
+Asterisk i sqlite3 u WSL-u:
 
 ```bash
 wsl -d Ubuntu
@@ -57,6 +54,8 @@ sudo apt update && sudo apt install -y asterisk sqlite3
 asterisk -V        # mora biti 22.x
 exit
 ```
+
+> Ako `apt` traži lozinku za `sudo`, zamoli korisnika da otkuca tu jednu komandu.
 
 ---
 
@@ -67,11 +66,11 @@ cd C:\
 git clone https://github.com/kula21/giga-ai-call-agent.git giga-ai-call-agent
 ```
 
-Folder mora biti **na lokalnom disku** (`C:\`), ne na OneDrive-u ni mrežnom disku.
+Provjeri da folder **nije** na OneDrive-u ni na mrežnom disku (SQLite i `npm` pucaju na mreži).
 
 ---
 
-## 3. `.env` — jedini korak koji traži ključ
+## 3. `.env`
 
 ```powershell
 cd C:\giga-ai-call-agent
@@ -79,52 +78,61 @@ copy .env.example .env
 notepad .env
 ```
 
-Upiši najmanje ovo:
+Upiši najmanje ovo (ostalo ostavi kako je u `.env.example`):
 
 ```
-GEMINI_API_KEY=<ključ sa aistudio.google.com/apikey>
-DB_PATH=/home/<novi-korisnik>/giga-data/giga-voice.db
-AUDIO_RECORD_DIR=/home/<novi-korisnik>/giga-data/recordings
+GEMINI_API_KEY=<ključ od korisnika>
+DB_PATH=/home/<WSL-korisnik>/giga-data/giga-voice.db
 AUDIO_RECORD_CALLS=1
+AUDIO_RECORD_DIR=/home/<WSL-korisnik>/giga-data/recordings
 GIGA_CATALOG_REFRESH_MINUTES=60
 DASHBOARD_PASSWORD=8730
 ```
 
-> Putanja `DB_PATH` mora biti **Linux putanja** (`/home/...`). Windows putanja se odbija namjerno.
+Pravila:
 
-Ako prenosiš postojeći `.env` sa starog računara, provjeri da `DB_PATH` pokazuje na **novo**
-korisničko ime u WSL-u.
-
-Provjera da Notepad nije napravio `.env.txt`:
+- `DB_PATH` **mora** biti Linux putanja (`/home/...`). Windows putanja se namjerno odbija jer
+  `/mnt/c` (9p) strukturno kvari SQLite.
+- Provjeri da Notepad nije napravio `.env.txt`:
 
 ```powershell
 wsl bash -lc "cd /mnt/c/giga-ai-call-agent && ls -la .env* && grep -c '^GEMINI_API_KEY=' .env"
 # mora pisati: 1
 ```
 
-`.env` je u `.gitignore`. **Ne komituj ga** — Google automatski opoziva ključeve objavljene na GitHubu.
-
 ---
 
 ## 4. Baza
 
-### Ako prenosiš postojeću bazu
+### A) Prenos postojeće baze (sa starog računara)
+
+1. Na **starom** računaru, u WSL-u, prvo konsoliduj WAL pa kopiraj na Desktop:
+
+```bash
+cd ~/giga-data
+sqlite3 giga-voice.db "PRAGMA wal_checkpoint(TRUNCATE);"
+cp giga-voice.db /mnt/c/Users/<windows-korisnik>/Desktop/
+cp -r recordings /mnt/c/Users/<windows-korisnik>/Desktop/ 2>/dev/null
+```
+
+2. Na **novom** računaru vrati bazu na Linux disk i provjeri integritet:
 
 ```powershell
 wsl bash -lc "mkdir -p ~/giga-data && cp /mnt/c/Users/<windows-korisnik>/Desktop/giga-voice.db ~/giga-data/ && ls -la ~/giga-data"
 wsl bash -lc "sqlite3 ~/giga-data/giga-voice.db 'PRAGMA integrity_check;'"
-# mora pisati: ok
 ```
 
-Snimke (ako ih prenosiš):
+Rezultat mora biti `ok`. Ako nije — kopiranje nije dobro prošlo, ponovi.
+
+3. Snimke (opcionalno):
 
 ```powershell
 wsl bash -lc "cp -r /mnt/c/Users/<windows-korisnik>/Desktop/recordings ~/giga-data/ 2>/dev/null; ls ~/giga-data"
 ```
 
-### Ako počinješ od nule
+### B) Nova baza
 
-Baza se pravi sama pri prvom pokretanju; katalog i pravila se pune skriptama (korak 6).
+Pravi se sama pri prvom pokretanju gateway-a. Katalog i pravila puniš u koraku 6.
 
 ---
 
@@ -136,39 +144,48 @@ wsl bash -lc "cd /mnt/c/giga-ai-call-agent/dashboard && npm install && npm run b
 
 powershell -ExecutionPolicy Bypass -File C:\giga-ai-call-agent\scripts\apply-wsl-config.ps1
 wsl --shutdown
-```
+# sačekaj 10 sekundi
 
-Sačekaj desetak sekundi, pa pokreni sve:
-
-```powershell
 powershell -ExecutionPolicy Bypass -File C:\giga-ai-call-agent\scripts\start.ps1
 ```
 
-Očekivano na kraju:
+Očekivani ispis na kraju:
 
 ```
 Asterisk:  RADI (22.x)
 Gateway:   RADI   http://127.0.0.1:4001
-Dashboard: RADI   http://127.0.0.1:3007   (šifra 8730)
+Dashboard: RADI   http://127.0.0.1:3007
 ```
 
-Poslije restarta računara dovoljna je samo zadnja komanda (`start.ps1`).
+Ako piše `Gateway NE RADI`, vidi dio 9 (greške).
 
 ---
 
-## 6. Ako je baza nova — napuni je
+## 6. Samo ako je baza nova — napuni je
 
 ```powershell
 wsl bash -lc "cd /mnt/c/giga-ai-call-agent && bash scripts/sync-catalog.sh"
 wsl bash -lc "cd /mnt/c/giga-ai-call-agent && bash scripts/seed-rules.sh"
 wsl bash -lc "cd /mnt/c/giga-ai-call-agent && DB_PATH=~/giga-data/giga-voice.db node gateway/src/cli/seed-sales-rules.ts"
+wsl bash -lc "cd /mnt/c/giga-ai-call-agent && DB_PATH=~/giga-data/giga-voice.db node gateway/src/cli/seed-delivery-rule.ts"
 ```
 
-Prva skripta puni katalog (3.700+ proizvoda), druge dvije prodajna pravila.
+Očekivano: katalog **3.700+** proizvoda i **14** pravila.
+
+Provjera:
+
+```powershell
+wsl bash -lc "cd /mnt/c/giga-ai-call-agent && node --no-warnings -e \"
+const {DatabaseSync}=require('node:sqlite');
+const db=new DatabaseSync('/home/'+require('os').userInfo().username+'/giga-data/giga-voice.db',{readOnly:true});
+console.log('proizvoda:', db.prepare('SELECT COUNT(*) c FROM products').get().c);
+console.log('pravila:', db.prepare('SELECT COUNT(*) c FROM ai_rules').get().c);
+\""
+```
 
 ---
 
-## 7. Provjere prije prvog poziva
+## 7. Provjere prije prvog poziva (sve moraju proći)
 
 ```powershell
 wsl bash -lc "cd /mnt/c/giga-ai-call-agent && bash scripts/verify.sh"
@@ -177,67 +194,42 @@ wsl bash -lc "cd /mnt/c/giga-ai-call-agent && bash scripts/test-latency.sh"
 ```
 
 - `verify.sh` → `radi: 11, ne radi: 0`
-- `check-key.sh` → sve četiri ✓
-- `test-latency.sh` → `PRVI GLAS: … ms` (manje od 3000)
+- `check-key.sh` → sve četiri ✓ (ključ u `.env`, gateway restartovan, Google prihvata, nema greške)
+- `test-latency.sh` → `PRVI GLAS: … ms`, manje od 3000
 
-Telefon (MicroSIP): server `127.0.0.1`, port **5160**, korisnik `1001`, lozinka `giga-dev-1001`,
-pa poziv na **600**. AI mora govoriti.
+Zatim telefonski test (korisnik radi):
+
+- MicroSIP: server `127.0.0.1`, port **5160** UDP, korisnik `1001`, lozinka `giga-dev-1001`
+- poziv na **600** → AI se mora javiti i govoriti
 
 ---
 
-## 8. Spremanje i vraćanje tajni (bez git-a)
+## 8. Spremanje i vraćanje tajni
 
 ```powershell
 wsl bash -lc "cd /mnt/c/giga-ai-call-agent && bash scripts/secrets-pack.sh"
-# pravi arhivu u .runtime/ koju možeš prenijeti na drugi računar
 wsl bash -lc "cd /mnt/c/giga-ai-call-agent && bash scripts/secrets-unpack.sh"
 ```
 
 ---
 
-## 9. Kad dođu podaci za 3CX
-
-U `.env` upiši:
-
-```
-THREECX_HOST=giga.3cx.hr
-THREECX_PORT=5060
-THREECX_EXT=9001
-THREECX_AUTHID=9001
-THREECX_PASS=<lozinka>
-THREECX_RED=800
-```
-
-Pa:
-
-```powershell
-wsl bash -lc "cd /mnt/c/giga-ai-call-agent && bash scripts/3cx-enable.sh"
-wsl bash -lc "cd /mnt/c/giga-ai-call-agent && bash scripts/ast-cli.sh 'pjsip show registrations'"
-```
-
-Mora pisati `3cx … Registered`. Vraćanje na staro: `bash scripts/3cx-enable.sh disable`.
-
-Asterisk čita konfiguraciju **direktno iz projekta** (`asterisk/`), pa nema kopiranja u `/etc`.
-
----
-
-## 10. Poznate greške
+## 9. Greške i rješenja
 
 | Simptom | Uzrok | Rješenje |
 |---|---|---|
-| `database disk image is malformed` | baza na Windows disku | prebaci bazu u `/home/<korisnik>/giga-data/` i popravi `DB_PATH` |
+| `database disk image is malformed` | baza na Windows disku | prebaci u `/home/<korisnik>/giga-data/`, ispravi `DB_PATH`, restart gateway-a |
 | `API key not valid` | ključ opozvan ili pogrešno prekopiran | novi ključ u `.env`, restart gateway-a |
 | `402 prepayment credits are depleted` | nema kredita na Google nalogu | drugi nalog ili dopuna kredita |
 | `Gateway NE RADI` | ključ ili ARI lozinka | `wsl bash -lc "tail -30 /mnt/c/giga-ai-call-agent/.runtime/gateway.log"` |
-| MicroSIP se ne registruje | WSL mreža | `scripts/apply-wsl-config.ps1` + `wsl --shutdown`, pa `start.ps1` |
-| AI ne govori, ali gateway radi | ključ ili model | `bash scripts/check-key.sh` |
+| MicroSIP se ne registruje | WSL mreža nije mirrored | `scripts/apply-wsl-config.ps1` + `wsl --shutdown` + `start.ps1` |
+| AI ne govori, gateway radi | ključ/model | `bash scripts/check-key.sh` |
 | AI utihne u sred razgovora | veza ka Gemini-ju | sam se reconnect-uje do 3 puta (log: `ponovno spajam`) |
-| AI čita predugo / ponaša se staro | stari prompt | restart gateway-a; `promptVersion` mora biti **44** |
+| AI se ponaša „staro" | stari prompt | restart gateway-a; `promptVersion` mora biti **45** |
 | Dashboard prazan | nije buildan | `cd dashboard && npm run build` |
 | `npm install` puca | projekat na OneDrive-u | premjesti na `C:\` |
 | Katalog 0 proizvoda | nije pokrenut sync | `bash scripts/sync-catalog.sh` |
-| Snimke se ne prave | `AUDIO_RECORD_CALLS=0` ili nema foldera | postavi `AUDIO_RECORD_CALLS=1`, folder se pravi sam |
-| Registracija ka 3CX ne prolazi | pogrešna lozinka/port/mreža | `bash scripts/ast-cli.sh 'pjsip show registrations'` + `.runtime/asterisk-console.log` |
+| Snimke se ne prave | `AUDIO_RECORD_CALLS=0` | postavi `1`; folder se pravi sam |
+| Registracija ka 3CX ne prolazi | lozinka/port/mreža | `bash scripts/ast-cli.sh 'pjsip show registrations'`, pa `.runtime/asterisk-console.log` |
 
 Sve odjednom:
 
@@ -247,12 +239,41 @@ wsl bash -lc "cd /mnt/c/giga-ai-call-agent && bash scripts/diagnose.sh"
 
 ---
 
-## 11. Pravila
+## 10. Kad stignu podaci za 3CX (Faza 2)
+
+U `.env` upiši:
+
+```
+THREECX_HOST=<fqdn centrale>
+THREECX_PORT=5060
+THREECX_EXT=9001
+THREECX_AUTHID=9001
+THREECX_PASS=<lozinka>
+THREECX_RED=<broj reda>
+```
+
+Pa:
+
+```powershell
+wsl bash -lc "cd /mnt/c/giga-ai-call-agent && bash scripts/3cx-enable.sh"
+wsl bash -lc "cd /mnt/c/giga-ai-call-agent && bash scripts/ast-cli.sh 'pjsip show registrations'"
+```
+
+Mora pisati `3cx … Registered`. Rollback: `bash scripts/3cx-enable.sh disable`.
+
+Asterisk čita konfiguraciju **direktno iz projekta** (`asterisk/`), pa nema kopiranja u `/etc` i ne
+treba `sudo`.
+
+---
+
+## 11. Pravila kojih se držiš
 
 - Portovi: gateway **4001**, dashboard **3007**, SIP **5160** (ne 5060), ARI **8090** (samo localhost).
-- Ne dirati portove **3000** i **3002** (drugi programi na računaru).
+- Ne diraj portove **3000** i **3002** (drugi programi na računaru).
 - Dashboard u produkciji: `npm run serve` (nikad `npm run dev` na Windowsu).
 - Nikad ne komituj `.env`, bazu ni snimke.
-- Model za govor je `gemini-2.5-flash-native-audio-latest`; drugi modeli se spajaju ali ne daju zvuk —
-  zato su blokirani u kodu.
+- Model za govor je `gemini-2.5-flash-native-audio-latest`; drugi modeli se spajaju ali ne daju zvuk
+  — zato su blokirani u kodu (`config/index.ts`).
 - Windows računar mora biti uključen (Asterisk i gateway rade u WSL-u).
+- Poslije restarta računara dovoljna je jedna komanda:
+  `powershell -ExecutionPolicy Bypass -File C:\giga-ai-call-agent\scripts\start.ps1`
