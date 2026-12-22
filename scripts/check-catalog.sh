@@ -58,6 +58,19 @@ else
 fi
 
 echo
+echo "════════ TEKSTUALNI MODEL (za razumijevanje govora) ════════"
+cd "$PROJ"
+node --no-warnings --env-file-if-exists=.env -e "
+Promise.all([import('./gateway/src/gemini/model.ts'), import('./gateway/src/config/index.ts')]).then(async ([M,C])=>{
+  const cfg=C.loadConfig();
+  const m=await M.modelZaTekst(cfg.gemini.apiKey, cfg.gemini.textModel);
+  console.log('  trazeni : ' + cfg.gemini.textModel);
+  console.log('  radi    : ' + (m || 'NIJEDAN — razumijevanje govora ne radi!'));
+  if (m && m !== cfg.gemini.textModel) console.log('  >>> upisi u .env: GEMINI_TEXT_MODEL=' + m);
+});
+" 2>&1 | grep -v "INFO\|WARN"
+
+echo
 echo "════════ PRETRAGA (KVIST) ════════"
 cd "$PROJ"
 node --no-warnings --env-file-if-exists=.env -e "

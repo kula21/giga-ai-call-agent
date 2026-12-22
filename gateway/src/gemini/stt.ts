@@ -32,7 +32,7 @@ function ocistiTranskript(tekst: string): string | null {
   return t;
 }
 
-const GEMINI_BASE = 'https://generativelanguage.googleapis.com/v1beta/models';
+import { GEMINI_BASE, modelZaTekst } from './model.ts';
 
 const PROMPT_IME =
   'U snimci osoba izgovara SVOJE IME I PREZIME (možda i nadimak). ' +
@@ -69,12 +69,14 @@ export async function transcribeAccurate(
     generationConfig: { temperature: 0, maxOutputTokens: 512 },
   };
 
+  const izabran = (await modelZaTekst(apiKey, model)) ?? model;
+
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), timeoutMs);
   try {
 
     const posalji = () =>
-      fetch(`${GEMINI_BASE}/${model}:generateContent`, {
+      fetch(`${GEMINI_BASE}/${izabran}:generateContent`, {
         method: 'POST',
         headers: { 'content-type': 'application/json', 'x-goog-api-key': apiKey },
         body: JSON.stringify(body),
@@ -83,13 +85,13 @@ export async function transcribeAccurate(
 
     let res = await posalji();
     if (!res.ok && [429, 500, 502, 503, 504].includes(res.status)) {
-      log.warn(`STT ${model} ${res.status} — pokušavam ponovo za 250 ms.`);
+      log.warn(`STT ${izabran} ${res.status} — pokušavam ponovo za 250 ms.`);
       await new Promise((r) => setTimeout(r, 250));
       res = await posalji();
     }
     if (!res.ok) {
       const txt = await res.text().catch(() => '');
-      log.warn(`STT ${model} ${res.status}: ${txt.slice(0, 200)}`);
+      log.warn(`STT ${izabran} ${res.status}: ${txt.slice(0, 200)}`);
       return null;
     }
     const json = (await res.json()) as {

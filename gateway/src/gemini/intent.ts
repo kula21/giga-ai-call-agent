@@ -3,7 +3,7 @@ import { logger } from '../util/logger.ts';
 
 const log = logger('intent');
 
-const GEMINI_BASE = 'https://generativelanguage.googleapis.com/v1beta/models';
+import { GEMINI_BASE, modelZaTekst } from './model.ts';
 
 export interface Namjera {
   vrsta: string | null;
@@ -64,10 +64,12 @@ export async function razumijNamjeru(
     (nedavno ? `\nO čemu se do sada razgovaralo: ${nedavno}\n` : '') +
     `\nRečenica kupca: "${tekst}"`;
 
+  const izabran = (await modelZaTekst(apiKey, model)) ?? model;
+
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), 8000);
   try {
-    const res = await fetch(`${GEMINI_BASE}/${model}:generateContent`, {
+    const res = await fetch(`${GEMINI_BASE}/${izabran}:generateContent`, {
       method: 'POST',
       headers: { 'content-type': 'application/json', 'x-goog-api-key': apiKey },
       signal: ctrl.signal,
@@ -81,7 +83,7 @@ export async function razumijNamjeru(
       }),
     });
     if (!res.ok) {
-      log.warn(`Namjera ${model} ${res.status} — preskačem.`);
+      log.warn(`Namjera ${izabran} ${res.status} — preskačem.`);
       return null;
     }
     const json = (await res.json()) as {
