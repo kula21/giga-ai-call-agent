@@ -1082,6 +1082,19 @@ export async function executeTool(
     }
 
     case 'pretrazi_proizvode': {
+      const stanjeKataloga = ctx.store.catalogStats();
+      if (stanjeKataloga.products < 50) {
+        result = {
+          greska: 'katalog nije ucitan',
+          broj_proizvoda: stanjeKataloga.products,
+          uputa:
+            'Baza ponude je prazna — NIJE moguće provjeriti cijene ni dostupnost. ' +
+            'NIKADA ne izmišljaj proizvod, cijenu ni kategoriju. Reci kupcu: ' +
+            '„Trenutno ne mogu provjeriti ponudu, molim Vas da pozovete ponovo za nekoliko minuta."',
+        };
+        log.error(`Pretraga odbijena: katalog ima samo ${stanjeKataloga.products} proizvoda (sync nije pokrenut).`);
+        break;
+      }
 
       const sirovUpit = String(args.upit ?? '').trim();
       let { upit: query, ispravke: brendIspravke } = ispraviBrendove(ctx.store, sirovUpit);
