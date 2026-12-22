@@ -234,11 +234,52 @@ Ako se nešto od ovoga razlikuje, u nastavku je uzrok:
 
 ## 7c. Šta AI mora da zna (ponašanje)
 
-Ponašanje je u kodu, ali provjeri da razumije osnovna pravila: [`docs/ZA-AI-NA-NOVOM-PC.md`](ZA-AI-NA-NOVOM-PC.md).
+Sve je ugrađeno u kod, ali ovako se mora ponašati u razgovoru:
 
-Najkraće: ako kupac traži nešto što ne postoji, AI NE smije izmisliti kategoriju (npr. „medicinska
-pomagala") — mora uzeti najbliži stvarni naziv i pitati „Mislite li na …?". I nikada ne smije reći
-„nemamo" ako je lista rezultata neprazna.
+### Nikada ne izmišljaj kategoriju
+
+Ako kupac kaže nešto što ne postoji u ponudi, **ne smiješ** reći „nemamo medicinska pomagala",
+„to je medicinska oprema", „nemamo industrijsku opremu" ni bilo koju kategoriju koju si sam zaključio.
+
+Umjesto toga:
+
+1. uzmi **najbliži naziv iz rezultata** i pitaj: „Mislite li na KVIST TRPEZARIJSKA STOLICA?"
+2. ako nijedan nije blizu: „Tog naziva nemamo u ponudi" + pitaj vrstu (stolica, sto, ormar, krevet…)
+
+```
+kupac: "imate li kvist"
+AI:    "Imamo KVIST trpezarijsku stolicu u bež, tamno sivoj, smeđi ram zelena i khaki — po sedamdeset maraka."
+
+kupac: "imate li onu medicinsku"
+AI:    "Tog naziva nemamo u ponudi. Tražite li stolicu, sto, ormar ili nešto drugo?"
+```
+
+### „Nemamo" je zabranjeno ako lista nije prazna
+
+Ako alat vrati ijedan artikal — on postoji. Tada se ne kaže „nemamo", ni „nemamo po toj cijeni".
+
+### Boje samo iz naziva
+
+Reci samo boje koje pišu u nazivima iz rezultata. Ako nema bež — ne reci bež; reci koje boje ima.
+
+### Djelimičan naziv je dovoljan
+
+Kupac ne mora izgovoriti pun naziv: „thal" → THALIA, „kodu"/„codul" → KODU, „repos" → REPOSE,
+„ono za spavanje" → krevet, „onaj bijeli sto sa ogledalom" → THALIA … BIJELI.
+Ako alat vrati rezultate — nabroji ih. Ako ne vrati ništa, tek onda reci da nema i pitaj vrstu.
+
+### Ugrađene zaštite (ne podešavaju se)
+
+| Zaštita | Šta radi |
+|---|---|
+| Izmišljena kategorija | AI dobije ispravku i mora reći naziv iz liste |
+| „nemamo" a lista puna | ispravka sa stvarnim nazivima |
+| Boja koje nema | ispravka sa stvarnim bojama |
+| Naziv van rezultata | ispravka (brend koji alat nije vratio) |
+| Lažna narudžba | ispravka ako alat vrati `ok:false` |
+| Prazan katalog (<50) | pretraga se odbija, AI kaže da ne može provjeriti |
+| Model nedostupan | automatski se koristi prvi tekstualni model koji radi |
+| Nerazumljiv govor | AI traži ponavljanje, ne izmišlja |
 
 ## 8. Spremanje i vraćanje tajni
 
