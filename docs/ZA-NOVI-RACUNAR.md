@@ -15,7 +15,7 @@ govori u pozivu.
 > Ovaj fajl je **jedini** dokument za postavljanje na novi računar — drugi AI agent na novom PC-u
 > čita njega i po njemu podiže sistem. Ako nešto nije u njemu, na novom PC-u se neće znati.
 
-Projekat: `https://github.com/lumionoai-afk/giga-ai-call-agent` (javni repo, kloniranje ne traži prijavu).
+Projekat: `https://github.com/kula21/giga-ai-call-agent` (javni repo, kloniranje ne traži prijavu).
 
 Radni folder na novom računaru: `C:\giga-ai-call-agent` (u WSL-u: `/mnt/c/giga-ai-call-agent`).
 
@@ -74,7 +74,7 @@ exit
 
 ```powershell
 cd C:\
-git clone https://github.com/lumionoai-afk/giga-ai-call-agent.git giga-ai-call-agent
+git clone https://github.com/kula21/giga-ai-call-agent.git giga-ai-call-agent
 ```
 
 Provjeri da folder **nije** na OneDrive-u ni na mrežnom disku (SQLite i `npm` pucaju na mreži).
