@@ -3,9 +3,10 @@ import { Inter, Instrument_Serif, JetBrains_Mono } from 'next/font/google';
 import './globals.css';
 import { Sidebar } from '@/components/Sidebar';
 import { MobileBar } from '@/components/MobileBar';
-import { ThemeProvider, themeInitScript } from '@/components/ThemeProvider';
+import { ThemeProvider, themeInitScript, lowPowerScript } from '@/components/ThemeProvider';
 import { Curtain } from '@/components/Curtain';
 import { PageTransition } from '@/components/PageTransition';
+import { MotionGate } from '@/components/MotionGate';
 import { Gate } from '@/components/Gate';
 
 const inter = Inter({ subsets: ['latin', 'latin-ext'], variable: '--font-sans', display: 'swap' });
@@ -33,9 +34,11 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
     >
       <head>
         <script dangerouslySetInnerHTML={{ __html: themeInitScript }} />
+        <script dangerouslySetInnerHTML={{ __html: lowPowerScript }} />
       </head>
       <body className="app-grid app-grain">
         <ThemeProvider>
+          <MotionGate>
           <Gate>
             <Curtain />
             <div className="relative z-[2] flex h-screen overflow-hidden">
@@ -48,6 +51,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
               </main>
             </div>
           </Gate>
+          </MotionGate>
         </ThemeProvider>
       </body>
     </html>

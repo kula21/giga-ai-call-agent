@@ -1,10 +1,5 @@
 'use client';
 
-import { BrandLogo, GigaMark } from './BrandLogo';
-
-import { useEffect, useState } from 'react';
-import { AnimatePresence, motion } from 'motion/react';
-
 export const CURTAIN_SEEN_KEY = 'giga-curtain-seen';
 
 export function playCurtain(): void {
@@ -12,88 +7,5 @@ export function playCurtain(): void {
 }
 
 export function Curtain() {
-  const [open, setOpen] = useState(false);
-
-  const [visible, setVisible] = useState(false);
-
-  const start = () => {
-    setVisible(true);
-    setOpen(false);
-
-    window.setTimeout(() => setOpen(true), 520);
-    window.setTimeout(() => setVisible(false), 1900);
-  };
-
-  useEffect(() => {
-    let shouldPlay = false;
-    try {
-      if (!sessionStorage.getItem(CURTAIN_SEEN_KEY)) {
-        sessionStorage.setItem(CURTAIN_SEEN_KEY, '1');
-        shouldPlay = true;
-      }
-    } catch {
-      shouldPlay = true;
-    }
-    if (new URLSearchParams(window.location.search).has('curtain')) shouldPlay = true;
-
-    if (shouldPlay) {
-
-      const t = window.setTimeout(start, 120);
-      return () => window.clearTimeout(t);
-    }
-  }, []);
-
-  useEffect(() => {
-    const handler = () => start();
-    window.addEventListener('giga:curtain', handler);
-    return () => window.removeEventListener('giga:curtain', handler);
-  }, []);
-
-  return (
-    <AnimatePresence>
-      {visible && (
-        <div className="pointer-events-none fixed inset-0 z-[100]" aria-hidden="true">
-
-          <motion.div
-            className="absolute inset-x-0 top-0 h-1/2 bg-[#08080a]"
-            initial={{ y: 0 }}
-            animate={{ y: open ? '-100%' : 0 }}
-            transition={{ duration: 0.95, ease: [0.7, 0, 0.2, 1] }}
-          >
-            <div className="absolute inset-x-0 bottom-0 h-px bg-brand-600/70 shadow-[0_0_24px_4px_rgba(233,36,46,0.5)]" />
-          </motion.div>
-
-          <motion.div
-            className="absolute inset-x-0 bottom-0 h-1/2 bg-[#08080a]"
-            initial={{ y: 0 }}
-            animate={{ y: open ? '100%' : 0 }}
-            transition={{ duration: 0.95, ease: [0.7, 0, 0.2, 1] }}
-          >
-            <div className="absolute inset-x-0 top-0 h-px bg-brand-600/70 shadow-[0_0_24px_4px_rgba(233,36,46,0.5)]" />
-          </motion.div>
-
-          <motion.div
-            className="absolute inset-0 grid place-items-center"
-            initial={{ opacity: 1, scale: 1 }}
-            animate={{ opacity: open ? 0 : 1, scale: open ? 1.08 : 1 }}
-            transition={{ duration: 0.5, ease: 'easeOut' }}
-          >
-            <div className="flex flex-col items-center gap-5">
-              <BrandLogo className="h-12 w-auto max-w-[300px] drop-shadow-[0_0_40px_rgba(233,36,46,0.45)]" />
-              <GigaMark className="h-8 w-auto opacity-85" />
-              <div className="h-[2px] w-40 overflow-hidden rounded-full bg-white/10">
-                <motion.div
-                  className="h-full bg-brand-600"
-                  initial={{ x: '-100%' }}
-                  animate={{ x: open ? '100%' : '0%' }}
-                  transition={{ duration: 0.9, ease: 'easeInOut' }}
-                />
-              </div>
-              <span className="text-[11px] uppercase tracking-[0.4em] text-white/35">AI CALL AGENT</span>
-            </div>
-          </motion.div>
-        </div>
-      )}
-    </AnimatePresence>
-  );
+  return null;
 }

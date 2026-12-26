@@ -329,6 +329,29 @@ Kupac rijetko govori tačno. Ovako se ponašaš:
 | Model nedostupan | automatski se koristi prvi tekstualni model koji radi |
 | Nerazumljiv govor | AI traži ponavljanje, ne izmišlja |
 
+## 7d. Slabiji računari (HP mini PC i sl.)
+
+Panel sam prepoznaje slab računar i gasi animacije:
+
+- ako je `navigator.hardwareConcurrency <= 4` ili `navigator.deviceMemory <= 4`, ili je u sistemu
+  uključeno „smanji animacije" → `<html data-lowpower="1">` (CSS gasi sve animacije, prelaze i sjenke,
+  a `motion` radi u `reducedMotion: always` režimu),
+- ručno: `http://127.0.0.1:3007/?lowpower=1` (uključi) ili `?lowpower=0` (isključi).
+
+Šta je uklonjeno jer je najviše kočilo:
+
+| Bilo | Sada |
+|---|---|
+| `filter: blur(8px)` na svakoj promjeni stranice | nema (stranica se odmah prikaže) |
+| „zavjesa" (Curtain) pri prvom učitavanju | nema |
+| zrno preko cijelog ekrana (`feTurbulence` + `mix-blend-mode`) | nema |
+| fiksna mreža preko ekrana sa `mask-image` | nema |
+| `backdrop-blur` na sidebaru i panelima | obična prozirna pozadina |
+| sjajni `box-shadow` na dugmetu i traci napretka | nema |
+| `transition-all` | `transition-colors` (150 ms) |
+
+Ako se na nekom računaru i dalje „vuče", otvori panel sa `?lowpower=1` i javi — dodajemo još.
+
 ## 8. Spremanje i vraćanje tajni
 
 ```powershell

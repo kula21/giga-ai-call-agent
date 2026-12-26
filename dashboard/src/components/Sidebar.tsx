@@ -80,7 +80,7 @@ export function Sidebar() {
   };
 
   return (
-    <aside className="relative z-[3] hidden h-full w-[272px] shrink-0 flex-col border-r lg:flex border-line/[0.07] bg-ink-950/40 backdrop-blur-xl">
+    <aside className="relative z-[3] hidden h-full w-[272px] shrink-0 flex-col border-r lg:flex border-line/[0.07] bg-ink-950/95">
 
       <div className="flex items-center gap-2.5 border-b border-line/[0.08] px-4 py-3">
         <BrandLogo className="h-11 w-auto max-w-[150px] shrink-0" />

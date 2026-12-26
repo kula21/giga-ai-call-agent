@@ -60,3 +60,19 @@ export function useTheme(): ThemeCtx {
   if (!ctx) return { theme: 'dark', toggle: () => {}, setTheme: () => {} };
   return ctx;
 }
+
+export const lowPowerScript = `
+(function(){
+  try {
+    var q = new URLSearchParams(location.search);
+    var flag = q.get('lowpower');
+    var cores = navigator.hardwareConcurrency || 8;
+    var mem = navigator.deviceMemory || 8;
+    var reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    var low = flag === '1' || flag === 'true' ? true
+      : (flag === '0' ? false : (cores <= 4 || mem <= 4 || reduced));
+    if (low) document.documentElement.setAttribute('data-lowpower','1');
+    else document.documentElement.removeAttribute('data-lowpower');
+  } catch (e) {}
+})();
+`;
