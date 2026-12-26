@@ -27,6 +27,8 @@ npm run dev                         # dashboard na http://127.0.0.1:3007
 
 **Status:** Faza 1 radi (160+ poziva, 8 narudžbi). Faza 2 čeka jednu ekstenziju u 3CX-u.
 
+**OBAVEZA ZA AI AGENTA:** nakon svake izmjene koda ažuriraj [`docs/ZA-NOVI-RACUNAR.md`](docs/ZA-NOVI-RACUNAR.md) (jedini dokument za novi PC) i pushaj.
+
 **Jedini dokument koji treba:** [docs/ZA-NOVI-RACUNAR.md](docs/ZA-NOVI-RACUNAR.md) — postavljanje na
 novi računar, prenos baze, ključevi, provjere i rješenja problema.
 

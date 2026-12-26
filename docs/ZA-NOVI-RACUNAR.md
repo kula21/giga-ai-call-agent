@@ -4,7 +4,18 @@ Ti si AI coding agent na **novom Windows računaru**. Tvoj zadatak je da podigne
 **AI CALL AGENT** (telefonska AI sekretarica za Giga.ba) tako da sve radi **lokalno** i da AI
 govori u pozivu.
 
-Projekat: `https://github.com/kula21/giga-ai-call-agent` (javni repo, kloniranje ne traži prijavu).
+
+> **OBAVEZA ZA SVAKU BUDUĆU IZMJENU (za AI agenta koji radi na ovom projektu):**
+> Nakon svake izmjene koda, pravila ili podešavanja — **obavezno**:
+> 1. ažuriraj ovaj fajl (novo ponašanje, nove skripte, novi brojevi, nove greške),
+> 2. ako se promijenio sistemski prompt, podigni `promptVersion`,
+> 3. provjeri (`verify.sh`, `test-relevance.sh`, `test-order.sh`, `check-catalog.sh`),
+> 4. `git commit` + `git push`.
+>
+> Ovaj fajl je **jedini** dokument za postavljanje na novi računar — drugi AI agent na novom PC-u
+> čita njega i po njemu podiže sistem. Ako nešto nije u njemu, na novom PC-u se neće znati.
+
+Projekat: `https://github.com/lumionoai-afk/giga-ai-call-agent` (javni repo, kloniranje ne traži prijavu).
 
 Radni folder na novom računaru: `C:\giga-ai-call-agent` (u WSL-u: `/mnt/c/giga-ai-call-agent`).
 
@@ -63,7 +74,7 @@ exit
 
 ```powershell
 cd C:\
-git clone https://github.com/kula21/giga-ai-call-agent.git giga-ai-call-agent
+git clone https://github.com/lumionoai-afk/giga-ai-call-agent.git giga-ai-call-agent
 ```
 
 Provjeri da folder **nije** na OneDrive-u ni na mrežnom disku (SQLite i `npm` pucaju na mreži).
