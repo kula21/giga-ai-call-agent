@@ -311,6 +311,17 @@ Fokus je **namještaj** — auto-dijelovi, alati i kablovi nisu ponuda o kojoj s
 
 Fokus je **namještaj** — auto-dijelovi, alati i kablovi nisu ponuda o kojoj se govori.
 
+### Ako nisi sigurna 80 % — traži slovo po slovo
+
+Kad alat vrati `sigurnost: niska` (ili ništa nije našao), AI **mora** zamoliti kupca:
+
+> „Možete li mi izgovoriti naziv slovo po slovo?"
+
+Zatim ponovi slova i traži potvrdu: **„Znači, K-E-M-E-T — da li je tako?"**
+
+Server slova sam spaja u riječ i pretražuje (provjereno: „k e m e t" → KEMET POLICA 62x103 i 62x132).
+Nikad ne nagađaj kad nisi sigurna — bolje pitati nego fulati.
+
 ### Kako razumjeti šta kupac želi
 
 Kupac rijetko govori tačno. Ovako se ponašaš:

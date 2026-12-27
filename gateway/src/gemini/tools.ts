@@ -71,6 +71,20 @@ const KORIJENI_BOJA = ['crn', 'bijel', 'bel', 'siv', 'smed', 'plav', 'zelen', 'c
 const SVE_OSOBINE =
   /^(u|a|i|li|je|jos|još|ima|imate|koliko|kom|komad|komada|crn|crna|crne|crnoj|bijel|bijela|bijele|bijeloj|siv|siva|sive|sivoj|smed|smedj|smeđ|smeđa|smeđe|plav|plava|plave|zelen|zelena|zelene|crven|crvena|crvene|zut|žut|žuta|roza|bez|bež|krem|zlatn|zlatna|srebrn|srebrna|jeftin|jeftinije|jeftinija|skuplj|skuplje|skuplja|cijena|cijenu|cijene|popust|dostupno|dostupna|dostupne|drugi|druga|drugo|drugom|isti|ista|isto|taj|ta|to|onaj|ona|ono|veci|veći|veca|veća|manji|manja|manje|velicina|veličina|opcija|model|tajmodel)$/;
 
+function sastaviSlovkano(tekst: string): string | null {
+  const dijelovi = String(tekst ?? '')
+    .split(/[\s,.\-–—]+/)
+    .map((x) => x.trim())
+    .filter(Boolean);
+  const slova: string[] = [];
+  for (const d of dijelovi) {
+    if (/^[a-zA-ZčćžšđČĆŽŠĐ]$/.test(d)) slova.push(d.toUpperCase());
+    else if (slova.length >= 3) break;
+  }
+  if (slova.length < 3) return null;
+  return slova.join('');
+}
+
 function rijeciUpitaBezBrojeva(q: string): string[] {
   return q
     .toLowerCase()
@@ -1102,7 +1116,12 @@ export async function executeTool(
       }
 
       const sirovUpit = String(args.upit ?? '').trim();
-      let { upit: query, ispravke: brendIspravke } = ispraviBrendove(ctx.store, sirovUpit);
+      const slovkano = sastaviSlovkano(String(ctx.lastUserText ?? ''));
+      let { upit: query, ispravke: brendIspravke } = ispraviBrendove(
+        ctx.store,
+        slovkano && sirovUpit.split(/\s+/).length <= 2 ? slovkano : sirovUpit,
+      );
+      if (slovkano) log.info(`Slovkani naziv sastavljen: ${slovkano}`);
 
       const rijeciUpita = rijeciUpitaBezBrojeva(query);
       const imaVrstu = rijeciUpita.some((t) => porodica(t) !== null);
@@ -2004,6 +2023,10 @@ export async function executeTool(
             : {}),
           ...(sigurnost === 'niska'
             ? {
+                uputa_slovo_po_slovo:
+                  'NISI SIGURNA (manje od 80 %) šta kupac traži. ZAMOLI ga da naziv artikla izgovori ' +
+                  'SLOVO PO SLOVO: „Možete li mi izgovoriti naziv slovo po slovo?" Zatim ponovi slova ' +
+                  'i traži potvrdu („Znači K-E-M-E-T?"), pa pretraži sa tim slovima.',
                 upozorenje_sigurnost:
                   'Poklapanje je slabo. Pitaj kupca da ponovi ili precizira naziv prije nego navedeš cijenu.',
               }
