@@ -166,17 +166,31 @@ export async function syncCatalog(store: Store, cfg: GatewayConfig['catalog']): 
   let pages = 0;
   const collected: ProductRow[] = [];
 
+  const preuzmi = async (url: string): Promise<Response> => {
+    let cekanje = 5000;
+    for (let pokusaj = 1; pokusaj <= 6; pokusaj++) {
+      const res = await fetch(url, {
+        headers: { 'User-Agent': cfg.userAgent, Accept: 'application/json' },
+        signal: AbortSignal.timeout(cfg.timeoutMs),
+      });
+      if (res.status !== 429 && res.status !== 503) return res;
+      const retry = Number(res.headers.get('retry-after') ?? 0);
+      const pauza = Math.max(cekanje, retry * 1000) + Math.floor(Math.random() * 800);
+      log.warn(`giga.ba vratio ${res.status} (pokušaj ${pokusaj}/6) — čekam ${Math.round(pauza / 1000)} s.`);
+      await sleep(pauza);
+      cekanje = Math.min(cekanje * 2, 300000);
+    }
+    return fetch(url, {
+      headers: { 'User-Agent': cfg.userAgent, Accept: 'application/json' },
+      signal: AbortSignal.timeout(cfg.timeoutMs),
+    });
+  };
+
   try {
     for (let page = 1; page <= cfg.maxPages; page++) {
       const url = `${cfg.baseUrl}${cfg.endpoint}?limit=${cfg.pageSize}&page=${page}`;
       log.info(`Preuzimam javni katalog: ${url}`);
-      const res = await fetch(url, {
-        headers: {
-          'User-Agent': cfg.userAgent,
-          Accept: 'application/json',
-        },
-        signal: AbortSignal.timeout(cfg.timeoutMs),
-      });
+      const res = await preuzmi(url);
       if (!res.ok) {
         throw new Error(`HTTP ${res.status} ${res.statusText} na ${url}`);
       }
@@ -188,7 +202,7 @@ export async function syncCatalog(store: Store, cfg: GatewayConfig['catalog']): 
       for (const p of products) collected.push(toRow(p, cfg, fetchedAt));
       total += products.length;
       if (products.length < cfg.pageSize) break;
-      await sleep(500);
+      await sleep(900 + Math.floor(Math.random() * 400));
     }
 
     if (collected.length === 0) {

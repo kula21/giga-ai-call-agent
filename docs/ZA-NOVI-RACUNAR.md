@@ -352,6 +352,29 @@ Panel sam prepoznaje slab računar i gasi animacije:
 
 Ako se na nekom računaru i dalje „vuče", otvori panel sa `?lowpower=1` i javi — dodajemo još.
 
+## 7e. Sinhronizacija kataloga sa giga.ba (i HTTP 429)
+
+Katalog se osvježava automatski (u `.env`: `GIGA_CATALOG_REFRESH_MINUTES=180`, tj. svaka 3 sata) i
+ručno:
+
+```powershell
+wsl bash -lc "cd /mnt/c/giga-ai-call-agent && bash scripts/sync-catalog.sh"
+```
+
+**Novi artikli** se dodaju, a postojeći se ažuriraju (upsert po Shopify ID-u). Ako artikal nestane sa
+sajta — nema ga više ni u bazi (sync radi „obriši pa upiši").
+
+### Ako piše `HTTP 429 Too Many Requests`
+
+Shopify je privremeno blokirao IP zbog previše zahtjeva (naš sync + ručna pokretanja).
+
+- kod sam ponavlja zahtjev 6 puta sa sve dužom pauzom (60 s → 5 min) i poštuje `Retry-After`,
+- ako i poslije toga padne: **sačekaj 10–15 minuta** i pokreni `sync-catalog.sh` ponovo,
+- ne pokreći sync više puta zaredom — svaki pokušaj produžava blokadu,
+- provjera: `curl -s -o /dev/null -w "%{http_code}" https://giga.ba/products.json?limit=5&page=1` → mora biti **200**.
+
+**Šta radi while je blokada:** baza ostaje netaknuta (stari katalog), pozivi normalno rade.
+
 ## 8. Spremanje i vraćanje tajni
 
 ```powershell
