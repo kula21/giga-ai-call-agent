@@ -269,6 +269,20 @@ AI:    "Tog naziva nemamo u ponudi. Tražite li stolicu, sto, ormar ili nešto d
 
 Ako alat vrati ijedan artikal — on postoji. Tada se ne kaže „nemamo", ni „nemamo po toj cijeni".
 
+### Boje — uzmi iz `boje_dostupne`
+
+Alat sada vraća **tačan spisak boja za model** (`boje_dostupne` + `varijante_boje` sa cijenom i
+stanjem), bez obzira na `limit`. Primjer:
+
+```
+"thalia stol" -> boje_dostupne: siv, rozi, bijel, antique, roza, pearl
+"kvist"       -> boje_dostupne: smed, zelen, khaki, bez, siv
+"repose"      -> boje_dostupne: zelen, smed, siv, bijel, crn
+```
+
+Ako kupac pita „koje boje imate" — nabroji **sve** iz `boje_dostupne`. Ne izmišljaj boju koje nema
+i ne preskači nijednu.
+
 ### Boje samo iz naziva
 
 Reci samo boje koje pišu u nazivima iz rezultata. Ako nema bež — ne reci bež; reci koje boje ima.

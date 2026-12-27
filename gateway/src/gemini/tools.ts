@@ -1702,6 +1702,36 @@ export async function executeTool(
         }
       }
 
+      // Ako je kupac rekao riječ koja je stvarni BREND, a model je tražio nešto drugo
+      // (npr. kupac: „kemet", model traži „tester") — pretraži po kupčevoj riječi.
+      const kupcevTekst = String(ctx.lastUserText ?? '').trim();
+      if (kupcevTekst) {
+        const { upit: upitKupca, ispravke: ispravkeKupca } = ispraviBrendove(ctx.store, kupcevTekst);
+        const brendoviKataloga = ctx.store.brands();
+        const direktanBrend =
+          rijeciUpitaBezBrojeva(kupcevTekst).find(
+            (t) => t.length >= 4 && porodica(t) === null && brendoviKataloga.includes(t.toUpperCase()),
+          ) ?? null;
+        const brendKupca = ispravkeKupca[0]?.na ?? (direktanBrend ? direktanBrend.toUpperCase() : null);
+        if (brendKupca && !fold(query).includes(fold(brendKupca))) {
+          const poKupcuMapa = new Map<string, (typeof rows)[number]>();
+          for (const t of rijeciUpitaBezBrojeva(kupcevTekst)) {
+            if (t.length < 4) continue;
+            for (const r of ctx.store.searchProducts({ query: t, limit: 8 })) {
+              if (!poKupcuMapa.has(r.handle)) poKupcuMapa.set(r.handle, r);
+            }
+          }
+          const poKupcu = [...poKupcuMapa.values()];
+          if (poKupcu.length > 0) {
+            const spojeno = new Map<string, (typeof rows)[number]>();
+            for (const r of [...poKupcu, ...rows]) spojeno.set(r.handle, r);
+            rows = [...spojeno.values()];
+            sigurnost = 'visoka';
+            log.info(`Pretraga po kupčevoj riječi: "${kupcevTekst}" -> "${upitKupca}" (brend ${brendKupca}).`);
+          }
+        }
+      }
+
       const promaseneRijeci = bitneRijeci.filter(
         (t) =>
           !rows.some((r) => {
@@ -1857,9 +1887,40 @@ export async function executeTool(
               const n = fold(r.title) + ' ' + fold(String(r.variants ?? ''));
               for (const k of koreni) if (n.includes(k)) boje.add(k);
             }
+
+            const prvi = rows[0]?.title ?? '';
+            const sveRijeci = fold(prvi)
+              .split(' ')
+              .filter((w) => w.length >= 3 && !koreni.some((k) => w.startsWith(k)) && !/^[0-9x.,]/i.test(w));
+            const brendPrvi = sveRijeci[0] ?? '';
+            const najduzaOstala = [...sveRijeci.slice(1)].sort((a, b) => b.length - a.length)[0] ?? '';
+            const bazneRijeci = [brendPrvi, najduzaOstala].filter((w) => w.length >= 3);
+            const varijanteModela: Array<{ boje: string[]; cijena: string; dostupno: string }> = [];
+            if (bazneRijeci.length > 0) {
+              const kandidati = ctx.store.katalogPretraga(bazneRijeci, 60);
+              for (const k of kandidati) {
+                const nz = fold(k.title);
+                if (!bazneRijeci.every((b) => nz.includes(b.slice(0, 4)))) continue;
+                const nadjene = koreni.filter((c) => nz.includes(c));
+                for (const c of nadjene) boje.add(c);
+                if (nadjene.length > 0) {
+                  varijanteModela.push({
+                    boje: nadjene,
+                    cijena: formatPrice(k.price, 'BAM'),
+                    dostupno: k.available === 1 ? 'da' : 'nije na stanju',
+                  });
+                }
+              }
+            }
+            if (varijanteModela.length > 0) {
+              boje.clear();
+              for (const v of varijanteModela) for (const c of v.boje) boje.add(c);
+            }
+
             return boje.size > 0
               ? {
                   boje_dostupne: [...boje],
+                  ...(varijanteModela.length > 0 ? { varijante_boje: varijanteModela.slice(0, 14) } : {}),
                   uputa_boje:
                     'NABROJ SAMO ove boje: ' +
                     [...boje].join(', ') +

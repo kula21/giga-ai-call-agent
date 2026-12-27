@@ -850,6 +850,13 @@ export class CallSession extends EventEmitter {
           if (foldTekst(m[1]!).includes(boja)) this.bojeURezultatu.add(boja);
         }
       }
+      const spisak = json.match(/"boje_dostupne"\s*:\s*\[([^\]]*)\]/);
+      if (spisak && spisak[1]) {
+        for (const b of spisak[1].split(',')) {
+          const cist = foldTekst(b.replace(/["\s]/g, ''));
+          if (cist) this.bojeURezultatu.add(cist);
+        }
+      }
     }
     this.gemini.sendToolResponse(responses);
     this.emit('update', this.snapshot());
