@@ -498,6 +498,12 @@ export class Store {
     return rows.map((r) => r.title).filter(Boolean);
   }
 
+  listStaleProducts(dan: string): Array<Record<string, unknown>> {
+    return this.db
+      .prepare('SELECT * FROM products WHERE substr(fetched_at,1,10) < ? ORDER BY id LIMIT 2000')
+      .all(dan) as Array<Record<string, unknown>>;
+  }
+
   productHandles(): Set<string> {
     const rows = this.db.prepare('SELECT handle FROM products').all() as { handle: string }[];
     return new Set(rows.map((r) => r.handle));
