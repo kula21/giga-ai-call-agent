@@ -167,8 +167,8 @@ export async function syncCatalog(store: Store, cfg: GatewayConfig['catalog']): 
   const collected: ProductRow[] = [];
 
   const preuzmi = async (url: string): Promise<Response> => {
-    let cekanje = 5000;
-    for (let pokusaj = 1; pokusaj <= 6; pokusaj++) {
+    let cekanje = 90000;
+    for (let pokusaj = 1; pokusaj <= 10; pokusaj++) {
       const res = await fetch(url, {
         headers: { 'User-Agent': cfg.userAgent, Accept: 'application/json' },
         signal: AbortSignal.timeout(cfg.timeoutMs),
@@ -176,9 +176,9 @@ export async function syncCatalog(store: Store, cfg: GatewayConfig['catalog']): 
       if (res.status !== 429 && res.status !== 503) return res;
       const retry = Number(res.headers.get('retry-after') ?? 0);
       const pauza = Math.max(cekanje, retry * 1000) + Math.floor(Math.random() * 800);
-      log.warn(`giga.ba vratio ${res.status} (pokušaj ${pokusaj}/6) — čekam ${Math.round(pauza / 1000)} s.`);
+      log.warn(`giga.ba vratio ${res.status} (pokušaj ${pokusaj}/10) — čekam ${Math.round(pauza / 1000)} s.`);
       await sleep(pauza);
-      cekanje = Math.min(cekanje * 2, 300000);
+      cekanje = Math.min(cekanje * 2, 600000);
     }
     return fetch(url, {
       headers: { 'User-Agent': cfg.userAgent, Accept: 'application/json' },
@@ -202,7 +202,7 @@ export async function syncCatalog(store: Store, cfg: GatewayConfig['catalog']): 
       for (const p of products) collected.push(toRow(p, cfg, fetchedAt));
       total += products.length;
       if (products.length < cfg.pageSize) break;
-      await sleep(900 + Math.floor(Math.random() * 400));
+      await sleep(8000 + Math.floor(Math.random() * 4000));
     }
 
     if (collected.length === 0) {
@@ -239,3 +239,113 @@ export function formatPrice(price: number | null, currency: string | null): stri
   const unit = currency === 'BAM' || !currency ? 'KM' : currency;
   return `${formatted} ${unit}`;
 }
+
+interface SuggestProizvod {
+  id: number;
+  handle: string;
+  title: string;
+  price: string | number;
+  available: boolean;
+  body?: string;
+  tags?: string[] | string;
+  type?: string;
+  vendor?: string;
+  url?: string;
+  image?: string;
+  featured_image?: string;
+}
+
+async function preuzmiSajt(store: Store, cfg: GatewayConfig['catalog']): Promise<SyncResult> {
+  const started = Date.now();
+  const fetchedAt = new Date().toISOString();
+  const ua =
+    'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36';
+
+  try {
+    const nadjeni = new Set<string>();
+    for (let i = 1; i <= 6; i++) {
+      const sm = await fetch(
+        `${cfg.baseUrl}/sitemap_products_${i}.xml?from=1&to=999999999999`,
+        { headers: { 'User-Agent': ua, Accept: 'application/xml' }, signal: AbortSignal.timeout(cfg.timeoutMs) },
+      );
+      if (!sm.ok) break;
+      const xml = await sm.text();
+      const deo = [...xml.matchAll(/\/products\/([a-z0-9-]+)/gi)].map((m) => m[1]!);
+      if (deo.length === 0) break;
+      for (const h of deo) nadjeni.add(h);
+      await sleep(400);
+    }
+    const handles = [...nadjeni];
+    if (handles.length === 0) throw new Error('sitemap je prazan');
+
+    const imamo = store.productHandles();
+    const novi = handles.filter((h) => !imamo.has(h));
+    const nestali: string[] = [];
+    log.info(
+      `Sajt: ${handles.length} artikala, novih ${novi.length}, nestalih ${nestali.length}.`,
+    );
+
+    const dodati: ProductRow[] = [];
+    for (const h of novi.slice(0, 80)) {
+      const upit = h.replace(/-/g, ' ').split(' ').slice(0, 3).join(' ');
+      const r = await fetch(
+        `${cfg.baseUrl}/search/suggest.json?q=${encodeURIComponent(upit)}&resources%5Btype%5D=product&resources%5Blimit%5D=10`,
+        { headers: { 'User-Agent': ua, Accept: 'application/json' }, signal: AbortSignal.timeout(cfg.timeoutMs) },
+      );
+      if (!r.ok) {
+        log.warn(`Traženje artikla "${h}": HTTP ${r.status}`);
+        continue;
+      }
+      const j = (await r.json()) as {
+        resources?: { results?: { products?: SuggestProizvod[] } };
+      };
+      const p = (j.resources?.results?.products ?? []).find((x) => x.handle === h);
+      if (!p) {
+        log.warn(`Artikal "${h}" nije nađen preko pretrage sajta.`);
+        continue;
+      }
+      const cijena = Number(p.price);
+      dodati.push({
+        external_id: String(p.id),
+        handle: p.handle,
+        title: p.title,
+        vendor: p.vendor ?? null,
+        product_type: p.type ?? null,
+        tags: normalizeTags(p.tags) || null,
+        description: htmlToText(p.body ?? null) || null,
+        price: Number.isFinite(cijena) ? cijena : null,
+        currency: Number.isFinite(cijena) ? 'BAM' : null,
+        available: p.available ? 1 : 0,
+        sku: null,
+        image_url: p.image ?? p.featured_image ?? null,
+        product_url: `${cfg.baseUrl}/products/${p.handle}`,
+        source_url: `${cfg.baseUrl}/sitemap_products_1.xml`,
+        source_updated_at: null,
+        fetched_at: fetchedAt,
+        variants: null,
+        dims: extractDims(p.title) ?? null,
+        option_names: null,
+      });
+      await sleep(1200);
+    }
+
+    if (dodati.length > 0) store.upsertProducts(dodati);
+    const uklonjeno = 0;
+
+    store.recordSync('ok', dodati.length, null);
+    const msg = `Sajt: dodano ${dodati.length} novih, uklonjeno ${uklonjeno}`;
+    log.info(msg);
+    return {
+      ok: true,
+      products: dodati.length,
+      pages: 1,
+      durationMs: Date.now() - started,
+    };
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : String(err);
+    log.error(`Sinhronezacija preko sajta nije uspjela: ${msg}`);
+    return { ok: false, products: 0, pages: 0, durationMs: Date.now() - started, error: msg };
+  }
+}
+
+export { preuzmiSajt as syncCatalogFromSite };

@@ -489,6 +489,22 @@ export class Store {
     return hits;
   }
 
+  productHandles(): Set<string> {
+    const rows = this.db.prepare('SELECT handle FROM products').all() as { handle: string }[];
+    return new Set(rows.map((r) => r.handle));
+  }
+
+  deleteProductsByHandle(handles: string[]): number {
+    if (handles.length === 0) return 0;
+    const del = this.db.prepare('DELETE FROM products WHERE handle = ?');
+    let n = 0;
+    for (const h of handles) {
+      const info = del.run(h);
+      n += Number(info.changes ?? 0);
+    }
+    return n;
+  }
+
   clearProducts(): void {
     this.db.exec('DELETE FROM products_fts');
     this.db.exec('DELETE FROM products');
