@@ -489,6 +489,15 @@ export class Store {
     return hits;
   }
 
+  listOrphanTitles(): string[] {
+    const rows = this.db
+      .prepare(
+        'SELECT DISTINCT title FROM products_fts f WHERE NOT EXISTS (SELECT 1 FROM products p WHERE p.id = f.rowid)',
+      )
+      .all() as { title: string }[];
+    return rows.map((r) => r.title).filter(Boolean);
+  }
+
   productHandles(): Set<string> {
     const rows = this.db.prepare('SELECT handle FROM products').all() as { handle: string }[];
     return new Set(rows.map((r) => r.handle));
