@@ -394,17 +394,22 @@ function nadjiSetove(
   const brend = naslov.trim().split(/\s+/)[0] ?? '';
   if (brend.length < 3) return [];
   const out: Array<{ naziv: string; cijena: string; cijena_izgovor: string; dostupno: string }> = [];
-  for (const r of store.searchProducts({ query: `SET ${brend}`, limit: 24 })) {
-    if (!/^set\b/i.test(r.title)) continue;
-    if (!fold(r.title).includes(fold(brend))) continue;
-    if (out.some((x) => x.naziv === r.title)) continue;
+  const dodaj = (r: { title: string; price: number | null; available: number }): void => {
+    if (out.some((x) => x.naziv === r.title)) return;
     out.push({
       naziv: r.title,
       cijena: formatPrice(r.price, 'BAM'),
       cijena_izgovor: cijenaRijecima(r.price),
       dostupno: r.available === 1 ? 'da' : 'nije na stanju',
     });
-    if (out.length >= 2) break;
+  };
+  for (const r of store.searchProducts({ query: brend, limit: 40 })) {
+    if (!fold(r.title).includes(fold(brend))) continue;
+    const jeSet = /^set/i.test(r.title) || /\s\+\s/.test(r.title);
+    if (!jeSet) continue;
+    if (fold(r.title) === fold(naslov)) continue;
+    dodaj(r);
+    if (out.length >= 3) break;
   }
   return out;
 }
@@ -1462,6 +1467,11 @@ export async function executeTool(
         }
       }
 
+      if (rows.length > 1) {
+        const saVrstom = rows.filter((r) => porodica(r.title) !== null);
+        if (saVrstom.length >= 1) rows = saVrstom;
+      }
+
       if (!/(mack|pas|ljubimac|akvarij|ptic)/i.test(fold(String(ctx.lastUserText ?? '')))) {
         const bezKucnih = rows.filter(
           (r) => !/(mack|ljubimac|korpa za|akvarij|ptic|kucica za)/i.test(fold(r.title)),
@@ -1721,7 +1731,9 @@ export async function executeTool(
               if (!poKupcuMapa.has(r.handle)) poKupcuMapa.set(r.handle, r);
             }
           }
-          const poKupcu = [...poKupcuMapa.values()];
+          const poKupcu = [...poKupcuMapa.values()].filter(
+            (r) => traziSet || !(/(^|\s)set(\s|$)/i.test(r.title) || /\s\+\s/.test(r.title)),
+          );
           if (poKupcu.length > 0) {
             const spojeno = new Map<string, (typeof rows)[number]>();
             for (const r of [...poKupcu, ...rows]) spojeno.set(r.handle, r);
@@ -1730,6 +1742,13 @@ export async function executeTool(
             log.info(`Pretraga po kupčevoj riječi: "${kupcevTekst}" -> "${upitKupca}" (brend ${brendKupca}).`);
           }
         }
+      }
+
+      if (!traziSet) {
+        const bezSetova = rows.filter(
+          (r) => !(/(^|\s)set(\s|$)/i.test(r.title) || /\s\+\s/.test(r.title)),
+        );
+        if (bezSetova.length > 0) rows = bezSetova;
       }
 
       const promaseneRijeci = bitneRijeci.filter(
@@ -1895,7 +1914,12 @@ export async function executeTool(
             const brendPrvi = sveRijeci[0] ?? '';
             const najduzaOstala = [...sveRijeci.slice(1)].sort((a, b) => b.length - a.length)[0] ?? '';
             const bazneRijeci = [brendPrvi, najduzaOstala].filter((w) => w.length >= 3);
-            const varijanteModela: Array<{ boje: string[]; cijena: string; dostupno: string }> = [];
+            const varijanteModela: Array<{
+              boje: string[];
+              dimenzija?: string;
+              cijena: string;
+              dostupno: string;
+            }> = [];
             if (bazneRijeci.length > 0) {
               const kandidati = ctx.store.katalogPretraga(bazneRijeci, 60);
               for (const k of kandidati) {
@@ -1903,9 +1927,11 @@ export async function executeTool(
                 if (!bazneRijeci.every((b) => nz.includes(b.slice(0, 4)))) continue;
                 const nadjene = koreni.filter((c) => nz.includes(c));
                 for (const c of nadjene) boje.add(c);
-                if (nadjene.length > 0) {
+                const dim = k.dims ?? (brojeviIzNaslova(k.title).join('x') || null);
+                if (nadjene.length > 0 || dim) {
                   varijanteModela.push({
                     boje: nadjene,
+                    ...(dim ? { dimenzija: dim } : {}),
                     cijena: formatPrice(k.price, 'BAM'),
                     dostupno: k.available === 1 ? 'da' : 'nije na stanju',
                   });
@@ -1920,7 +1946,15 @@ export async function executeTool(
             return boje.size > 0
               ? {
                   boje_dostupne: [...boje],
-                  ...(varijanteModela.length > 0 ? { varijante_boje: varijanteModela.slice(0, 14) } : {}),
+                  ...(varijanteModela.length > 0
+                    ? {
+                        varijante_boje: varijanteModela.slice(0, 14),
+                        uputa_varijante:
+                          'Ovaj model ima više boja i/ili dimenzija. NABROJ SVE iz varijante_boje ' +
+                          '(boja, dimenzija, cijena, dostupno) — svaku posebno. ' +
+                          'Ne preskači nijednu i ne izmišljaj boju koje nema.',
+                      }
+                    : {}),
                   uputa_boje:
                     'NABROJ SAMO ove boje: ' +
                     [...boje].join(', ') +
