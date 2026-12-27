@@ -1770,6 +1770,22 @@ export async function executeTool(
         if (bezSetova.length > 0) rows = bezSetova;
       }
 
+      if (kupcevTekst) {
+        const tokeniKupca = rijeciUpitaBezBrojeva(kupcevTekst).filter(
+          (t) => t.length >= 5 && porodica(t) === null,
+        );
+        for (const t of tokeniKupca) {
+          if (fold(query).includes(fold(t).slice(0, 4))) continue;
+          const hit = ctx.store.searchProducts({ query: t, limit: 5 });
+          if (hit.length === 0) continue;
+          const spojeno = new Map<string, (typeof rows)[number]>();
+          for (const r of [...hit, ...rows]) spojeno.set(r.handle, r);
+          rows = [...spojeno.values()];
+          sigurnost = 'visoka';
+          log.info(`Pretraga dopunjena kupčevom riječju "${t}" (${hit.length}).`);
+        }
+      }
+
       const promaseneRijeci = bitneRijeci.filter(
         (t) =>
           !rows.some((r) => {

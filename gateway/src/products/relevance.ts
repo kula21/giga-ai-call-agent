@@ -132,6 +132,8 @@ export function varijante(t: string): string[] {
     } else if (t.endsWith('a')) {
       out.add(t.slice(0, -1) + 'e');
       out.add(t.slice(0, -1) + 'i');
+      out.add(t.slice(0, -1));
+      out.add(t.slice(0, -1) + 'o');
     } else if (t.endsWith('u')) {
       out.add(t.slice(0, -1) + 'a');
     } else if (t.endsWith('o')) {

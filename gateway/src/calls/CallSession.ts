@@ -114,6 +114,7 @@ export class CallSession extends EventEmitter {
   private outBufferedBytes = 0;
   private inBuffer: Buffer[] = [];
   private inBufferedBytes = 0;
+  private lastToolQuery: string | null = null;
   private tokensIn = 0;
   private tokensOut = 0;
   private narudzbaZapisana = false;
@@ -818,6 +819,10 @@ export class CallSession extends EventEmitter {
         response = { greska: `Alat nije uspio: ${(err as Error).message}` };
         log.error(`Alat ${call.name}: ${(err as Error).message}`);
       }
+      if (call.name === 'pretrazi_proizvode') {
+        const q = String((call.args as Record<string, unknown>)?.upit ?? '').trim();
+        if (q) this.lastToolQuery = q;
+      }
       this.store.addMessage(this.id, 'tool', JSON.stringify(response).slice(0, 4000), call.name);
       responses.push({ id: call.id, name: call.name, response });
       this.emit('tool', { name: call.name, args: call.args });
@@ -933,17 +938,66 @@ export class CallSession extends EventEmitter {
 
     this.sttInFlight = true;
     void transcribeAccurate(this.cfg.gemini.apiKey, this.cfg.gemini.textModel, pcm, 16000, 12000, namjena)
-      .then((text) => {
+      .then(async (text) => {
         if (!text) return;
         if (this.store.replaceLastUserMessage(this.id, text)) {
           this.emit('transcript', { callId: this.id, role: 'user', text, finished: true });
           log.info(`Poziv ${this.id}: transkript kupca ispravljen -> "${text.slice(0, 70)}"`);
         }
+        await this.prekontrolisiPretragu(text);
       })
       .catch(() => {})
       .finally(() => {
         this.sttInFlight = false;
       });
+  }
+
+  private async prekontrolisiPretragu(ispravljenTekst: string): Promise<void> {
+    if (!this.gemini || this.ended) return;
+    const recenica = ispravljenTekst.trim();
+    if (recenica.length < 3) return;
+    const prethodni = this.lastToolQuery;
+    const rijeci = recenica
+      .toLowerCase()
+      .replace(/[^a-zčćžšđ0-9\s]/g, ' ')
+      .split(/\s+/)
+      .filter((w) => w.length >= 4);
+    if (rijeci.length === 0) return;
+    if (prethodni && rijeci.some((w) => prethodni.toLowerCase().includes(w.slice(0, 4)))) return;
+
+    try {
+      const res = await executeTool(
+        'pretrazi_proizvode',
+        { upit: recenica, limit: 5 },
+        {
+          store: this.store,
+          callId: this.id,
+          lastUserText: recenica,
+          onTransferRequested: () => {},
+          countToolCall: () => {},
+        },
+      );
+      const proizvodi = Array.isArray(res.proizvodi)
+        ? (res.proizvodi as Array<{ naziv?: string; cijena?: string }>)
+        : [];
+      if (proizvodi.length === 0) return;
+      const lista = proizvodi
+        .slice(0, 4)
+        .map((p) => `${p.naziv} (${p.cijena})`)
+        .join(' | ');
+      log.info(`Poziv ${this.id}: kupac je rekao "${recenica.slice(0, 50)}" — ponovna pretraga: ${proizvodi.length}`);
+      this.gemini.sendContext(
+        '[SISTEM] ISPRAVKA RAZUMIJEVANJA: kupac je rekao: "' +
+          recenica +
+          '". Ti si prije toga tražila "' +
+          (prethodni ?? '(ništa)') +
+          '". To je bila greška. Evo tačnih rezultata: ' +
+          lista +
+          '. Kratko se ispravi kupcu i govori o ovim artiklima.',
+      );
+    } catch {
+      /* ignore */
+    }
   }
 
   private flushTranscript(): void {
