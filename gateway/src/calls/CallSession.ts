@@ -11,6 +11,7 @@ import { RtpEndpoint } from '../audio/rtp.ts';
 import { pcmBufferToUlaw, ulawBufferToPcm } from '../audio/g711.ts';
 import { rmsDbfs } from '../audio/pcm.ts';
 import { transcribeAccurate } from '../gemini/stt.ts';
+import { transcribeBolje } from '../asr/index.ts';
 import { GeminiLiveSession, type GeminiToolCall } from '../gemini/live.ts';
 import { executeTool, TOOL_DECLARATIONS } from '../gemini/tools.ts';
 import { buildRuleReminder, buildRulesBlock } from '../gemini/rules.ts';
@@ -937,7 +938,9 @@ export class CallSession extends EventEmitter {
     }
 
     this.sttInFlight = true;
-    void transcribeAccurate(this.cfg.gemini.apiKey, this.cfg.gemini.textModel, pcm, 16000, 12000, namjena)
+    void transcribeBolje(pcm, 16000, () =>
+      transcribeAccurate(this.cfg.gemini.apiKey, this.cfg.gemini.textModel, pcm, 16000, 12000, namjena),
+    )
       .then(async (text) => {
         if (!text) return;
         if (this.store.replaceLastUserMessage(this.id, text)) {

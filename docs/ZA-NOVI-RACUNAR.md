@@ -491,3 +491,38 @@ treba `sudo`.
 - Windows računar mora biti uključen (Asterisk i gateway rade u WSL-u).
 - Poslije restarta računara dovoljna je jedna komanda:
   `powershell -ExecutionPolicy Bypass -File C:\giga-ai-call-agent\scripts\start.ps1`
+
+## 6b. Bolji ASR (Azure / Deepgram) — kako ukljuciti i uporediti
+
+Gemini Live slabo cuje bosanski. Zato sistem moze kao izvor teksta (za transkript i ispravku
+razumijevanja) koristiti **Azure Speech** ili **Deepgram**. Razgovor i glas i dalje radi Gemini.
+
+U `.env`:
+
+```
+ASR_ENGINE=gemini          # gemini | azure | deepgram
+AZURE_SPEECH_KEY=
+AZURE_SPEECH_REGION=westeurope
+AZURE_SPEECH_LANGUAGE=hr-HR
+DEEPGRAM_API_KEY=
+DEEPGRAM_LANGUAGE=hr
+```
+
+Postupak:
+
+1. Azure: portal.azure.com -> "Speech services" -> Keys and endpoint -> kopiraj KEY 1 i region.
+2. Deepgram: console.deepgram.com -> API Keys -> Create (imas besplatni kredit).
+3. Upisi kljuceve u `.env`, pa uporedi sva tri motora na istim recenicama:
+
+```powershell
+wsl bash -lc "cd /mnt/c/giga-ai-call-agent && node --no-warnings --env-file-if-exists=.env gateway/src/cli/asr-compare.ts"
+```
+
+Skripta cita 6 recenica (ukljucujuci "sobno biciklo" i "KEMET"), pusta ih kroz Gemini, Azure i
+Deepgram i ispisuje sta je koji prepoznao + koliko ms mu treba. Na osnovu toga izaberi engine i
+upisi `ASR_ENGINE=`.
+
+Cijene: Azure ~1 USD/h razgovora, Deepgram ~0,26 USD/h.
+
+Napomena: ako `ASR_ENGINE` nije gemini, a kljuc fali ili servis padne, automatski se koristi Gemini —
+nista se ne kvari.
